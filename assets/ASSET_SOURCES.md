@@ -202,15 +202,6 @@ assets/
 | `sfx-day-start.ogg` | 영업 시작 | 1.60초 | 문 종소리와 내려가는 가게 종 |
 | `sfx-settlement.ogg` | 하루 정산 | 1.90초 | 따뜻한 마침 징글 |
 
-| 파일 | 언제 | 소리 |
-|---|---|---|
-| `sfx-purchase.wav` | 시장에서 재료 구매 | 동전 세 번 짤랑 |
-| `sfx-cook-success.wav` | 요리 성공 | 지글 소리 뒤 올라가는 아르페지오 |
-| `sfx-cook-failure.wav` | 요리 실패 | 연기 빠지는 소리와 내려가는 "뿌우" |
-| `sfx-order-complete.wav` | 손님에게 판매 | 동전 소리와 두 번 울리는 종 |
-| `sfx-settlement.wav` | 하루 정산 | 짧은 팡파레 |
-| `bgm-tavern.wav` | 영업 내내 반복 | 가 단조 8마디(19.2초) 류트·오카리나·북 |
-
 ## UI 아트 — `assets/ui-art/` (2026-12-11, 프로젝트 자체 제작)
 
 화면 틀·버튼·양피지·배경 무늬·로고를 외부 이미지나 생성형 AI 없이 `tools/draw-ui-art.py`(Python + PIL)가 픽셀 단위로 직접 그린다. 난수 대신 좌표 해시만 써서 다시 돌리면 같은 그림이 나온다(`python3 tools/draw-ui-art.py`). CSS가 `border-image`(9-slice)·`background`로 2배 확대해 쓰며, 게임 로더(`asset-manifest.json`)를 거치지 않는 CSS 전용 그림이라 매니페스트에는 넣지 않았다.
