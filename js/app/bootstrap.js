@@ -506,7 +506,7 @@ export class AppBootstrap {
    * 한 번이라도 14일을 이기면 시작 화면에 단계 선택이 나온다. 그 전에는 원래대로
    * 새 게임 버튼만(진행 중일 때) 보인다.
    */
-  #renderChallengePicker(newGameButton) {
+  renderChallengePicker(newGameButton = requireElement(this.root, "#btn-new-game")) {
     const picker = this.root.querySelector("#challenge-picker");
     const select = this.root.querySelector("#challenge-level-select");
     const rulesEl = this.root.querySelector("#challenge-level-rules");
@@ -515,10 +515,10 @@ export class AppBootstrap {
     const showPicker = Boolean(picker && select && progress && progress.highestCleared >= 0);
     this.selectedChallengeLevel = () => (showPicker ? Number(select.value) : this.challengeLevel ?? 0);
     newGameButton.classList.toggle("hidden", this.store.runtimePhase === RUNTIME_PHASE.TITLE && !showPicker);
+    newGameButton.textContent = showPicker ? "선택한 단계로 새 게임" : "새 게임";
     if (!picker) return;
     picker.classList.toggle("hidden", !showPicker);
     if (!showPicker) return;
-    newGameButton.textContent = "선택한 단계로 새 게임";
     select.textContent = "";
     for (let level = 0; level <= unlocked; level += 1) {
       const option = this.root.createElement("option");
@@ -557,7 +557,7 @@ export class AppBootstrap {
       : this.store.runtimePhase === RUNTIME_PHASE.TITLE
         ? "시작하기"
         : "이어하기";
-    this.#renderChallengePicker(newGameButton);
+    this.renderChallengePicker(newGameButton);
     this.shell.errorScreen.clear({ enableStart: true });
     this.root.documentElement.dataset.buildId = this.buildMetadataInput.buildId;
     this.root.documentElement.dataset.featureFlagsEnabled = String(

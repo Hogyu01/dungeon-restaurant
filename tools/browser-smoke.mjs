@@ -21,7 +21,7 @@ const ROUTES = Object.freeze({
       moduleBoot: document.documentElement.dataset.moduleBoot ?? null
     })`,
     assert(state) {
-      return state.marker === "pass" && state.passed === "6" && state.total === "6" && state.moduleBoot === "ready";
+      return state.marker === "pass" && state.passed === "7" && state.total === "7" && state.moduleBoot === "ready";
     },
   }),
   "day-loop": Object.freeze({
