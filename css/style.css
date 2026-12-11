@@ -28,7 +28,7 @@ body {
 }
 
 #app {
-  width: min(840px, 100%);
+  width: min(1280px, 100%);
   margin: 0 auto;
   padding: 20px;
 }
@@ -101,8 +101,11 @@ body {
 #game-canvas {
   display: block;
   width: 100%;
-  max-width: 480px;
+  max-width: min(880px, calc(100vh - 150px));
+  min-width: min(480px, 100%);
+  aspect-ratio: 1 / 1;
   height: auto;
+  margin: 0 auto;
   background: var(--color-bg-room);
   border: 2px solid #aa824f;
   border-radius: 6px;
@@ -558,7 +561,7 @@ body {
 
 .room-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 480px) minmax(220px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
   gap: 16px;
   width: 100%;
   align-items: stretch;
@@ -971,4 +974,43 @@ a:focus-visible,
   justify-content: center;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* Title screen: the pixel scene sits behind the logo, darkened at the bottom so the buttons stay readable. */
+#screen-start {
+  min-height: min(78vh, 720px);
+  margin-top: 8px;
+  padding: 32px 20px;
+  border: 2px solid #aa824f;
+  border-radius: 8px;
+  background-color: var(--color-bg-deep);
+  background-image:
+    linear-gradient(180deg, #0b0c1259 0%, #0b0c1200 35%, #0b0c12cc 82%, #0b0c12f2 100%),
+    url("../assets/generated/art/title-scene.png");
+  background-size: cover, cover;
+  background-position: center, center 40%;
+  image-rendering: pixelated;
+  box-shadow: 0 14px 34px #090a0f99;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+#screen-start .title {
+  font-size: clamp(2.6rem, 7vw, 4.4rem);
+  letter-spacing: 0.08em;
+  color: #ffd979;
+  text-shadow:
+    0 3px 0 #7f3d1c,
+    3px 0 0 #2a1712,
+    -3px 0 0 #2a1712,
+    0 -3px 0 #2a1712,
+    0 6px 0 #2a1712,
+    0 10px 18px #000000aa;
+}
+
+#screen-start .subtitle {
+  color: #f1e4c8;
+  font-size: 1.05rem;
+  text-shadow: 0 2px 0 #000000cc;
+  margin-bottom: 20px;
 }

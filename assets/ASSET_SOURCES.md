@@ -131,3 +131,25 @@ assets/
 ## 기존 파일 확인 필요
 
 `assets/sprites/player_walk.png`는 코드에서 LPC 워크사이클 스프라이트로 설명되어 있으나 저장소 안에 원출처와 라이선스 기록이 없다. 최종 제출 전 제작자·생성 도구·라이선스를 확인해 이 문서에 추가하거나, 위의 CC0 Kenney 캐릭터 에셋으로 교체해야 한다.
+
+## 식당 월드 아트 — `assets/art/world/` (2026-12-11, 프로젝트 자체 제작)
+
+외부 에셋을 쓰지 않고 `tools/draw-world-art.mjs`가 코드로 직접 그린 픽셀 아트다. 같은 코드를 다시 돌리면 바이트 단위로 같은 PNG가 나온다(난수·시간 미사용). 원본은 `assets/art/world/`에 있고, `tools/generate-assets.mjs`가 그대로 `assets/generated/art/`로 복사해 manifest(`sourceKind: PROJECT_GENERATED`, `license: PROJECT_OWNED`)에 올린다.
+
+- 라이선스: PROJECT_OWNED (팀 소유, 외부 라이선스 없음)
+- AI 활용 고지: 그리는 코드는 Claude(Anthropic, Claude Code)가 작성했다. 이미지 생성 모델은 쓰지 않았다.
+- 검수: `reports/evidence/visual-review.json`에 asset별 PASS 기록(AI 보조 검수이며 사람 검수 아님).
+
+| 파일 | 용도 |
+|---|---|
+| `floor-wood-a~d.png` | 홀 나무 바닥 32×32 변형 4종 |
+| `floor-stone-a/b.png` | 주방 돌바닥 32×32 변형 2종 |
+| `wall-face-a/b.png`, `wall-cap.png` | 윗벽 정면(벽돌+징두리), 벽 윗면 |
+| `rug.png` | 테이블 줄 아래 러그 (16px 9분할로 늘려 씀) |
+| `window.png`, `torch.png`, `banner.png`, `shelf.png`, `hanging-pots.png` | 벽 장식 |
+| `barrel.png`, `crate.png`, `sack.png`, `plant.png`, `chair.png`, `candle.png` | 바닥 소품·의자·테이블 촛불 |
+| `door.png`, `doormat.png`, `sign-construction.png` | 입구 문, 발매트, 확장 공사 표지 |
+| `glow.png`, `vignette.png` | 조명 빛 번짐, 화면 가장자리 어둡게 |
+| `title-scene.png` | 타이틀 화면 배경 (320×180) |
+
+`title-scene.png`은 위 타일·소품에 더해 팀원이 만든 캐릭터·테이블 스프라이트(`assets/generated/`의 주인장·드워프·슬라임·테이블 프레임)를 합성했다. 그 부분의 출처는 해당 스프라이트 항목을 따른다.

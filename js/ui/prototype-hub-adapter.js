@@ -1181,6 +1181,12 @@ export class PrototypeHubAdapter {
     const seatPoints = this.mapDefinition?.navigation?.seatPoints ?? [];
     const plansByGuestId = new Map((snapshot.service?.plans ?? []).map((plan) => [plan.guestId, plan]));
     const MOVING_STATES = new Set([ORDER_GUEST_STATE.MOVING_TO_SEAT, ORDER_GUEST_STATE.MOVING_TO_EXIT]);
+    const activeOrderByGuestId = new Map((snapshot.service?.orders ?? [])
+      .filter((order) => order.state === ACTIVE_ORDER_STATE.ACTIVE)
+      .map((order) => [order.guestId, order]));
+    const carriedDish = snapshot.service?.carriedDishId
+      ? snapshot.inventory?.completedDishes?.find((dish) => dish.dishId === snapshot.service.carriedDishId) ?? null
+      : null;
 
     return (snapshot.service?.guests ?? []).map((guest) => {
       const plan = plansByGuestId.get(guest.guestId);
@@ -1209,6 +1215,10 @@ export class PrototypeHubAdapter {
         direction: "DOWN",
         moving: false,
         animationElapsedMs: 0,
+        // 주문을 기다리는 손님 머리 위 표시. 들고 있는 요리가 이 손님 주문과 같으면 강조한다.
+        waitingOrder: activeOrderByGuestId.has(guest.guestId),
+        matchesCarriedDish: Boolean(carriedDish)
+          && activeOrderByGuestId.get(guest.guestId)?.recipeId === carriedDish.recipeId,
       };
     });
   }

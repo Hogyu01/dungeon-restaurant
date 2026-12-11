@@ -95,7 +95,7 @@ function blit(target, source, dx, dy, { flipX = false } = {}) {
 
 // ---------------------------------------------------------------- 팔레트
 
-const WOOD_PLANKS = ["#6b4a30", "#5f4029", "#73502f", "#664629"];
+const WOOD_PLANKS = ["#694930", "#61432b", "#6e4d2f", "#65462a"];
 const WOOD = { seam: "#2c1c12", dark: "#4a3020", grain: "#553824", light: "#86603b", knot: "#3a2518" };
 const STONE = { mortar: "#25222a", base: ["#4b4750", "#534f57", "#45414a", "#4f4a4d"], light: "#625d66", dark: "#3a363e" };
 const BRICK = { mortar: "#1f1a20", base: ["#4d3f46", "#57474e", "#493b42", "#524349"], light: "#68575e", dark: "#3a2e34" };
@@ -120,20 +120,20 @@ function drawWoodFloor(variant) {
     for (let x = 0; x < 32; x += 1) {
       for (let y = y0 + 1; y < y0 + 7; y += 1) {
         const n = hash(variant, x >> 2, y, plank);
-        if (n < 0.16) plot(image, x, y, WOOD.grain, 0.9);
-        else if (n > 0.95) plot(image, x, y, WOOD.light, 0.35);
+        if (n < 0.09) plot(image, x, y, WOOD.grain, 0.65);
+        else if (n > 0.975) plot(image, x, y, WOOD.light, 0.25);
       }
     }
     // 판자 끝 이음매 (변형마다 위치가 다르다)
     const jointX = 3 + Math.floor(hash(variant, plank, 77) * 26);
-    if (hash(variant, plank, 11) < 0.7) {
+    if (hash(variant, plank, 11) < 0.35) {
       vline(image, jointX, y0, 7, WOOD.seam);
       vline(image, jointX + 1, y0, 7, WOOD.light, 0.3);
       // 못 자국
       plot(image, jointX - 2, y0 + 2, WOOD.knot); plot(image, jointX - 2, y0 + 5, WOOD.knot);
       plot(image, jointX + 3, y0 + 2, WOOD.knot); plot(image, jointX + 3, y0 + 5, WOOD.knot);
     }
-    if (hash(variant, plank, 5) < 0.25) {
+    if (hash(variant, plank, 5) < 0.15) {
       const kx = 4 + Math.floor(hash(variant, plank, 6) * 24);
       ellipse(image, kx + 0.5, y0 + 4, 2, 1.4, WOOD.knot, 0.85);
       plot(image, kx, y0 + 4, WOOD.dark);

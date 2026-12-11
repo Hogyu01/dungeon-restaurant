@@ -736,13 +736,13 @@
         "IDAT",
         "IEND"
       ],
-      "hash": "0e2e2d246dc2ff0d490eca3298184712a924ff7303593faee7c087f3b8d1319b",
+      "hash": "65b34c0e2cb79d73b5f97fed0d2b3533b550a64b7a445e26fd2d3b4f1b93a73d",
       "height": 32,
       "id": "tile.floor.wood_a",
       "kind": "IMAGE",
       "ok": true,
       "path": "assets/generated/art/floor-wood-a.png",
-      "sourceHash": "0e2e2d246dc2ff0d490eca3298184712a924ff7303593faee7c087f3b8d1319b",
+      "sourceHash": "65b34c0e2cb79d73b5f97fed0d2b3533b550a64b7a445e26fd2d3b4f1b93a73d",
       "sourcePath": "assets/art/world/floor-wood-a.png",
       "width": 32
     },
@@ -752,13 +752,13 @@
         "IDAT",
         "IEND"
       ],
-      "hash": "559cde5fb1fbddd5a5f4bf35f4414f91478ccb94241d339507048882816bbb45",
+      "hash": "c6a9e63d9c25abfe03525495098850ec3d2b7b9b23b80f0949122c98e5465e41",
       "height": 32,
       "id": "tile.floor.wood_b",
       "kind": "IMAGE",
       "ok": true,
       "path": "assets/generated/art/floor-wood-b.png",
-      "sourceHash": "559cde5fb1fbddd5a5f4bf35f4414f91478ccb94241d339507048882816bbb45",
+      "sourceHash": "c6a9e63d9c25abfe03525495098850ec3d2b7b9b23b80f0949122c98e5465e41",
       "sourcePath": "assets/art/world/floor-wood-b.png",
       "width": 32
     },
@@ -768,13 +768,13 @@
         "IDAT",
         "IEND"
       ],
-      "hash": "c1bf235d40bc5b8cbc462b975e08e8fe69eec02bc17847b4879cc3a6ead3b7b6",
+      "hash": "ab32571f5df1b4a46685358c6f24e5cbe3db6dd5284a77de5528b3d9a7ca0959",
       "height": 32,
       "id": "tile.floor.wood_c",
       "kind": "IMAGE",
       "ok": true,
       "path": "assets/generated/art/floor-wood-c.png",
-      "sourceHash": "c1bf235d40bc5b8cbc462b975e08e8fe69eec02bc17847b4879cc3a6ead3b7b6",
+      "sourceHash": "ab32571f5df1b4a46685358c6f24e5cbe3db6dd5284a77de5528b3d9a7ca0959",
       "sourcePath": "assets/art/world/floor-wood-c.png",
       "width": 32
     },
@@ -784,13 +784,13 @@
         "IDAT",
         "IEND"
       ],
-      "hash": "1ccf46b174f443695e0e5acee93f5106cc5b643e9e1ad8c218b294eaec005fac",
+      "hash": "3da3dd835bf5d192e5940bc57798692f03b0e548de8dc0046339ad6fd7632762",
       "height": 32,
       "id": "tile.floor.wood_d",
       "kind": "IMAGE",
       "ok": true,
       "path": "assets/generated/art/floor-wood-d.png",
-      "sourceHash": "1ccf46b174f443695e0e5acee93f5106cc5b643e9e1ad8c218b294eaec005fac",
+      "sourceHash": "3da3dd835bf5d192e5940bc57798692f03b0e548de8dc0046339ad6fd7632762",
       "sourcePath": "assets/art/world/floor-wood-d.png",
       "width": 32
     },
@@ -1152,13 +1152,13 @@
         "IDAT",
         "IEND"
       ],
-      "hash": "e143f2252a81d80cc0fdd522a010b1e440899662499906cfb262c21d0e5c48ab",
+      "hash": "8b31978b33a72448edfec36156a5ebedbb0e72df8e6fb46519ab00c097503c96",
       "height": 180,
       "id": "ui.title_scene",
       "kind": "IMAGE",
       "ok": true,
       "path": "assets/generated/art/title-scene.png",
-      "sourceHash": "e143f2252a81d80cc0fdd522a010b1e440899662499906cfb262c21d0e5c48ab",
+      "sourceHash": "8b31978b33a72448edfec36156a5ebedbb0e72df8e6fb46519ab00c097503c96",
       "sourcePath": "assets/art/world/title-scene.png",
       "width": 320
     }

@@ -100,6 +100,7 @@ export class PixiWorldRenderer {
     this._lights = [];
     this._lightLayer = null;
     this._renderTick = 0;
+    this._orderMarkers = new Map();
   }
 
   get canvas() {
@@ -352,7 +353,18 @@ export class PixiWorldRenderer {
       shadow.rect(TILE_SIZE, TILE_SIZE + step * 2, (width - 2) * TILE_SIZE, 2).fill({ color: 0x000000, alpha });
       shadow.rect(TILE_SIZE + step * 2, TILE_SIZE, 2, (height - 2) * TILE_SIZE).fill({ color: 0x000000, alpha: alpha * 0.6 });
     }
-    this._containers.tileGround.addChild(edges, shadow);
+    // 주방 돌바닥과 홀 나무 바닥 사이 문턱: 어두운 줄 위에 밝은 줄 하나.
+    const trim = new PIXI.Graphics();
+    const kx = (KITCHEN_TILES.x1 + 1) * TILE_SIZE;
+    const ky = (KITCHEN_TILES.y1 + 1) * TILE_SIZE;
+    const kTop = KITCHEN_TILES.y0 * TILE_SIZE;
+    const kLeft = KITCHEN_TILES.x0 * TILE_SIZE;
+    trim.rect(kx - 2, kTop, 4, ky - kTop + 2).fill(0x2a2026);
+    trim.rect(kLeft, ky - 2, kx - kLeft + 2, 4).fill(0x2a2026);
+    trim.rect(kx + 2, kTop, 1, ky - kTop + 3).fill({ color: 0x9a7a52, alpha: 0.7 });
+    trim.rect(kLeft, ky + 2, kx - kLeft + 3, 1).fill({ color: 0x9a7a52, alpha: 0.7 });
+    this._containers.tileGround.addChild(edges, shadow, trim);
+    this._floorTiles.push(trim);
     this._floorTiles.push(edges, shadow);
   }
 
@@ -512,11 +524,46 @@ export class PixiWorldRenderer {
     for (const key of [...this._entitySprites.keys()]) {
       if (key.startsWith("guest:") && !seenGuestKeys.has(key)) this._removeEntitySprite(key);
     }
+    this._syncOrderMarkers(snapshot.guests ?? []);
 
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null);
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
     this._sortEntitiesByFootY();
     this._flickerLights();
+  }
+
+  /** 주문을 기다리는 손님 머리 위에서 위아래로 흔들리는 표시. 서빙할 수 있는 손님은 크게 그린다. */
+  _syncOrderMarkers(guests) {
+    const markerTexture = this._textures.get(HUD_ICON_PATH["world.interaction_marker"]);
+    const seen = new Set();
+    const bob = Math.round(Math.sin(this._renderTick * 0.12) * 2);
+    for (const guest of guests) {
+      if (!markerTexture || !guest.waitingOrder || guest.moving) continue;
+      seen.add(guest.guestId);
+      let marker = this._orderMarkers.get(guest.guestId);
+      if (!marker) {
+        marker = new PIXI.Sprite(markerTexture);
+        marker.anchor.set(0.5, 1);
+        this._containers.overlay.addChild(marker);
+        this._orderMarkers.set(guest.guestId, marker);
+      }
+      const size = guest.matchesCarriedDish ? 22 : 14;
+      marker.width = size;
+      marker.height = size;
+      marker.alpha = guest.matchesCarriedDish ? 1 : 0.75;
+      marker.x = Math.round(guest.x);
+      marker.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX - 2 + bob;
+    }
+    for (const [guestId, marker] of [...this._orderMarkers]) {
+      if (!seen.has(guestId)) {
+        marker.destroy();
+        this._orderMarkers.delete(guestId);
+      }
+    }
+    for (const marker of this._zoneMarkerSprites) {
+      if (marker._baseY === undefined) marker._baseY = marker.y;
+      marker.y = marker._baseY + bob;
+    }
   }
 
   _applyFrame(sprite, frame) {
@@ -562,6 +609,28 @@ export class PixiWorldRenderer {
     for (const event of vfxEvents) {
       seen.add(event.instanceId);
       let sprite = this._vfxSprites.get(event.instanceId);
+      if (event.kind === "text") {
+        if (!sprite) {
+          sprite = new PIXI.Text({
+            text: event.text,
+            style: {
+              fontFamily: "monospace",
+              fontSize: 13,
+              fontWeight: "bold",
+              fill: event.color,
+              stroke: { color: 0x2a1712, width: 3 },
+            },
+          });
+          sprite.label = event.instanceId;
+          sprite.anchor.set(0.5, 1);
+          this._containers.vfx.addChild(sprite);
+          this._vfxSprites.set(event.instanceId, sprite);
+        }
+        sprite.x = Math.round(event.x);
+        sprite.y = Math.round(event.y);
+        sprite.alpha = event.alpha;
+        continue;
+      }
       if (!sprite) {
         const texturePath = VFX_TEXTURE_PATH[event.vfxId];
         if (!texturePath) continue;
@@ -577,7 +646,7 @@ export class PixiWorldRenderer {
     }
     for (const [instanceId, sprite] of [...this._vfxSprites]) {
       if (!seen.has(instanceId)) {
-        sprite.texture?.destroy(false);
+        if (!(sprite instanceof PIXI.Text)) sprite.texture?.destroy(false);
         sprite.destroy();
         this._vfxSprites.delete(instanceId);
       }
@@ -588,7 +657,7 @@ export class PixiWorldRenderer {
   destroy() {
     for (const key of [...this._entitySprites.keys()]) this._removeEntitySprite(key);
     for (const [, sprite] of this._vfxSprites) {
-      sprite.texture?.destroy(false);
+      if (!(sprite instanceof PIXI.Text)) sprite.texture?.destroy(false);
       sprite.destroy();
     }
     this._vfxSprites.clear();
@@ -600,6 +669,8 @@ export class PixiWorldRenderer {
     this._floorTiles = [];
     this._propSprites = [];
     this._zoneMarkerSprites = [];
+    for (const marker of this._orderMarkers.values()) marker.destroy();
+    this._orderMarkers.clear();
     this._lights = [];
     this._lightLayer = null;
     this._resourceOwner.destroy(this._app);

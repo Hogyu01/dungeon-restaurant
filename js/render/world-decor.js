@@ -98,7 +98,7 @@ export const DECOR = Object.freeze({
   /** 아래쪽 벽(캡 타일) 위에 그리는 문. 손님 입구(타일 2~4, 18행)와 맞춘다. */
   doors: Object.freeze([{ art: "door", x: 3, y: 19 }]),
   lights: Object.freeze([
-    ...[7, 12.5, 17.5, 27.5].map((x) => ({ x: x + 0.5, y: 0.3, color: WARM, radius: 4.2, strength: 0.42 })),
+    ...[7, 12.5, 17.5, 27.5].map((x) => ({ x: x + 0.5, y: 0.3, color: WARM, radius: 4.6, strength: 0.55 })),
     { x: 5.5, y: 2.5, color: FIRE, radius: 3.4, strength: 0.5 },
     ...[15, 20, 25].map((x) => ({ x: x + 0.5, y: 0.6, color: MOON, radius: 2.4, strength: 0.18 })),
   ]),

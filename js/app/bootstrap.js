@@ -1012,6 +1012,9 @@ export class AppBootstrap {
         this.commandBus.subscribeEvent("direct-service.sale-committed", (event) => {
           const world = seatWorldPointForGuest(event.payload.guestId);
           this.vfxSystem.spawn({ vfxId: "vfx.sale_success", x: world.x, y: world.y, atMs: event.simulationTimeMs });
+          if (Number.isFinite(event.payload.priceG)) {
+            this.vfxSystem.spawnText({ text: `+${event.payload.priceG}G`, x: world.x, y: world.y - 30, atMs: event.simulationTimeMs });
+          }
         });
         this.commandBus.subscribeEvent("*", () => this.#queueCheckpointSave());
         const stoveWorldPoint = () => {

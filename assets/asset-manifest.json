@@ -37,7 +37,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -91,7 +91,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -145,7 +145,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -199,7 +199,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -253,7 +253,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -307,7 +307,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -361,7 +361,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -393,7 +393,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -425,7 +425,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -457,7 +457,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -489,7 +489,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -521,7 +521,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -553,7 +553,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -585,7 +585,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -617,7 +617,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -649,7 +649,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -681,7 +681,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -713,7 +713,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -745,7 +745,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -777,7 +777,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -809,7 +809,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -841,7 +841,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -873,7 +873,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -905,7 +905,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -937,7 +937,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -969,7 +969,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1001,7 +1001,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1033,7 +1033,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1065,7 +1065,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1097,7 +1097,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1129,7 +1129,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1161,7 +1161,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1193,7 +1193,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1225,7 +1225,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1262,7 +1262,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1299,7 +1299,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1336,7 +1336,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1373,7 +1373,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1405,17 +1405,17 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
       "license": "PROJECT_OWNED",
       "maturity": "L1_BASELINE",
-      "outputHash": "0e2e2d246dc2ff0d490eca3298184712a924ff7303593faee7c087f3b8d1319b",
+      "outputHash": "65b34c0e2cb79d73b5f97fed0d2b3533b550a64b7a445e26fd2d3b4f1b93a73d",
       "publicPath": "assets/generated/art/floor-wood-a.png",
       "runtime": "pixi.js@8.19.0",
       "source": "assets/art/world/floor-wood-a.png",
-      "sourceHash": "0e2e2d246dc2ff0d490eca3298184712a924ff7303593faee7c087f3b8d1319b",
+      "sourceHash": "65b34c0e2cb79d73b5f97fed0d2b3533b550a64b7a445e26fd2d3b4f1b93a73d",
       "sourceKind": "PROJECT_GENERATED",
       "status": "GENERATED",
       "target": "PUBLIC_RUNTIME",
@@ -1437,17 +1437,17 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
       "license": "PROJECT_OWNED",
       "maturity": "L1_BASELINE",
-      "outputHash": "559cde5fb1fbddd5a5f4bf35f4414f91478ccb94241d339507048882816bbb45",
+      "outputHash": "c6a9e63d9c25abfe03525495098850ec3d2b7b9b23b80f0949122c98e5465e41",
       "publicPath": "assets/generated/art/floor-wood-b.png",
       "runtime": "pixi.js@8.19.0",
       "source": "assets/art/world/floor-wood-b.png",
-      "sourceHash": "559cde5fb1fbddd5a5f4bf35f4414f91478ccb94241d339507048882816bbb45",
+      "sourceHash": "c6a9e63d9c25abfe03525495098850ec3d2b7b9b23b80f0949122c98e5465e41",
       "sourceKind": "PROJECT_GENERATED",
       "status": "GENERATED",
       "target": "PUBLIC_RUNTIME",
@@ -1469,17 +1469,17 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
       "license": "PROJECT_OWNED",
       "maturity": "L1_BASELINE",
-      "outputHash": "c1bf235d40bc5b8cbc462b975e08e8fe69eec02bc17847b4879cc3a6ead3b7b6",
+      "outputHash": "ab32571f5df1b4a46685358c6f24e5cbe3db6dd5284a77de5528b3d9a7ca0959",
       "publicPath": "assets/generated/art/floor-wood-c.png",
       "runtime": "pixi.js@8.19.0",
       "source": "assets/art/world/floor-wood-c.png",
-      "sourceHash": "c1bf235d40bc5b8cbc462b975e08e8fe69eec02bc17847b4879cc3a6ead3b7b6",
+      "sourceHash": "ab32571f5df1b4a46685358c6f24e5cbe3db6dd5284a77de5528b3d9a7ca0959",
       "sourceKind": "PROJECT_GENERATED",
       "status": "GENERATED",
       "target": "PUBLIC_RUNTIME",
@@ -1501,17 +1501,17 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
       "license": "PROJECT_OWNED",
       "maturity": "L1_BASELINE",
-      "outputHash": "1ccf46b174f443695e0e5acee93f5106cc5b643e9e1ad8c218b294eaec005fac",
+      "outputHash": "3da3dd835bf5d192e5940bc57798692f03b0e548de8dc0046339ad6fd7632762",
       "publicPath": "assets/generated/art/floor-wood-d.png",
       "runtime": "pixi.js@8.19.0",
       "source": "assets/art/world/floor-wood-d.png",
-      "sourceHash": "1ccf46b174f443695e0e5acee93f5106cc5b643e9e1ad8c218b294eaec005fac",
+      "sourceHash": "3da3dd835bf5d192e5940bc57798692f03b0e548de8dc0046339ad6fd7632762",
       "sourceKind": "PROJECT_GENERATED",
       "status": "GENERATED",
       "target": "PUBLIC_RUNTIME",
@@ -1533,7 +1533,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1565,7 +1565,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1597,7 +1597,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1629,7 +1629,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1661,7 +1661,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1693,7 +1693,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1725,7 +1725,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1757,7 +1757,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1789,7 +1789,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1821,7 +1821,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1853,7 +1853,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1885,7 +1885,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1917,7 +1917,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1949,7 +1949,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -1981,7 +1981,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -2013,7 +2013,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -2045,7 +2045,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -2077,7 +2077,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -2109,7 +2109,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -2141,7 +2141,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 16,
@@ -2173,7 +2173,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -2205,7 +2205,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -2237,17 +2237,17 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "NOT_RUN"
+        "quality": "PASS"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 180,
       "license": "PROJECT_OWNED",
       "maturity": "L1_BASELINE",
-      "outputHash": "e143f2252a81d80cc0fdd522a010b1e440899662499906cfb262c21d0e5c48ab",
+      "outputHash": "8b31978b33a72448edfec36156a5ebedbb0e72df8e6fb46519ab00c097503c96",
       "publicPath": "assets/generated/art/title-scene.png",
       "runtime": "pixi.js@8.19.0",
       "source": "assets/art/world/title-scene.png",
-      "sourceHash": "e143f2252a81d80cc0fdd522a010b1e440899662499906cfb262c21d0e5c48ab",
+      "sourceHash": "8b31978b33a72448edfec36156a5ebedbb0e72df8e6fb46519ab00c097503c96",
       "sourceKind": "PROJECT_GENERATED",
       "status": "GENERATED",
       "target": "PUBLIC_RUNTIME",
