@@ -1,34 +1,139 @@
 {
   "assets": [
     {
-      "assetId": "sfx.purchase",
+      "assetId": "bgm.title",
       "outcome": "NOT_RUN",
-      "outputHash": "3464decbb4419439287be4da0c006cdae62744197f921ad0519bb3024698b92c"
+      "outputHash": "cc45a96c85a329b363e9364d3a7f4dbd73722d52f300f92abc1fb75ea64b0dde"
+    },
+    {
+      "assetId": "bgm.planning",
+      "outcome": "NOT_RUN",
+      "outputHash": "5cb5e9f823051420289931166f8bc749e4f1ae938002e936a7c2b1d93ac6a708"
+    },
+    {
+      "assetId": "bgm.service",
+      "outcome": "NOT_RUN",
+      "outputHash": "a5e8ec19ef02ad980fb38a670d78c4788fff9b3e1058d827be25eb0b09d2dbf5"
+    },
+    {
+      "assetId": "bgm.rush",
+      "outcome": "NOT_RUN",
+      "outputHash": "2de6562e9818eb7e1c9053eee75f23cb80edd970c79e99200f80be8ba661aab2"
+    },
+    {
+      "assetId": "bgm.settlement",
+      "outcome": "NOT_RUN",
+      "outputHash": "cad89719763bac7c50abe1e4c1824f0618c261d0d15a2855fb2cff0c3548a9e4"
+    },
+    {
+      "assetId": "stinger.victory",
+      "outcome": "NOT_RUN",
+      "outputHash": "4016ebf5ea88924cc943198e02e18274fa7b503e3a5c1b19cfe4fea93e9ed51e"
+    },
+    {
+      "assetId": "stinger.bankruptcy",
+      "outcome": "NOT_RUN",
+      "outputHash": "ac7e287c4f5db5c7a9a3addbff70a8edb5132472edee585b57ac060c38df76a4"
+    },
+    {
+      "assetId": "sfx.ui_click",
+      "outcome": "NOT_RUN",
+      "outputHash": "67b82434656e7ef3475d6787076201cf8b4b87a9e99573b133469f7f76bd341a"
+    },
+    {
+      "assetId": "sfx.ui_hover",
+      "outcome": "NOT_RUN",
+      "outputHash": "4bb81f6024a80f90951723903b810112b7414e0b02f567dabeb513f1a1ccc960"
+    },
+    {
+      "assetId": "sfx.panel_open",
+      "outcome": "NOT_RUN",
+      "outputHash": "7b3173097090c74dd9b65bef861ee126f144ce8e42c098d84e98bb0cd5771831"
+    },
+    {
+      "assetId": "sfx.panel_close",
+      "outcome": "NOT_RUN",
+      "outputHash": "5c36b4bba0a920b0898da3b1019c38450eca104e20bef2967ef4527f77836773"
+    },
+    {
+      "assetId": "sfx.order_arrive",
+      "outcome": "NOT_RUN",
+      "outputHash": "6f9dee2ececf3e70136d7116de8ff69bd95426c24b39a2044d781c6dcff76fdb"
+    },
+    {
+      "assetId": "sfx.cook_start",
+      "outcome": "NOT_RUN",
+      "outputHash": "fed639473e90bb9ef3b7092915c1a9a31cdb10a889eeb6d4b4d60167dc9991e3"
+    },
+    {
+      "assetId": "sfx.cook_perfect",
+      "outcome": "NOT_RUN",
+      "outputHash": "17855a6b8a3791c3b74a20c10e11ad6777cc9a5432a75c5dd279859cd6513e58"
     },
     {
       "assetId": "sfx.cook_success",
       "outcome": "NOT_RUN",
-      "outputHash": "abf14358ae28eaac47afc0a3e0d98e7904356f1c12d7aadca0785c2bdd40f65d"
+      "outputHash": "17c5f1f74924b8c0265a2c4c87d64ad930062d6e09b177219dcdbfd30d1831af"
     },
     {
       "assetId": "sfx.cook_failure",
       "outcome": "NOT_RUN",
-      "outputHash": "80af5d2d9ae2952c4216ed964b4a365f1b2b047c017d6f8351109f100789d834"
+      "outputHash": "91ec8f0c54e3b9978fd2bca356136cfc5c92ae013c70d27619c0fa56bc0f6014"
     },
     {
       "assetId": "sfx.order_complete",
       "outcome": "NOT_RUN",
-      "outputHash": "1b9cd23a2851da4bd8a3d278478a29b909eb0c3a047385cccb2a31822ffaefb0"
+      "outputHash": "7e7d8b57f49b9c77b0a90e23fdacf5610f31718e4d7acbfaf09d4dfe0c1dc611"
+    },
+    {
+      "assetId": "sfx.coin",
+      "outcome": "NOT_RUN",
+      "outputHash": "9cc1531821357a44bb37b25d5090f0a47df1435ca6c7c90f13eb90dea9c0f966"
+    },
+    {
+      "assetId": "sfx.purchase",
+      "outcome": "NOT_RUN",
+      "outputHash": "f375b858fb068cb63ac7882f9bd691ffd25b21995800ad3ebe95fdfdb9cdfd45"
+    },
+    {
+      "assetId": "sfx.upgrade",
+      "outcome": "NOT_RUN",
+      "outputHash": "151cf49bc578355122d69eb426fda7ec7aeb8ea3b4b54c167de14404d3b47902"
+    },
+    {
+      "assetId": "sfx.card_pick",
+      "outcome": "NOT_RUN",
+      "outputHash": "0de65aa4932b74f02f3426ed100233912076cb2a7c92ae145aac4ee9e36026f7"
+    },
+    {
+      "assetId": "sfx.guest_angry",
+      "outcome": "NOT_RUN",
+      "outputHash": "8ff2fb25075c03e450b752c15131a1f35e9fa3332a641065f54156432b00d157"
+    },
+    {
+      "assetId": "sfx.reputation_up",
+      "outcome": "NOT_RUN",
+      "outputHash": "1c164436892670aebfe2613d2ba75b67426c15c347c1470f56f54d26bd5dd695"
+    },
+    {
+      "assetId": "sfx.reputation_down",
+      "outcome": "NOT_RUN",
+      "outputHash": "7d8a9a4554c48cca85a33f78e66476724e42e2a0bcaa728bb68dca95b22f22b2"
+    },
+    {
+      "assetId": "sfx.order_fail",
+      "outcome": "NOT_RUN",
+      "outputHash": "2b42f55a8b86b760583281351d964242be02a3a9b1789d81f5e1339de89b16ce"
+    },
+    {
+      "assetId": "sfx.day_start",
+      "outcome": "NOT_RUN",
+      "outputHash": "a23c4d2a398062e500d781a06e4a0053a8c938f871d808351759d9d4f830d13b"
     },
     {
       "assetId": "sfx.settlement",
       "outcome": "NOT_RUN",
-      "outputHash": "dbde62998e2bf621d4d1f8e36695327ac64a2580dc2cfb4e5299552a6fc267d6"
-    },
-    {
-      "assetId": "bgm.tavern",
-      "outcome": "NOT_RUN",
-      "outputHash": "6ffc64e14ff7f755ccb3749d9e6e50d6c47669ddc295b5c10e33d4122419968f"
+      "outputHash": "22aa386f79a473091b646cd7f576e1d5cbcde03c72b3243951a47cc3ed91af23"
     }
   ],
   "buildId": "dungeon-restaurant-management-mvp.task-44",
@@ -40,7 +145,7 @@
     "three-timbres",
     "phase-bus"
   ],
-  "reason": "Audio is synthesized by code and checked automatically (format, peak, clicks, loop seam, determinism). Nobody has listened to it yet.",
+  "reason": "Audio is composed and synthesized by code (tools/audio-gen) and checked automatically (loudness, true peak, loop seam, 2-5 kHz share, edges). Nobody has listened to it yet.",
   "reviewer": null,
   "schemaVersion": 1,
   "status": "PENDING_HUMAN_LISTENING"

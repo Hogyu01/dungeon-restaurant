@@ -10,7 +10,7 @@
   - 제작 방법: `tools/draw-world-art.mjs`가 코드로 한 픽셀씩 그린다. 외부 이미지·폰트·생성형 이미지 도구를 쓰지 않았다.
   - 라이선스: PROJECT_OWNED (팀 소유). 자세한 목록은 `assets/ASSET_SOURCES.md` 참고.
   - AI 활용 고지: 그리는 코드는 Claude(Anthropic, Claude Code)가 작성했다.
-- `assets/generated/audio/*.wav` (효과음 5개, 배경음악 1곡): 이 프로젝트에서 직접 제작
-  - 제작 방법: `tools/asset-gen/synth-audio.mjs`가 코드로 합성한다. 녹음·외부 샘플·음악 생성 모델을 쓰지 않았다.
+- `assets/generated/audio/*.ogg` (배경음악 5곡, 결과곡 2개, 효과음 20개): 이 프로젝트에서 직접 제작
+  - 제작 방법: `tools/audio-gen/`(파이썬 numpy·scipy, ffmpeg 인코딩)가 코드로 작곡·합성한다. 녹음·외부 샘플·사운드폰트·음악 생성 모델을 쓰지 않았다.
   - 라이선스: PROJECT_OWNED (팀 소유). 자세한 목록은 `assets/ASSET_SOURCES.md` 참고.
   - AI 활용 고지: 합성 코드는 Claude(Anthropic, Claude Code)가 작성했다. 사람이 들어 보는 검수는 아직 하지 않았다.

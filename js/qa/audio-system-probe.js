@@ -1,6 +1,10 @@
 import { freezeDeep } from "../core/result.js";
 import { computeEffectiveGain } from "../infrastructure/audio-settings.js";
-import { AUDIO_CUE, CueDedupeRing, MUST_CUE_EVENT_BINDINGS, TAVERN_BGM_TRACK_ID } from "../infrastructure/audio-cues.js";
+import {
+  AUDIO_ASSET_PATHS, AUDIO_CUE, CueDedupeRing, EXTENDED_CUE_EVENT_BINDINGS, MUSIC_TRACK, MUST_CUE_EVENT_BINDINGS, STINGER,
+  TAVERN_BGM_TRACK_ID,
+} from "../infrastructure/audio-cues.js";
+import { AudioDirector, selectMusicTrack } from "../app/audio-director.js";
 import { AudioSystem, CUE_STATUS } from "../infrastructure/audio-system.js";
 import { InMemoryStorage } from "../infrastructure/storage-adapter.js";
 import { createFeatureFlags } from "../app/feature-flags.js";
@@ -64,7 +68,10 @@ class FakeAudioContext {
   }
 
   createBufferSource() {
-    return new FakeBufferSourceNode();
+    const source = new FakeBufferSourceNode();
+    this.sources = this.sources ?? [];
+    this.sources.push(source);
+    return source;
   }
 
   async decodeAudioData(arrayBuffer) {
@@ -310,6 +317,155 @@ export async function runAudioSystemProbe() {
     () => {
       assert(typeof TAVERN_BGM_TRACK_ID === "string" && TAVERN_BGM_TRACK_ID.length > 0, "TAVERN_BGM_TRACK_ID가 있어야 합니다.");
       return { TAVERN_BGM_TRACK_ID };
+    },
+  ));
+
+  results.push(await runCase(
+    "extended-cues-add-without-changing-must-routing",
+    "추가 효과음(주문 들어옴 등)은 Must 바인딩 5개를 바꾸지 않고 덧붙는다",
+    "Task 34 extendedAudio predicate",
+    async () => {
+      const ctx = new FakeAudioContext();
+      const audio = new AudioSystem({ storage: new InMemoryStorage(), audioContextFactory: () => ctx, fetchImpl: fetchOk() });
+      await audio.registerCue(AUDIO_CUE.ORDER_ARRIVE, AUDIO_ASSET_PATHS[AUDIO_CUE.ORDER_ARRIVE]);
+      const played = audio.handleDomainEvent({ type: "order.created", eventId: "evt-o1" });
+      assert(played.ok === true, "order.created는 주문 종을 울려야 합니다.");
+      assert(Object.keys(MUST_CUE_EVENT_BINDINGS).length === 5, "Must 바인딩은 5개 그대로여야 합니다.");
+      for (const type of Object.keys(EXTENDED_CUE_EVENT_BINDINGS)) {
+        for (const { cueId } of EXTENDED_CUE_EVENT_BINDINGS[type]({ type, payload: { cookJudgment: "SUCCESS", reputationDelta: 1 } })) {
+          assert(typeof AUDIO_ASSET_PATHS[cueId] === "string", `${cueId}에 파일 경로가 없습니다.`);
+        }
+      }
+      return { played };
+    },
+  ));
+
+  results.push(await runCase(
+    "perfect-cook-uses-perfect-cue-with-fallback",
+    "타이밍 SUCCESS 요리는 완벽 효과음을, 그 파일이 없으면 원래 성공음을 낸다",
+    "Requirement 22 AC1 (cue ID 보존)",
+    async () => {
+      const event = { type: "direct-service.cook-completed", payload: { judgment: "SUCCESS" } };
+      const ctx = new FakeAudioContext();
+      let tick = 0;
+      const audio = new AudioSystem({
+        storage: new InMemoryStorage(), audioContextFactory: () => ctx, fetchImpl: fetchOk(), clock: () => (tick += 1000),
+      });
+      await audio.registerCue(AUDIO_CUE.COOK_SUCCESS, "ok.ogg");
+      audio.handleDomainEvent({ ...event, eventId: "evt-c1" });
+      const fallbackBuffer = ctx.sources.at(-1).buffer;
+      assert(fallbackBuffer === audio.cues.get(AUDIO_CUE.COOK_SUCCESS).buffer, "완벽 효과음이 없으면 성공음으로 돌아가야 합니다.");
+      await audio.registerCue(AUDIO_CUE.COOK_PERFECT, "perfect.ogg");
+      audio.handleDomainEvent({ ...event, eventId: "evt-c2" });
+      assert(ctx.sources.at(-1).buffer === audio.cues.get(AUDIO_CUE.COOK_PERFECT).buffer, "SUCCESS 판정은 완벽 효과음이어야 합니다.");
+      audio.handleDomainEvent({ type: event.type, eventId: "evt-c3", payload: { judgment: "NORMAL" } });
+      assert(ctx.sources.at(-1).buffer === audio.cues.get(AUDIO_CUE.COOK_SUCCESS).buffer, "NORMAL 판정은 보통 성공음이어야 합니다.");
+      return { sources: ctx.sources.length };
+    },
+  ));
+
+  results.push(await runCase(
+    "music-switch-replaces-voice-and-keeps-loop-end",
+    "다른 곡을 틀면 이전 곡 source를 멈추고, 반복 끝 지점을 정확히 지정한다",
+    "phase BGM",
+    async () => {
+      const ctx = new FakeAudioContext();
+      const audio = new AudioSystem({ storage: new InMemoryStorage(), audioContextFactory: () => ctx, fetchImpl: fetchOk() });
+      await audio.registerMusic(MUSIC_TRACK.PLANNING, "a.ogg", { loopEndSec: 0.75 });
+      await audio.registerMusic(MUSIC_TRACK.SERVICE, "b.ogg", { loopEndSec: 1 });
+      const first = audio.playMusic(MUSIC_TRACK.PLANNING);
+      const firstSource = ctx.sources.at(-1);
+      assert(first.code === "PLAYED" && firstSource.loop === true && firstSource.loopEnd === 0.75, "반복 설정이 빠졌습니다.");
+      assert(audio.playMusic(MUSIC_TRACK.PLANNING).code === "ALREADY_PLAYING", "같은 곡은 다시 시작하지 않아야 합니다.");
+      audio.playMusic(MUSIC_TRACK.SERVICE, { fadeMs: 500 });
+      assert(firstSource.stopped === true, "이전 곡 source가 멈춰야 합니다.");
+      assert(audio.currentMusicTrackId === MUSIC_TRACK.SERVICE, "현재 곡이 바뀌어야 합니다.");
+      return { current: audio.currentMusicTrackId };
+    },
+  ));
+
+  results.push(await runCase(
+    "stinger-plays-once-then-continues-music",
+    "결과 스팅어 중의 곡 요청은 끊지 않고 기다렸다가, 스팅어가 끝나면 이어서 튼다",
+    "campaign result stinger",
+    async () => {
+      const ctx = new FakeAudioContext();
+      const audio = new AudioSystem({ storage: new InMemoryStorage(), audioContextFactory: () => ctx, fetchImpl: fetchOk() });
+      await audio.registerMusic(MUSIC_TRACK.SETTLEMENT, "s.ogg");
+      await audio.registerMusic(MUSIC_TRACK.TITLE, "t.ogg");
+      await audio.registerCue(STINGER.VICTORY, "v.ogg");
+      audio.playMusic(MUSIC_TRACK.SETTLEMENT);
+      const stinger = audio.playStinger(STINGER.VICTORY, { thenTrackId: MUSIC_TRACK.TITLE });
+      assert(stinger.code === "PLAYED" && audio.currentMusicTrackId === STINGER.VICTORY, "스팅어가 울려야 합니다.");
+      const during = audio.playMusic(MUSIC_TRACK.TITLE);
+      assert(during.code === "AFTER_STINGER", "스팅어 중에는 곡을 미뤄야 합니다.");
+      const stingerSource = ctx.sources.find((source) => source.buffer === audio.cues.get(STINGER.VICTORY).buffer);
+      stingerSource.onended();
+      assert(audio.currentMusicTrackId === MUSIC_TRACK.TITLE, "스팅어 뒤에 타이틀 곡이 이어져야 합니다.");
+      return { current: audio.currentMusicTrackId };
+    },
+  ));
+
+  results.push(await runCase(
+    "director-maps-phases-to-music",
+    "시작 화면·준비·영업·손님 몰림·일시정지·정산·결과 단계마다 맞는 곡을 고른다",
+    "phase BGM",
+    async () => {
+      const cases = [
+        [{ onStartScreen: true, runtimePhase: "PLANNING" }, MUSIC_TRACK.TITLE],
+        [{ runtimePhase: "TITLE" }, MUSIC_TRACK.TITLE],
+        [{ runtimePhase: "PLANNING" }, MUSIC_TRACK.PLANNING],
+        [{ runtimePhase: "SERVICE" }, MUSIC_TRACK.SERVICE],
+        [{ runtimePhase: "SERVICE", rush: true }, MUSIC_TRACK.RUSH],
+        [{ runtimePhase: "PAUSED", rush: true }, MUSIC_TRACK.RUSH],
+        [{ runtimePhase: "SETTLEMENT" }, MUSIC_TRACK.SETTLEMENT],
+        [{ runtimePhase: "TERMINAL" }, MUSIC_TRACK.SETTLEMENT],
+        [{ runtimePhase: "TERMINAL", endingShown: true }, MUSIC_TRACK.TITLE],
+      ];
+      for (const [state, expected] of cases) {
+        assert(selectMusicTrack(state) === expected, `${JSON.stringify(state)} → ${expected}`);
+      }
+      const calls = [];
+      let ducked = null;
+      const fake = { playMusic: (id) => calls.push(id), setMusicDucked: (value) => { ducked = value; }, playStinger: () => undefined };
+      let state = { runtimePhase: "SERVICE", rush: false };
+      const director = new AudioDirector({ audioSystem: fake, readState: () => state });
+      director.sync();
+      director.sync();
+      state = { runtimePhase: "PAUSED", rush: false };
+      director.sync();
+      assert(calls.length === 1 && ducked === true, "같은 곡은 한 번만 요청하고, 일시정지면 음악을 낮춰야 합니다.");
+      return { calls };
+    },
+  ));
+
+  results.push(await runCase(
+    "rate-limit-and-stale-gesture-queue",
+    "같은 효과음이 촘촘하면 건너뛰고, 첫 입력 전 오래 쌓인 효과음은 버리되 음악은 시작한다",
+    "Requirement 22 AC7",
+    async () => {
+      let now = 0;
+      const ctx = new FakeAudioContext({ initialState: "suspended" });
+      const audio = new AudioSystem({
+        storage: new InMemoryStorage(), audioContextFactory: () => ctx, fetchImpl: fetchOk(), clock: () => now,
+      });
+      await audio.registerCue(AUDIO_CUE.UI_HOVER, "h.ogg");
+      await audio.registerMusic(MUSIC_TRACK.TITLE, "t.ogg");
+      assert(audio.playCue(AUDIO_CUE.UI_HOVER).code === "QUEUED_FOR_GESTURE", "suspended면 큐에 들어가야 합니다.");
+      now = 10;
+      assert(audio.playCue(AUDIO_CUE.UI_HOVER).code === "RATE_LIMITED", "70ms 안의 같은 소리는 건너뛰어야 합니다.");
+      audio.playMusic(MUSIC_TRACK.TITLE);
+      const listeners = new Map();
+      audio.resumeOnFirstGesture({
+        addEventListener: (type, handler) => listeners.set(type, handler),
+        removeEventListener: (type) => listeners.delete(type),
+      });
+      now = 5_000;
+      listeners.get("keydown")();
+      const hoverSources = (ctx.sources ?? []).filter((source) => source.buffer === audio.cues.get(AUDIO_CUE.UI_HOVER).buffer);
+      assert(hoverSources.length === 0, "오래된 효과음은 버려야 합니다.");
+      assert(audio.currentMusicTrackId === MUSIC_TRACK.TITLE, "음악은 첫 입력에서 시작해야 합니다.");
+      return { music: audio.currentMusicTrackId };
     },
   ));
 

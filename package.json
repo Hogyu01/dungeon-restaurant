@@ -12,7 +12,7 @@
   },
   "scripts": {
     "assets:generate": "node tools/generate-assets.mjs --tier A --kind visual --clean",
-    "assets:audio": "node tools/generate-assets.mjs --tier A --kind audio --clean",
+    "assets:audio": "python3 tools/audio-gen/build.py",
     "assets:contact-sheet": "node tools/generate-contact-sheet.mjs",
     "assets:release-gate": "node tools/release-gate.mjs",
     "validate": "node tools/validate-all.mjs",
