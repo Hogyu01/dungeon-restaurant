@@ -44,7 +44,12 @@ import { AudioSystem } from "../infrastructure/audio-system.js";
 import { AUDIO_CUE, MUST_CUE_EVENT_BINDINGS } from "../infrastructure/audio-cues.js";
 import { CreditsShell } from "../ui/credits-shell.js";
 import { ErrorScreen } from "../ui/error-screen.js";
-import { CampaignResultOverlay, SettingsOverlay, SettlementOverlay } from "../ui/management-ui.js";
+import {
+  CampaignResultOverlay,
+  SettingsOverlay,
+  SettlementOverlay,
+  UpgradeCardOverlay,
+} from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
 import { PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
@@ -454,6 +459,7 @@ export class AppBootstrap {
     this.scheduler = null;
     this.simulationLoop = null;
     this.reputationSystem = null;
+    this.runUpgradeSystem = null;
     this.unlockPublisher = null;
     this.eventSystem = null;
     this.featureRegistry = null;
@@ -740,6 +746,7 @@ export class AppBootstrap {
           unlocksModule,
           eventModule,
           settlementModule,
+          runUpgradeModule,
         ] = await Promise.all([
           import("../core/ids.js"),
           import("../core/rng.js"),
@@ -750,6 +757,7 @@ export class AppBootstrap {
           import("../domain/unlocks.js"),
           import("../domain/events.js"),
           import("../domain/settlement.js"),
+          import("../domain/run-upgrades.js"),
         ]);
         const canonicalDocuments = new Map(
           data.accepted.map((entry) => [entry.filename, entry.data]),
@@ -940,6 +948,7 @@ export class AppBootstrap {
         });
         this.orderSystem = registerOrderSystem(this.commandBus);
         this.reputationSystem = reputationModule.registerReputationSystem(this.commandBus);
+        this.runUpgradeSystem = runUpgradeModule.registerRunUpgradeSystem(this.commandBus);
         this.unlockPublisher = unlocksModule.registerUnlockPublisher(this.commandBus);
         this.eventSystem = eventModule.registerEventSystem(this.commandBus, eventDocument.events);
         this.settlementSystem = settlementModule.registerSettlementSystem(this.commandBus);
@@ -1015,8 +1024,14 @@ export class AppBootstrap {
           if (Number.isFinite(event.payload.priceG)) {
             this.vfxSystem.spawnText({ text: `+${event.payload.priceG}G`, x: world.x, y: world.y - 30, atMs: event.simulationTimeMs });
           }
-          // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
-          if (event.payload.cookJudgment === "SUCCESS") {
+          // 같은 요리를 너무 많이 팔아서 평판이 안 올랐으면 그걸 바로 알려 준다.
+          if (event.payload.reputationDelta === 0) {
+            this.vfxSystem.spawnText({
+              text: "또 이거? 평판 그대로",
+              x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0xd9b26f,
+            });
+          } else if (event.payload.cookJudgment === "SUCCESS") {
+            // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
             this.vfxSystem.spawnText({
               text: `완벽! 평판 +${event.payload.reputationDelta}`,
               x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0x9be36a,
@@ -1196,6 +1211,8 @@ export class AppBootstrap {
             this.campaignManager.advanceAfterSettlement()
               .then((outcome) => {
                 if (outcome.ok) this.#announceUnlocks(outcome.publishedUnlocks);
+                // 결산 창을 이미 닫았다면 여기서 업그레이드 카드를 띄운다(열려 있으면 닫을 때 뜬다).
+                if (outcome.ok && !outcome.terminal) this.offerRunUpgradeIfPending?.();
                 if (outcome.ok && outcome.terminal) {
                   if (this.settlementOverlay?.isOpen) {
                     requireElement(this.root, "#btn-settlement-close").textContent = "최종 결과 보기";
@@ -1307,9 +1324,26 @@ export class AppBootstrap {
       onClose: () => {
         canvas.focus({ preventScroll: true });
         // 마지막 결산 창을 닫으면 최종 결과를 보여 준다.
-        this.showCampaignResult();
+        if (this.showCampaignResult()) return;
+        // 아니면 다음 날 준비 단계의 3택1 업그레이드 카드를 띄운다.
+        this.offerRunUpgradeIfPending?.();
       },
     });
+    this.upgradeCardOverlay = new UpgradeCardOverlay({
+      root: this.root,
+      overlay: requireElement(this.root, "#upgrade-overlay"),
+      cards: requireElement(this.root, "#upgrade-cards"),
+      status: requireElement(this.root, "#upgrade-status"),
+      onPick: (cardId) => createRuntimeComposition(this).pickRunUpgrade({ cardId }),
+      onClose: () => {
+        canvas.focus({ preventScroll: true });
+      },
+    });
+    this.offerRunUpgradeIfPending = () => {
+      if (!this.runUpgradeSystem || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen) return false;
+      if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
+      return this.upgradeCardOverlay.open(this.runUpgradeSystem.project(this.store.getSnapshot()));
+    };
     this.campaignResultOverlay = new CampaignResultOverlay({
       root: this.root,
       overlay: requireElement(this.root, "#campaign-result-overlay"),
@@ -1384,7 +1418,7 @@ export class AppBootstrap {
       this.audioSystem?.startBgm();
       canvas.focus({ preventScroll: true });
       // "결과 보기"로 들어오면 끝난 캠페인의 최종 결과를 바로 보여 준다.
-      this.showCampaignResult?.();
+      if (!this.showCampaignResult?.()) this.offerRunUpgradeIfPending?.();
       return Object.freeze({ ok: true, runtimePhase: this.store.runtimePhase });
     };
     this.closePanel = () => this.hub.closePanel();
@@ -1775,6 +1809,7 @@ export class AppBootstrap {
     this.shell?.credits.destroy();
     this.settingsOverlay?.destroy();
     this.settlementOverlay?.destroy();
+    this.upgradeCardOverlay?.destroy();
     this.onboardingGuide?.destroy();
     this.audioSystem?.destroy();
     if (this._interactionsBound) {

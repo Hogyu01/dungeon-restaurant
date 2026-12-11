@@ -1,3 +1,4 @@
+import { aggregateRunUpgradeEffects, ZERO_RUN_UPGRADE_EFFECTS } from "./run-upgrades.js";
 import { IdService } from "../core/ids.js";
 import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
@@ -92,7 +93,24 @@ export const DIRECT_SERVICE_DEFAULTS = Object.freeze({
   saleReputationDelta: 1,
   // 타이밍을 정확히 맞춘(SUCCESS) 요리를 팔면 평판을 1 더 준다. 손 기술이 평판으로 이어지게.
   perfectCookReputationBonus: 1,
+  // 같은 요리를 하루에 이만큼 판 뒤부터는 손님이 질려서 평판이 오르지 않는다.
+  // 마진 좋은 요리 하나만 파는 전략을 막고, 메뉴를 넓히게 하려는 규칙.
+  varietyReputationSalesPerRecipe: 3,
 });
+
+/** 오늘 같은 요리를 이미 몇 번 팔았는지에 따라 이번 판매의 평판 변화를 정한다. */
+export function calculateSaleReputationDelta({
+  priorSameRecipeSalesToday,
+  cookJudgment,
+  configuration = DIRECT_SERVICE_DEFAULTS,
+  upgradeEffects = ZERO_RUN_UPGRADE_EFFECTS,
+}) {
+  const varietyLimit = configuration.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
+  if (priorSameRecipeSalesToday >= varietyLimit) return 0;
+  const perfectBonus = configuration.perfectCookReputationBonus + upgradeEffects.perfectCookReputationBonus;
+  return configuration.saleReputationDelta +
+    (cookJudgment === COOK_JUDGMENT.SUCCESS ? perfectBonus : 0);
+}
 
 export const START_COOK_READ_SET = Object.freeze([
   "campaign",
@@ -101,6 +119,7 @@ export const START_COOK_READ_SET = Object.freeze([
   "saleSlots",
   "facilities",
   "events",
+  "extensions",
 ]);
 export const START_COOK_WRITE_SET = Object.freeze([
   "inventory",
@@ -122,7 +141,7 @@ export const CANCEL_COOK_WRITE_SET = Object.freeze([
   "service",
   "idCounters",
 ]);
-export const COMMIT_SALE_READ_SET = Object.freeze(["menu", "recipes"]);
+export const COMMIT_SALE_READ_SET = Object.freeze(["menu", "recipes", "extensions"]);
 export const COMMIT_SALE_WRITE_SET = Object.freeze([
   "service",
   "saleSlots",
@@ -234,11 +253,15 @@ function normalizeConfiguration(configuration = {}) {
     reactionDurationMs: configuration.reactionDurationMs ?? DIRECT_SERVICE_DEFAULTS.reactionDurationMs,
     saleReputationDelta: configuration.saleReputationDelta ?? DIRECT_SERVICE_DEFAULTS.saleReputationDelta,
     perfectCookReputationBonus: configuration.perfectCookReputationBonus ?? DIRECT_SERVICE_DEFAULTS.perfectCookReputationBonus,
+    varietyReputationSalesPerRecipe: configuration.varietyReputationSalesPerRecipe ??
+      DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe,
   };
   if (normalized.wrongServePenaltyMs !== DIRECT_SERVICE_DEFAULTS.wrongServePenaltyMs ||
       normalized.reactionDurationMs !== ORDER_REACTION_DURATION_MS ||
       !Number.isSafeInteger(normalized.saleReputationDelta) ||
-      !Number.isSafeInteger(normalized.perfectCookReputationBonus)) {
+      !Number.isSafeInteger(normalized.perfectCookReputationBonus) ||
+      !Number.isSafeInteger(normalized.varietyReputationSalesPerRecipe) ||
+      normalized.varietyReputationSalesPerRecipe < 1) {
     const error = new TypeError(MESSAGE_BY_CODE.INVALID_DIRECT_SERVICE_CONFIGURATION);
     error.code = "INVALID_DIRECT_SERVICE_CONFIGURATION";
     error.details = normalized;
@@ -639,7 +662,7 @@ export function planCookStart(context, payload) {
       facilities: context.facilities,
       events: context.events,
       campaignDay: context.campaign.day,
-    });
+    }) + aggregateRunUpgradeEffects(context.extensions).timingWindowBonusMs;
     timingCook = createTimingCook({
       cookId: ids.plan.cookId,
       escrowId: escrowed.plan.escrow.escrowId,
@@ -987,10 +1010,16 @@ export function planMatchingSale(context, payload, configuration = {}) {
     elapsedMs: 0,
     durationMs: config.reactionDurationMs,
   };
+  const priorSameRecipeSalesToday = context.sales.sales
+    .filter((sale) => sale.recipeId === order.recipeId).length;
   const reputation = applyReputationCauseToDraft(campaign, progression, {
     causeId: ids.plan.causeId,
-    delta: config.saleReputationDelta +
-      (timingCook.judgment === COOK_JUDGMENT.SUCCESS ? config.perfectCookReputationBonus : 0),
+    delta: calculateSaleReputationDelta({
+      priorSameRecipeSalesToday,
+      cookJudgment: timingCook.judgment,
+      configuration: config,
+      upgradeEffects: aggregateRunUpgradeEffects(context.extensions),
+    }),
   });
   if (!reputation.ok) return reputation;
   const saleRecord = {
@@ -1290,6 +1319,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: ctx.read("saleSlots"),
         facilities: ctx.read("facilities"),
         events: ctx.read("events"),
+        extensions: ctx.read("extensions"),
         inventory: ctx.read("inventory"),
         inventoryAccounting: ctx.read("inventoryAccounting"),
         service: ctx.read("service"),
@@ -1307,6 +1337,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: draft.read("saleSlots"),
         facilities: draft.read("facilities"),
         events: draft.read("events"),
+        extensions: draft.read("extensions"),
         inventory: draft.read("inventory"),
         inventoryAccounting: draft.read("inventoryAccounting"),
         service: draft.read("service"),
@@ -1325,6 +1356,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: before.saleSlots,
         facilities: before.facilities,
         events: before.events,
+        extensions: before.extensions,
         inventory: before.inventory,
         inventoryAccounting: before.inventoryAccounting,
         service: before.service,
@@ -1343,6 +1375,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: before.saleSlots,
         facilities: before.facilities,
         events: before.events,
+        extensions: before.extensions,
         inventory: before.inventory,
         inventoryAccounting: before.inventoryAccounting,
         service: before.service,
@@ -1455,6 +1488,7 @@ function saleContext(source, command, phase, generationId) {
     progression: source("progression"),
     sales: source("sales"),
     idCounters: source("idCounters"),
+    extensions: source("extensions"),
   };
 }
 

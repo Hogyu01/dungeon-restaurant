@@ -8,6 +8,7 @@ import {
 } from "./facility.js";
 import { validateMenuState } from "./menu.js";
 import { applyReputationCauseToDraft } from "./reputation.js";
+import { aggregateRunUpgradeEffects } from "./run-upgrades.js";
 import { validateRecipeState } from "./recipe.js";
 import {
   planSaleSlotAssignment,
@@ -33,6 +34,7 @@ export const ORDER_CREATE_READ_SET = Object.freeze([
   "recipes",
   "events",
   "facilities",
+  "extensions",
 ]);
 export const ORDER_CREATE_WRITE_SET = Object.freeze([
   "service",
@@ -295,6 +297,7 @@ export function calculateOrderPatienceMs({
   campaignDay,
   events,
   facilities,
+  upgradePatienceBonusMs = 0,
 } = {}) {
   const config = normalizeOrderConfiguration({
     basePatienceMs,
@@ -328,7 +331,13 @@ export function calculateOrderPatienceMs({
       hallBonusMs += BigInt(definition.effect.value);
     }
   }
-  const raw = BigInt(config.basePatienceMs) + BigInt(modifiers.patienceDeltaMs) + hallBonusMs;
+  if (!Number.isSafeInteger(upgradePatienceBonusMs) || upgradePatienceBonusMs < 0) {
+    const error = new TypeError(MESSAGE_BY_CODE.INVALID_ORDER_CONFIGURATION);
+    error.code = "INVALID_ORDER_CONFIGURATION";
+    throw error;
+  }
+  const raw = BigInt(config.basePatienceMs) + BigInt(modifiers.patienceDeltaMs) + hallBonusMs +
+    BigInt(upgradePatienceBonusMs);
   const bounded = raw < BigInt(config.minimumPatienceMs)
     ? BigInt(config.minimumPatienceMs)
     : raw > BigInt(config.maximumPatienceMs)
@@ -410,6 +419,7 @@ export function planOrderCreation({
   campaign,
   events,
   facilities,
+  extensions = undefined,
   runtimePhase,
   generationId,
   issuedAtSimulationMs,
@@ -502,6 +512,7 @@ export function planOrderCreation({
       campaignDay: campaign.day,
       events,
       facilities,
+      upgradePatienceBonusMs: aggregateRunUpgradeEffects(extensions).patienceBonusMs,
     });
   } catch (error) {
     return failure(error.code ?? "INVALID_ORDER_CONFIGURATION");
@@ -645,6 +656,7 @@ function createOrderCreationAtomicTransaction(configuration) {
         campaign: ctx.read("campaign"),
         events: ctx.read("events"),
         facilities: ctx.read("facilities"),
+        extensions: ctx.read("extensions"),
         runtimePhase: ctx.phase,
         generationId: ctx.generationId,
         issuedAtSimulationMs: ctx.command.issuedAtSimulationMs,
@@ -660,6 +672,7 @@ function createOrderCreationAtomicTransaction(configuration) {
         campaign: draft.read("campaign"),
         events: draft.read("events"),
         facilities: draft.read("facilities"),
+        extensions: draft.read("extensions"),
         runtimePhase: RUNTIME_PHASE.SERVICE,
         generationId: draft.command.generationId,
         issuedAtSimulationMs: draft.command.issuedAtSimulationMs,
@@ -680,6 +693,7 @@ function createOrderCreationAtomicTransaction(configuration) {
         campaign: before.campaign,
         events: before.events,
         facilities: before.facilities,
+        extensions: before.extensions,
         runtimePhase: before.runtimePhase,
         generationId: before.generationId,
         issuedAtSimulationMs: ctx.command.issuedAtSimulationMs,
@@ -702,6 +716,7 @@ function createOrderCreationAtomicTransaction(configuration) {
         campaign: before.campaign,
         events: before.events,
         facilities: before.facilities,
+        extensions: before.extensions,
         runtimePhase: before.runtimePhase,
         generationId: before.generationId,
         issuedAtSimulationMs: ctx.command.issuedAtSimulationMs,

@@ -1,6 +1,7 @@
 import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
 import { planScheduledGuestGeneration } from "./demand.js";
+import { aggregateRunUpgradeEffects } from "./run-upgrades.js";
 import { validateEventState } from "./events.js";
 import { validateFacilityState } from "./facility.js";
 import { COMPLETED_DISH_STATE, validateInventoryState } from "./inventory.js";
@@ -62,6 +63,7 @@ export const SERVICE_START_READ_SET = Object.freeze([
   "inventory",
   "events",
   "facilities",
+  "extensions",
 ]);
 export const SERVICE_START_WRITE_SET = Object.freeze([
   "runtimePhase",
@@ -574,6 +576,7 @@ function generateServicePlans(context, { guestArchetypes, demandConfiguration })
     events: context.read("events"),
     guestArchetypes,
     configuration: demandConfiguration,
+    upgradeGuestBonus: aggregateRunUpgradeEffects(context.read("extensions")).guestCountBonus,
   });
 }
 

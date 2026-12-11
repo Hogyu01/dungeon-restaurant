@@ -1,7 +1,10 @@
 import { createRuntimeComposition } from "../app/runtime-composition.js";
 import { freezeDeep } from "../core/result.js";
+import { projectExpectedGuestCount } from "../domain/demand.js";
+import { DIRECT_SERVICE_DEFAULTS } from "../domain/direct-service.js";
 import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
+import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
 import { RUNTIME_PHASE } from "../domain/timer-state.js";
@@ -191,6 +194,21 @@ const BOARD_ERROR_MESSAGE = Object.freeze({
   NO_ARREARS: "갚을 연체가 없습니다.",
 });
 
+// 게시판 행 끝에 붙는 "지금 못 하는 이유". 전에는 FACILITY_STAGE_LOCKED 같은 코드가 그대로 보였다.
+const DISABLED_REASON_LABEL = Object.freeze({
+  FACILITY_PURCHASE_REQUIRES_PLANNING: "준비 단계에서만 구매",
+  FACILITY_ALREADY_PURCHASED: "구매 완료",
+  FACILITY_STAGE_LOCKED: "평판이 더 필요해요",
+  INSUFFICIENT_AVAILABLE_CASH: "현금 부족",
+  CONTRACT_ALREADY_ACCEPTED_FOR_DAY: "오늘 계약 완료",
+  CONTRACT_ARRIVAL_AFTER_CAMPAIGN: "영업 종료 뒤 도착",
+});
+
+function disabledReasonLabel(code) {
+  if (!code) return "";
+  return ` · ${DISABLED_REASON_LABEL[code] ?? "지금은 불가"}`;
+}
+
 function boardResultMessage(result, fallback) {
   if (result?.ok) return fallback;
   if (result?.code === "INSUFFICIENT_AVAILABLE_CASH") {
@@ -243,6 +261,31 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       : `구매 가능 현금 ${availableCashG}G`,
   });
   bodyEl.append(cashGuide);
+
+  // 오늘 장사 규칙 요약: 평판·카드가 실제로 무엇을 바꿨는지 보이게 한다.
+  const upgradeEffects = aggregateRunUpgradeEffects(snapshot.extensions);
+  const ownedCards = projectRunUpgrades(snapshot).owned;
+  let expectedGuests = null;
+  try {
+    expectedGuests = projectExpectedGuestCount({
+      campaign: snapshot.campaign,
+      events: snapshot.events,
+      upgradeGuestBonus: upgradeEffects.guestCountBonus,
+    });
+  } catch {
+    expectedGuests = null;
+  }
+  const varietyLimit = DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
+  bodyEl.append(el("p", {
+    className: "panel-service-guide day-rules-guide",
+    textContent: `${expectedGuests === null ? "" : `오늘 손님 약 ${expectedGuests}명 · `}같은 요리는 하루 ${varietyLimit}번까지만 평판이 올라요`,
+  }));
+  if (ownedCards.length > 0) {
+    bodyEl.append(el("p", {
+      className: "panel-service-guide owned-cards-guide",
+      textContent: `보유 카드: ${ownedCards.map((card) => card.stacks > 1 ? `${card.displayName} x${card.stacks}` : card.displayName).join(", ")}`,
+    }));
+  }
   const offerList = el("ul", { className: "panel-list" });
   for (const offer of snapshot.market?.offers ?? []) {
     const soldOut = offer.availableQuantity <= 0;
@@ -312,7 +355,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       .join(", ");
     const row = el("li", {}, [
       el("span", {
-        textContent: `${lineSummary} · 총 ${offer.totalPriceG}G · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${offer.disabledReason ? ` · ${offer.disabledReason}` : ""}`,
+        textContent: `${lineSummary} · 총 ${offer.totalPriceG}G · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${disabledReasonLabel(offer.disabledReason)}`,
       }),
       ...(offer.fixedCostRiskConfirmationRequired
         ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(" 위험 확인")])]
@@ -343,7 +386,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     });
     facilityList.append(el("li", {}, [
       el("span", {
-        textContent: `${stage.displayName} · ${stage.costG}G · 평판 ${stage.condition.current}/${stage.condition.threshold}${stage.disabledReason ? ` · ${stage.disabledReason}` : ""}`,
+        textContent: `${stage.displayName} · ${stage.costG}G · 평판 ${stage.condition.current}/${stage.condition.threshold}${disabledReasonLabel(stage.disabledReason)}`,
       }),
       purchaseButton,
     ]));
