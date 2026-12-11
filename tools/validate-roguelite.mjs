@@ -30,7 +30,9 @@ import {
   parseSeedParam,
   PERK_CATALOG,
   projectIncident,
+  projectRoute,
   readLegacyProgress,
+  readRoutePicks,
   recordLegacyRun,
   registerRogueliteSystem,
   rememberSeedOverride,
@@ -45,9 +47,23 @@ import {
   writeLegacyProgress,
 } from "../js/domain/roguelite.js";
 import { createProgressionState, createUnlockCatalog } from "../js/domain/unlocks.js";
+import { effectiveMarketUnitPriceG, marketPriceBonusBpFor, projectMarket } from "../js/domain/market.js";
+import { projectRunUpgrades } from "../js/domain/run-upgrades.js";
+import {
+  findRouteNode,
+  generateRoute,
+  getRouteNodeType,
+  reachableRouteNodes,
+  ROUTE_DAYS,
+  ROUTE_ELITE_DAYS,
+  ROUTE_LEGEND_ORDER,
+  ROUTE_NODE_CATALOG,
+  ROUTE_TREASURE_DAYS,
+  routeFor,
+} from "../js/domain/route-map.js";
 import { InMemoryStorage } from "../js/infrastructure/storage-adapter.js";
 import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
-import { loadContent, runMatrix, simulateCampaign, SKILL_PROFILES } from "./balance-sim.mjs";
+import { loadContent, MENU_STRATEGIES, runMatrix, simulateCampaign, SKILL_PROFILES } from "./balance-sim.mjs";
 
 const results = [];
 function assert(condition, message) {
@@ -170,19 +186,22 @@ await check("price-formula-unchanged-without-bonus", () => {
   }
 });
 
-function incidentStore({ extensions = {}, day = null, reputation = 50 } = {}) {
+function incidentStore({ extensions = {}, day = null, reputation = 50, campaign: campaignIdOverride = campaignId } = {}) {
   const recipes = json("data/recipes.json").recipes;
   const facilities = json("data/upgrades.json").facilities;
   const progression = createProgressionState({ unlockCatalog: createUnlockCatalog({ recipes, facilities }) });
+  // 사건은 지도의 소문 칸에서만 일어나므로, 그 날 소문 칸이 있는 날을 고른다.
+  const route = routeFor(campaignIdOverride);
   const incidentDay = day ?? INCIDENT_DAYS.find((candidate) => {
-    const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === offerIncident({ campaignId, day: candidate }));
-    return incident.options.some((option) => option.reputationDelta !== 0);
+    const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === offerIncident({ campaignId: campaignIdOverride, day: candidate }));
+    return incident.options.some((option) => option.reputationDelta !== 0) &&
+      route.days[candidate - 1].nodes.some((node) => node.type === "event");
   });
   return new GameStore({
     revision: 0,
     generationId: 1,
     runtimePhase: "PLANNING",
-    campaign: { campaignId, day: incidentDay, terminalResult: null, ...createReputationCampaignFields(reputation) },
+    campaign: { campaignId: campaignIdOverride, day: incidentDay, terminalResult: null, ...createReputationCampaignFields(reputation) },
     progression,
     extensions,
   });
@@ -193,9 +212,19 @@ await check("incident-command-path", async () => {
   const store = incidentStore({ extensions: { [RUN_UPGRADE_NAMESPACE]: { picks: [] } } });
   const bus = new CommandBus({ store });
   const system = registerRogueliteSystem(bus);
-  const view = projectIncident(store.getSnapshot());
-  assert(view.pendingPick && view.incident, "준비 단계인데 고를 사건이 없습니다.");
   const day = store.getSnapshot().campaign.day;
+  assert(!projectIncident(store.getSnapshot()).pendingPick, "지도에서 소문 칸을 고르기 전에 사건이 떴습니다.");
+  const eventNode = routeFor(campaignId).days[day - 1].nodes.find((node) => node.type === "event");
+  const routed = await system.pickRoute({
+    commandId: "qa:roguelite:route-event",
+    expectedRevision: store.revision,
+    generationId: store.generationId,
+    issuedAtSimulationMs: 0,
+    payload: { day, nodeId: eventNode.nodeId },
+  });
+  assert(routed.ok, `소문 칸을 고르지 못했습니다: ${routed.code}`);
+  const view = projectIncident(store.getSnapshot());
+  assert(view.pendingPick && view.incident, "소문 칸을 골랐는데 고를 사건이 없습니다.");
   const envelope = (payload, suffix) => ({
     commandId: `qa:roguelite:${suffix}`,
     expectedRevision: store.revision,
@@ -273,6 +302,176 @@ await check("score-and-legacy", () => {
   return `victory L2 ${victory.score}pts/+${victory.renown}, loss +${loss.renown}`;
 });
 
+// --- 경로 지도 ----------------------------------------------------------------
+await check("route-map-shape", () => {
+  const types = new Set(ROUTE_NODE_CATALOG.map((entry) => entry.type));
+  for (const type of ROUTE_LEGEND_ORDER) assert(types.has(type), `범례의 ${type}가 카탈로그에 없습니다.`);
+  for (const entry of ROUTE_NODE_CATALOG) {
+    assert(entry.risk >= 0 && entry.risk <= 3 && entry.reward >= 0 && entry.reward <= 3, `${entry.type} 눈금이 0~3 밖입니다.`);
+    for (const field of Object.keys(entry.effects)) {
+      assert(Object.hasOwn(aggregateRunUpgradeEffects({}), field), `${entry.type}의 효과 ${field}가 효과 합계에 없습니다.`);
+    }
+  }
+  let elites = 0;
+  let maxWidth = 0;
+  const seen = new Set();
+  for (let index = 0; index < 300; index += 1) {
+    const id = `campaign.route-check.${index}`;
+    const route = generateRoute(id);
+    assert(JSON.stringify(route) === JSON.stringify(generateRoute(id)), `${id} 지도가 결정론적이지 않습니다.`);
+    seen.add(JSON.stringify(route.days.map((day) => day.nodes.map((node) => node.type))));
+    assert(route.days.length === ROUTE_DAYS, "지도 날짜 수가 다릅니다.");
+    assert(route.days[0].nodes.length === 1 && route.days[0].nodes[0].type === "start", "1일차가 개업 한 칸이 아닙니다.");
+    assert(route.days[13].nodes.length === 1 && route.days[13].nodes[0].type === "boss", "14일차가 결산의 날 한 칸이 아닙니다.");
+    for (const { day, nodes } of route.days) {
+      maxWidth = Math.max(maxWidth, nodes.length);
+      assert(nodes.length >= 1 && nodes.length <= 4, `${id} ${day}일차 칸 수 ${nodes.length}`);
+      if (ROUTE_TREASURE_DAYS.includes(day)) assert(nodes.every((node) => node.type === "treasure"), `${day}일차가 보물 상자 줄이 아닙니다.`);
+      if (nodes.length === 1) assert(nodes[0].type !== "elite", `${id} ${day}일차 피할 수 없는 엘리트`);
+      if (nodes.length >= 2 && day > 1 && day < ROUTE_DAYS && !ROUTE_TREASURE_DAYS.includes(day)) {
+        assert(new Set(nodes.map((node) => node.type)).size >= 2, `${id} ${day}일차 칸이 모두 같은 종류입니다.`);
+      }
+      for (const node of nodes) {
+        if (node.type === "elite") {
+          elites += 1;
+          assert(ROUTE_ELITE_DAYS.includes(day), `${id} 엘리트가 ${day}일차에 있습니다.`);
+        }
+        if (day < ROUTE_DAYS) assert(node.next.length > 0, `${id} ${node.nodeId}에서 이어지는 칸이 없습니다.`);
+        if (day > 1) {
+          const parents = route.days[day - 2].nodes.filter((parent) => parent.next.includes(node.nodeId));
+          assert(parents.length > 0, `${id} ${node.nodeId}로 오는 길이 없습니다.`);
+          if (node.type === "elite" || node.type === "rest") {
+            assert(parents.every((parent) => parent.type !== node.type), `${id} ${node.type}가 연달아 나옵니다.`);
+          }
+        }
+        for (const nextId of node.next) assert(findRouteNode(route, nextId)?.day === day + 1, `${id} ${node.nodeId}→${nextId}`);
+      }
+      // 선이 엇갈리지 않는다.
+      const edges = nodes.flatMap((node) => node.next.map((nextId) => [node.slot, findRouteNode(route, nextId).slot]));
+      if (day > 1 && day < ROUTE_DAYS - 1) {
+        for (const [a, b] of edges) for (const [c, d] of edges) assert(!((a < c && b > d) || (a > c && b < d)), `${id} ${day}일차 선이 엇갈립니다.`);
+      }
+    }
+    assert(route.days.some(({ nodes }) => nodes.some((node) => node.type === "elite")), `${id}에 엘리트가 없습니다.`);
+    assert(route.days[12].nodes.some((node) => node.type === "rest"), `${id} 13일차에 정비 칸이 없습니다.`);
+  }
+  assert(seen.size >= 290, `판마다 지도가 달라야 합니다(서로 다른 지도 ${seen.size}/300).`);
+  return `300 maps, ${seen.size} distinct, avg elites ${(elites / 300).toFixed(1)}, max width ${maxWidth}`;
+});
+
+function routeExtensions(routePicks, extra = {}) {
+  return {
+    [RUN_UPGRADE_NAMESPACE]: { picks: [] },
+    [ROGUELITE_NAMESPACE]: { ...rogueliteRecordForNewRun({ seed: 1, legacy: { ...emptyLegacyProgress(), renown: 99 } }), routePicks, ...extra },
+  };
+}
+
+await check("route-effects-apply", () => {
+  const base = aggregateRunUpgradeEffects(routeExtensions([]), { day: 5 });
+  const festival = aggregateRunUpgradeEffects(routeExtensions([{ day: 5, nodeId: "d5s0", type: "festival" }]), { day: 5 });
+  const festivalType = getRouteNodeType("festival");
+  assert(festival.guestCountBonus === base.guestCountBonus + festivalType.effects.guestCountBonus &&
+    festival.patienceBonusMs === base.patienceBonusMs + festivalType.effects.patienceBonusMs, "축제 칸 효과가 오늘 효과에 없습니다.");
+  const nextDay = aggregateRunUpgradeEffects(routeExtensions([{ day: 5, nodeId: "d5s0", type: "festival" }]), { day: 6 });
+  assert(nextDay.guestCountBonus === base.guestCountBonus, "칸 효과가 다음 날까지 남았습니다.");
+  // 장날: 시장값이 실제로 내려간다(장부와 원가도 같은 값).
+  const market = routeExtensions([{ day: 3, nodeId: "d3s1", type: "market" }]);
+  const bonus = marketPriceBonusBpFor(market, 3);
+  assert(bonus === getRouteNodeType("market").effects.marketPriceBonusBp && bonus < 0, `장날 시장값 보정이 ${bonus}입니다.`);
+  assert(marketPriceBonusBpFor(market, 4) === 0 && marketPriceBonusBpFor({}, 3) === 0, "장날이 아닌데 시장값이 바뀝니다.");
+  assert(effectiveMarketUnitPriceG(20, bonus) < 20 && effectiveMarketUnitPriceG(20, 0) === 20 && effectiveMarketUnitPriceG(1, -5_000) === 1,
+    "할인된 개당 값 계산이 다릅니다.");
+  const marketState = { day: 3, purchaseLimitQuantity: 40, purchasedQuantity: 0, offers: [{
+    offerId: "market:3:ingredient.qa", ingredientId: "ingredient.qa", generatedDay: 3, basePriceG: 20, priceDeltaPercent: 0,
+    unitPriceG: 20, initialQuantity: 5, availableQuantity: 5, quality: 50,
+  }] };
+  const projected = projectMarket(marketState, null, { priceBonusBp: bonus }).offers[0];
+  assert(projected.unitPriceG === effectiveMarketUnitPriceG(20, bonus) && projected.baseUnitPriceG === 20, "시장 화면 값에 할인이 없습니다.");
+  // 엘리트: 다음 날 3택1이 유물로 바뀐다.
+  const elite = routeExtensions([{ day: 5, nodeId: "d5s0", type: "elite" }]);
+  const offerFor = (extensions, day) => projectRunUpgrades({ runtimePhase: "PLANNING", campaign: { campaignId, day, terminalResult: null }, extensions });
+  const after = offerFor(elite, 6);
+  const plain = offerFor(routeExtensions([{ day: 5, nodeId: "d5s0", type: "service" }]), 6);
+  assert(after.offers.some((offer) => RELIC_IDS.includes(offer.cardId)), "엘리트 다음 날 유물이 나오지 않았습니다.");
+  assert(plain.offers.every((offer) => !RELIC_IDS.includes(offer.cardId)), "평범한 날 다음에 유물이 나왔습니다.");
+  assert(offerFor({ [RUN_UPGRADE_NAMESPACE]: { picks: [] } }, 6).offers.every((offer) => !RELIC_IDS.includes(offer.cardId)),
+    "예전 저장(유물 풀 없음)에 유물이 나왔습니다.");
+  return `festival guests +${festivalType.effects.guestCountBonus}, market ${bonus / 100}%`;
+});
+
+await check("route-command-path", async () => {
+  const store = incidentStore({ day: 2, extensions: routeExtensions([]) });
+  const bus = new CommandBus({ store });
+  const system = registerRogueliteSystem(bus);
+  const route = routeFor(campaignId);
+  const envelope = (payload, suffix) => ({
+    commandId: `qa:route:${suffix}`,
+    expectedRevision: store.revision,
+    generationId: store.generationId,
+    issuedAtSimulationMs: 0,
+    payload,
+  });
+  const view = projectRoute(store.getSnapshot());
+  assert(view.pendingPick && view.reachableNodeIds.length === route.days[1].nodes.length, "2일차에 고를 칸이 다 열려 있지 않습니다.");
+  const wrongDay = await system.pickRoute(envelope({ day: 3, nodeId: route.days[2].nodes[0].nodeId }, "wrong-day"));
+  assert(!wrongDay.ok && wrongDay.code === "ROUTE_DAY_MISMATCH", `다른 날 칸을 받았습니다: ${wrongDay.code}`);
+  const notToday = await system.pickRoute(envelope({ day: 2, nodeId: route.days[2].nodes[0].nodeId }, "not-today"));
+  assert(!notToday.ok && notToday.code === "ROUTE_NODE_UNREACHABLE", `다른 날 줄의 칸을 받았습니다: ${notToday.code}`);
+  const first = route.days[1].nodes[0];
+  const picked = await system.pickRoute(envelope({ day: 2, nodeId: first.nodeId }, "pick"));
+  assert(picked.ok, `칸을 고르지 못했습니다: ${picked.code}`);
+  const after = store.getSnapshot();
+  assert(readRoutePicks(after.extensions).length === 1 && readRoutePicks(after.extensions)[0].type === first.type, "고른 칸이 기록되지 않았습니다.");
+  assert(validateRogueliteState(after.extensions[ROGUELITE_NAMESPACE]).ok, "기록된 로그라이트 상태가 유효하지 않습니다.");
+  assert(!projectRoute(after).pendingPick && projectRoute(after).currentNodeId === first.nodeId, "고른 뒤에도 고르라고 합니다.");
+  const again = await system.pickRoute(envelope({ day: 2, nodeId: route.days[1].nodes.at(-1).nodeId }, "again"));
+  assert(!again.ok && again.code === "ROUTE_ALREADY_PICKED", `같은 날 두 번 골랐습니다: ${again.code}`);
+  // 다음 날에는 고른 칸에서 이어지는 칸만 고를 수 있다.
+  const reachable = reachableRouteNodes(route, readRoutePicks(after.extensions), 3).map((node) => node.nodeId);
+  assert(reachable.length > 0 && reachable.every((nodeId) => first.next.includes(nodeId)), "다음 날 고를 수 있는 칸이 길과 다릅니다.");
+  // 정비 칸은 고르는 즉시 평판이 오른다.
+  const restCampaign = Array.from({ length: 400 }, (_unused, index) => `campaign.qa-rest.${index}`)
+    .find((id) => routeFor(id).days.some(({ day, nodes }) => day >= 5 && nodes.some((node) => node.type === "rest")));
+  const restDay = routeFor(restCampaign).days.find(({ day, nodes }) => day >= 5 && nodes.some((node) => node.type === "rest"));
+  const restStore = incidentStore({ day: restDay.day, extensions: routeExtensions([]), campaign: restCampaign });
+  const restSystem = registerRogueliteSystem(new CommandBus({ store: restStore }));
+  const before = restStore.getSnapshot().campaign.reputation;
+  const restPicked = await restSystem.pickRoute({
+    commandId: "qa:route:rest", expectedRevision: restStore.revision, generationId: restStore.generationId, issuedAtSimulationMs: 0,
+    payload: { day: restDay.day, nodeId: restDay.nodes.find((node) => node.type === "rest").nodeId },
+  });
+  assert(restPicked.ok, `정비 칸을 고르지 못했습니다: ${restPicked.code}`);
+  const restAfter = restStore.getSnapshot().campaign;
+  assert(restAfter.reputation === before + getRouteNodeType("rest").reputationDelta, "정비 칸 평판이 반영되지 않았습니다.");
+  assert(restAfter.processedCauseIds.includes(`roguelite:route:${restDay.day}`), "정비 칸 평판 원인 기록이 없습니다.");
+  return `${first.nodeId}(${first.type}) → ${reachable.join("/")}`;
+});
+
+await check("route-old-save-gets-a-map", async () => {
+  // 예전 저장: extensions.roguelite도 routePicks도 없다. 불러오면 같은 지도가 생기고 그날 줄 전체에서 고른다.
+  const store = incidentStore({ day: 6, extensions: { [RUN_UPGRADE_NAMESPACE]: { picks: [{ day: 2, cardId: "card.signboard" }] } } });
+  const view = projectRoute(store.getSnapshot());
+  const route = routeFor(campaignId);
+  assert(view.pendingPick && view.reachableNodeIds.length === route.days[5].nodes.length, "예전 저장에 지도가 생기지 않았습니다.");
+  assert(view.takenNodeIds.length === 1 && view.takenNodeIds[0] === route.days[0].nodes[0].nodeId, "예전 저장의 걸어온 길이 이상합니다.");
+  const system = registerRogueliteSystem(new CommandBus({ store }));
+  const picked = await system.pickRoute({
+    commandId: "qa:route:old", expectedRevision: store.revision, generationId: store.generationId, issuedAtSimulationMs: 0,
+    payload: { day: 6, nodeId: route.days[5].nodes.at(-1).nodeId },
+  });
+  assert(picked.ok, `예전 저장에서 칸을 고르지 못했습니다: ${picked.code}`);
+  const state = store.getSnapshot().extensions[ROGUELITE_NAMESPACE];
+  assert(validateRogueliteState(state).ok && state.relicPool.length === 0 && state.routePicks.length === 1,
+    "예전 저장에 만든 기록이 빈 유물 풀 + 고른 칸 하나가 아닙니다.");
+  assert(store.getSnapshot().extensions[RUN_UPGRADE_NAMESPACE].picks.length === 1, "카드 기록을 건드렸습니다.");
+  // 1일차는 고르지 않는다(첫날 흐름을 막지 않음).
+  const dayOne = projectRoute({ runtimePhase: "PLANNING", campaign: { campaignId, day: 1, terminalResult: null }, extensions: {} });
+  assert(!dayOne.pendingPick && dayOne.currentNodeId === route.days[0].nodes[0].nodeId, "1일차에 칸을 고르라고 합니다.");
+  // 고친 기록은 거부한다.
+  const forged = { ...state, routePicks: [{ day: 6, nodeId: "d7s0", type: "elite" }] };
+  assert(!validateRogueliteState(forged).ok, "날짜가 맞지 않는 칸 기록을 받아들였습니다.");
+});
+
 // --- 밸런스: 로그라이트가 도전 단계를 무너뜨리지 않고, 사건 선택지가 한쪽으로 쏠리지 않는다.
 const content = await loadContent();
 const seeds = [1, 2, 3, 4, 5, 6];
@@ -304,7 +503,8 @@ await check("incident-options-are-close-calls", () => {
   let widest = 0;
   for (const incident of INCIDENT_CATALOG) {
     for (const skill of ["casual", "steady"]) {
-      const [a, b] = incident.options.map((option) => net({ incidentChoices: { [incident.incidentId]: option.optionId } }, skill));
+      // 지도 없이(매일 사건) 재야 모든 사건이 모든 시드에 나온다.
+      const [a, b] = incident.options.map((option) => net({ route: false, incidentChoices: { [incident.incidentId]: option.optionId } }, skill));
       widest = Math.max(widest, Math.abs(a - b));
       assert(Math.abs(a - b) <= 150, `${incident.incidentId} (${skill}) 선택지 차이가 ${Math.round(a - b)}G입니다.`);
     }
@@ -330,6 +530,32 @@ await check("losing-runs-still-earn-renown", () => {
   const average = renowns.reduce((sum, value) => sum + value, 0) / renowns.length;
   assert(average >= 4, `진 판 평균 명성이 ${average.toFixed(1)}입니다(첫 해금 ${LEGACY_TRACK[0].renown}).`);
   return `casual L2 losses avg +${average.toFixed(1)} renown`;
+});
+
+await check("route-risk-versus-safety", () => {
+  // 대담한 길(엘리트·축제)은 손이 빠를수록, 안전한 길(정비·장날)은 손이 느릴수록 낫다.
+  const net = (skill, routePolicy, level) => {
+    let total = 0;
+    let count = 0;
+    for (const seed of seeds) {
+      for (const menuStrategy of Object.keys(MENU_STRATEGIES)) {
+        const run = simulateCampaign({ content, skill: SKILL_PROFILES[skill], menuStrategy, cardPriority: "greedyGuests", seed,
+          overrides: { ...challengeSimOverrides(content.balance, level), routePolicy } });
+        total += run.finalCashG - run.finalDebtG + run.finalReputation * 10;
+        count += 1;
+      }
+    }
+    return total / count;
+  };
+  const lines = [];
+  for (const level of [0, 3]) {
+    const casual = net("casual", "safe", level) - net("casual", "bold", level);
+    const expert = net("expert", "bold", level) - net("expert", "safe", level);
+    lines.push(`L${level} casual safe ${casual >= 0 ? "+" : ""}${Math.round(casual)}, expert bold ${expert >= 0 ? "+" : ""}${Math.round(expert)}`);
+    assert(casual > 0, `L${level} 처음 하는 사람에게 안전한 길이 대담한 길보다 못합니다(${Math.round(casual)}).`);
+    assert(expert > 0, `L${level} 잘하는 사람에게 대담한 길이 안전한 길보다 못합니다(${Math.round(expert)}).`);
+  }
+  return lines.join("; ");
 });
 
 const passed = results.filter(Boolean).length;

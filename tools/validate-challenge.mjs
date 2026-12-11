@@ -40,7 +40,7 @@ const loss = { type: "GOAL_NOT_MET", cashG: 80, debtG: 600 };
 check("modifiers-accumulate", () => {
   assert(challengeModifiers(0).startDebtDeltaG === 0, "0단계에 규칙이 붙었습니다.");
   const top = challengeModifiers(MAX_CHALLENGE_LEVEL);
-  assert(top.startDebtDeltaG === 1_100 && top.ingredientPriceDeltaBp === 1_500 &&
+  assert(top.startDebtDeltaG === 1_300 && top.ingredientPriceDeltaBp === 1_500 &&
     top.fixedCostGrowthDeltaG === 4 && top.startCashDeltaG === -150, `누적값이 ${JSON.stringify(top)}입니다.`);
   assert(challengeRules(3).length === 3 && challengeRules(0).length === 0, "규칙 문구 개수가 다릅니다.");
   assert(challengeModifiers(99).startDebtDeltaG === top.startDebtDeltaG, "범위 밖 단계를 막지 않았습니다.");
@@ -50,7 +50,7 @@ check("copies-leave-canonical-data-alone", () => {
   const before = JSON.stringify(content.balance);
   const applied = applyChallengeToBalance(content.balance, MAX_CHALLENGE_LEVEL);
   assert(JSON.stringify(content.balance) === before, "원본 balance가 바뀌었습니다.");
-  assert(applied.campaign.startDebtG === content.balance.campaign.startDebtG + 1_100, "시작 빚이 안 바뀌었습니다.");
+  assert(applied.campaign.startDebtG === content.balance.campaign.startDebtG + 1_300, "시작 빚이 안 바뀌었습니다.");
   assert(applied.campaign.startCashG === content.balance.campaign.startCashG - 150, "시작 현금이 안 바뀌었습니다.");
   assert(applied.economy.fixedCostGrowthG === content.balance.economy.fixedCostGrowthG + 4, "고정비 증가가 안 바뀌었습니다.");
   assert(applyChallengeToIngredients(content.ingredients, 1) === content.ingredients, "1단계에서 재료값이 바뀌었습니다.");

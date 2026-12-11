@@ -174,6 +174,7 @@ function createHarness({
         activeMapId: baseMap.mapId,
         authoredMapDefinition: cloneValue(baseMap),
       },
+      extensions: {},
       untouched: { marker: "task-19-structural-sharing" },
     };
   }

@@ -365,7 +365,7 @@ export const EN_STRINGS = Object.freeze({
   "재료값 15% 비싸짐": "Ingredients cost 15% more",
   "고정비가 하루에 4G 더 오름": "Fixed costs rise 4G more per day",
   "시작 현금 -150G": "Starting cash -150G",
-  "시작 빚 600G 더": "Starting debt +600G more",
+  "시작 빚 800G 더": "Starting debt +800G more",
   "일반": "Common",
   "고급": "Fine",
   "희귀": "Rare",

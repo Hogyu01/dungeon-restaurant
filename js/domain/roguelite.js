@@ -1,14 +1,25 @@
 import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
 import { applyReputationCauseToDraft } from "./reputation.js";
+import {
+  findRouteNode,
+  getRouteNodeType,
+  reachableRouteNodes,
+  routeFor,
+  routeNodeForDay,
+  takenRoutePath,
+  validateRoutePicks,
+} from "./route-map.js";
 
 /**
  * 로그라이트 층 — 판마다 다른 시드, 하루 한 번 고르는 갈림길 사건, 판을 넘어 남는 명성과 해금,
  * 판이 끝났을 때의 점수. 설계는 docs/roguelite-plan.md.
  *
  * 판 안의 상태는 extensions.roguelite 하나에만 둔다(저장 slice와 형식은 그대로).
- *   { version, seed, perkId, relicPool, startRelicIds, incidents: [{ day, incidentId, optionId }] }
- * 이 기록이 없는 예전 저장은 유물 풀·특전이 비어 있는 판으로 본다.
+ *   { version, seed, perkId, relicPool, startRelicIds, incidents: [{ day, incidentId, optionId }],
+ *     routePicks: [{ day, nodeId, type }] }
+ * 이 기록이 없는 예전 저장은 유물 풀·특전이 비어 있는 판으로 본다. routePicks가 없으면 빈 기록이다
+ * (지도 자체는 campaignId에서 다시 만들므로 예전 저장도 불러오면 지도가 생긴다. route-map.js).
  *
  * 제시(오늘 어떤 사건이 오는지)는 campaignId와 날짜에서 해시로 다시 계산한다. 게임 RNG stream은
  * 건드리지 않으므로 기존 결정론 검사와 리플레이에 영향이 없다. Math.random은 쓰지 않는다.
@@ -26,9 +37,12 @@ export const LAST_INCIDENT_DAY = 14;
 
 export const ROGUELITE_COMMAND = Object.freeze({
   PICK_INCIDENT: "roguelite.incident.pick",
+  PICK_ROUTE: "roguelite.route.pick",
 });
 export const INCIDENT_PICK_READ_SET = Object.freeze(["campaign", "progression", "extensions"]);
 export const INCIDENT_PICK_WRITE_SET = Object.freeze(["campaign", "progression", "extensions"]);
+export const ROUTE_PICK_READ_SET = INCIDENT_PICK_READ_SET;
+export const ROUTE_PICK_WRITE_SET = INCIDENT_PICK_WRITE_SET;
 
 /** 카드·유물·사건이 모두 같은 이름의 효과 필드를 쓴다. 합계는 run-upgrades.js가 낸다. */
 export const RUN_EFFECT_FIELDS = Object.freeze([
@@ -42,6 +56,7 @@ export const RUN_EFFECT_FIELDS = Object.freeze([
   "perfectCookPriceBonusBp",
   "repeatSalePriceBonusBp",
   "saleReputationBonus",
+  "marketPriceBonusBp",
 ]);
 
 // --- 해시 -------------------------------------------------------------------
@@ -202,12 +217,21 @@ export const INCIDENT_DAYS = Object.freeze(
     .filter((day) => !TREASURE_DAYS.includes(day)),
 );
 
-/** 이 날 오는 사건. 판마다 섞은 순서대로 한 번씩 나온다(사건 날 10일 = 사건 10종). */
+/**
+ * 이 날 사건 목록에서 차례가 오는 사건. 판마다 섞은 순서대로 한 번씩 나온다(사건 날 10일 = 사건 10종).
+ * 실제로 사건이 일어나는 것은 그날 지도에서 "소문" 칸을 골랐을 때뿐이다(incidentOfferedToday).
+ */
 export function offerIncident({ campaignId, day }) {
   if (!isIncidentDay(day) || typeof campaignId !== "string") return null;
   const order = seededShuffle(INCIDENT_CATALOG.map((incident) => incident.incidentId), `${campaignId}:incident-order`);
   const index = INCIDENT_DAYS.indexOf(day);
   return order[index % order.length];
+}
+
+/** 오늘 실제로 일어나는 사건: 오늘 지도에서 소문 칸을 골랐을 때만. */
+export function incidentOfferedToday({ campaignId, day, extensions }) {
+  const node = routeNodeForDay(routeFor(campaignId), readRoutePicks(extensions), day);
+  return node?.type === "event" ? offerIncident({ campaignId, day }) : null;
 }
 
 // --- 판 기록 ----------------------------------------------------------------
@@ -239,6 +263,7 @@ export function createRogueliteRecord({ seed = null, perkId = null, relicPool = 
     relicPool: [...relicPool],
     startRelicIds: [...startRelicIds],
     incidents: [],
+    routePicks: [],
   };
 }
 
@@ -261,6 +286,14 @@ export function validateRogueliteState(state, { knownRelicIds = null } = {}) {
     if (!Array.isArray(list) || new Set(list).size !== list.length || list.some((id) => !isStableIdentifier(id)) ||
         (knownRelicIds && list.some((id) => !knownRelicIds.has(id)))) {
       return validationFailure("INVALID_ROGUELITE_RELIC_LIST", [], { field });
+    }
+  }
+  if (state.routePicks !== undefined) {
+    const picks = state.routePicks;
+    if (!Array.isArray(picks) || !validateRoutePicks(null, picks) ||
+        picks.some((entry) => !getRouteNodeType(entry.type) || !/^d\d+s\d+$/.test(entry.nodeId) ||
+          Number(/^d(\d+)/.exec(entry.nodeId)[1]) !== entry.day)) {
+      return validationFailure("INVALID_ROGUELITE_ROUTE");
     }
   }
   if (!Array.isArray(state.incidents)) return validationFailure("INVALID_ROGUELITE_INCIDENTS");
@@ -314,7 +347,7 @@ export function planIncidentPick({ campaign, progression, extensions }, payload)
   const payloadValidation = validatePickPayload(payload);
   if (!payloadValidation.ok) return payloadValidation;
   if (payload.day !== campaign.day) return failure("INCIDENT_DAY_MISMATCH", { payloadDay: payload.day, campaignDay: campaign.day });
-  const offered = offerIncident({ campaignId: campaign.campaignId, day: campaign.day });
+  const offered = incidentOfferedToday({ campaignId: campaign.campaignId, day: campaign.day, extensions });
   if (!offered || offered !== payload.incidentId) return failure("INCIDENT_NOT_TODAY", { incidentId: payload.incidentId });
   const state = readRogueliteState(extensions);
   const stateValidation = validateRogueliteState(state);
@@ -419,7 +452,7 @@ export function projectIncident(snapshot) {
   const state = readRogueliteState(snapshot?.extensions);
   const valid = validateRogueliteState(state).ok;
   const incidentId = campaign && campaign.terminalResult == null
-    ? offerIncident({ campaignId: campaign.campaignId, day: campaign.day })
+    ? incidentOfferedToday({ campaignId: campaign.campaignId, day: campaign.day, extensions: snapshot?.extensions })
     : null;
   const incident = incidentId ? INCIDENT_BY_ID.get(incidentId) : null;
   const picked = valid ? state.incidents.find((entry) => entry.day === campaign?.day) ?? null : null;
@@ -431,6 +464,204 @@ export function projectIncident(snapshot) {
     seed: valid ? state.seed : null,
     perkId: valid ? state.perkId : null,
   });
+}
+
+// --- 경로 지도: 오늘 갈 칸 고르기 -------------------------------------------
+/** 고른 칸 기록. 예전 저장(기록 없음)은 빈 목록. */
+export function readRoutePicks(extensions) {
+  const picks = readRogueliteState(extensions).routePicks;
+  return Array.isArray(picks) ? picks : [];
+}
+
+function pickedRouteType(extensions, day) {
+  const entry = readRoutePicks(extensions).find((candidate) => candidate?.day === day);
+  return entry ? getRouteNodeType(entry.type) : null;
+}
+
+/** 오늘 고른 칸의 오늘 효과(aggregateRunUpgradeEffects가 더한다). 고르지 않은 날은 효과 없음. */
+export function routeEffectsForDayFromExtensions(extensions, day) {
+  if (!Number.isSafeInteger(day)) return {};
+  return pickedRouteType(extensions, day)?.effects ?? {};
+}
+
+/** 어제 엘리트 칸을 지났으면 오늘 3택1은 유물이다. */
+export function routeRelicOfferDay(extensions, day) {
+  return Number.isSafeInteger(day) && Boolean(pickedRouteType(extensions, day - 1)?.grantsRelicNextDay);
+}
+
+const ROUTE_MESSAGE_BY_CODE = Object.freeze({
+  INVALID_ROUTE_PAYLOAD: "경로 선택 요청이 올바르지 않습니다.",
+  ROUTE_DAY_MISMATCH: "오늘 날짜의 칸만 고를 수 있습니다.",
+  ROUTE_NOT_PICKABLE_DAY: "오늘은 고를 칸이 없습니다.",
+  ROUTE_ALREADY_PICKED: "오늘 갈 칸은 이미 골랐습니다.",
+  ROUTE_NODE_UNREACHABLE: "어제 칸에서 이어지는 칸만 고를 수 있습니다.",
+  ROUTE_POSTCONDITION_FAILED: "경로 선택 결과가 계획과 다릅니다.",
+});
+
+function routeFailure(code, details = undefined) {
+  return validationFailure(code, [], {
+    message: ROUTE_MESSAGE_BY_CODE[code] ?? "경로 처리에 실패했습니다.",
+    ...(details && typeof details === "object" ? details : {}),
+  });
+}
+
+function validateRoutePayload(payload) {
+  return isPlainRecord(payload) && Number.isSafeInteger(payload.day) && typeof payload.nodeId === "string" &&
+    /^d\d+s\d+$/.test(payload.nodeId)
+    ? validationSuccess()
+    : routeFailure("INVALID_ROUTE_PAYLOAD");
+}
+
+/** 1일차는 고르지 않는다(개업 칸 하나뿐이고, 첫날 흐름을 막지 않는다). 2~14일차는 고른다. */
+export function isRoutePickDay(day) {
+  return Number.isSafeInteger(day) && day >= 2 && day <= 14;
+}
+
+export function planRoutePick({ campaign, progression, extensions }, payload) {
+  const payloadValidation = validateRoutePayload(payload);
+  if (!payloadValidation.ok) return payloadValidation;
+  if (payload.day !== campaign.day) return routeFailure("ROUTE_DAY_MISMATCH", { payloadDay: payload.day, campaignDay: campaign.day });
+  if (!isRoutePickDay(campaign.day) || campaign.terminalResult != null) return routeFailure("ROUTE_NOT_PICKABLE_DAY");
+  const state = readRogueliteState(extensions);
+  const stateValidation = validateRogueliteState(state);
+  if (!stateValidation.ok) return stateValidation;
+  const picks = readRoutePicks(extensions);
+  if (picks.some((entry) => entry.day === campaign.day)) return routeFailure("ROUTE_ALREADY_PICKED");
+  const route = routeFor(campaign.campaignId);
+  const node = findRouteNode(route, payload.nodeId);
+  if (!node || node.day !== campaign.day ||
+      !reachableRouteNodes(route, picks, campaign.day).some((candidate) => candidate.nodeId === node.nodeId)) {
+    return routeFailure("ROUTE_NODE_UNREACHABLE", { nodeId: payload.nodeId });
+  }
+  const nodeType = getRouteNodeType(node.type);
+  const nextExtensions = isPlainRecord(extensions) ? cloneValue(extensions) : {};
+  nextExtensions[ROGUELITE_NAMESPACE] = {
+    ...cloneValue(state),
+    routePicks: [...cloneValue(picks), { day: campaign.day, nodeId: node.nodeId, type: node.type }],
+  };
+  const nextCampaign = cloneValue(campaign);
+  const nextProgression = cloneValue(progression);
+  let appliedReputationDelta = 0;
+  if (nodeType.reputationDelta !== 0) {
+    const applied = applyReputationCauseToDraft(nextCampaign, nextProgression, {
+      causeId: `roguelite:route:${campaign.day}`,
+      delta: nodeType.reputationDelta,
+    });
+    if (!applied.ok) return applied;
+    appliedReputationDelta = applied.plan.appliedDelta;
+  }
+  return Object.freeze({
+    ok: true,
+    plan: freezeDeep({
+      extensions: nextExtensions,
+      campaign: nextCampaign,
+      progression: nextProgression,
+      day: campaign.day,
+      nodeId: node.nodeId,
+      nodeType: node.type,
+      appliedReputationDelta,
+    }),
+  });
+}
+
+export function createRoutePickAtomicTransaction() {
+  const plan = (source, payload) => planRoutePick({
+    campaign: source.campaign,
+    progression: source.progression,
+    extensions: source.extensions,
+  }, payload);
+  return defineAtomicTransaction({
+    name: ROGUELITE_COMMAND.PICK_ROUTE,
+    readSet: ROUTE_PICK_READ_SET,
+    writeSet: ROUTE_PICK_WRITE_SET,
+    allowedPhases: ["PLANNING"],
+    validatePayload(ctx) {
+      return validateRoutePayload(ctx.command.payload);
+    },
+    preflight(ctx) {
+      return plan({
+        campaign: ctx.read("campaign"),
+        progression: ctx.read("progression"),
+        extensions: ctx.read("extensions"),
+      }, ctx.command.payload);
+    },
+    mutate(draft) {
+      const planned = plan({
+        campaign: draft.read("campaign"),
+        progression: draft.read("progression"),
+        extensions: draft.read("extensions"),
+      }, draft.command.payload);
+      if (!planned.ok) return planned;
+      draft.replace("extensions", planned.plan.extensions);
+      if (planned.plan.appliedReputationDelta !== 0 || !equivalent(planned.plan.campaign, draft.read("campaign"))) {
+        draft.replace("campaign", planned.plan.campaign);
+        draft.replace("progression", planned.plan.progression);
+      }
+      return validationSuccess();
+    },
+    postconditions(before, after, ctx) {
+      const planned = plan(before, ctx.command.payload);
+      if (!planned.ok) return planned;
+      return equivalent(after.extensions, planned.plan.extensions) &&
+        Object.is(after.campaign.reputation, planned.plan.campaign.reputation)
+        ? validationSuccess({ nodeId: planned.plan.nodeId, nodeType: planned.plan.nodeType })
+        : routeFailure("ROUTE_POSTCONDITION_FAILED");
+    },
+    events(before, _after, ctx) {
+      const planned = plan(before, ctx.command.payload);
+      if (!planned.ok) return [];
+      return [{
+        causeId: `roguelite:route:${planned.plan.day}`,
+        type: "roguelite.route-picked",
+        payload: {
+          day: planned.plan.day,
+          nodeId: planned.plan.nodeId,
+          nodeType: planned.plan.nodeType,
+          reputationDelta: planned.plan.appliedReputationDelta,
+        },
+      }];
+    },
+  });
+}
+
+/**
+ * UI용 지도 투영: 지도 전체, 걸어온 길, 오늘 고를 수 있는 칸, 오늘 골라야 하는지.
+ * 지도는 campaignId에서 다시 만든다(예전 저장도 같은 지도).
+ */
+export function projectRoute(snapshot) {
+  const campaign = snapshot?.campaign;
+  if (!campaign || typeof campaign.campaignId !== "string") return null;
+  const route = routeFor(campaign.campaignId);
+  const state = readRogueliteState(snapshot.extensions);
+  const valid = validateRogueliteState(state).ok;
+  const picks = valid ? readRoutePicks(snapshot.extensions) : [];
+  const day = campaign.day;
+  const pickedToday = picks.some((entry) => entry.day === day);
+  const pendingPick = valid && isRoutePickDay(day) && !pickedToday && campaign.terminalResult == null &&
+    snapshot.runtimePhase === "PLANNING";
+  const current = routeNodeForDay(route, picks, day);
+  return freezeDeep({
+    day,
+    days: route.days,
+    takenNodeIds: takenRoutePath(route, picks, pendingPick ? day - 1 : day).map((entry) => entry.nodeId),
+    currentNodeId: pendingPick ? null : current?.nodeId ?? null,
+    reachableNodeIds: pendingPick ? reachableRouteNodes(route, picks, day).map((entry) => entry.nodeId) : [],
+    pendingPick,
+  });
+}
+
+function routeCommandEnvelope(input) {
+  return {
+    commandId: input?.commandId,
+    expectedRevision: input?.expectedRevision,
+    generationId: input?.generationId,
+    issuedAtSimulationMs: input?.issuedAtSimulationMs,
+    causeId: `roguelite:route:${input?.payload?.day}`,
+    type: ROGUELITE_COMMAND.PICK_ROUTE,
+    payload: input?.payload,
+    readSet: [...ROUTE_PICK_READ_SET],
+    writeSet: [...ROUTE_PICK_WRITE_SET],
+  };
 }
 
 function commandEnvelope(input) {
@@ -460,6 +691,7 @@ export class RogueliteSystem {
   register() {
     if (this.registered) return this;
     this.commandBus.register(ROGUELITE_COMMAND.PICK_INCIDENT, createIncidentPickAtomicTransaction());
+    this.commandBus.register(ROGUELITE_COMMAND.PICK_ROUTE, createRoutePickAtomicTransaction());
     this.registered = true;
     return this;
   }
@@ -470,6 +702,14 @@ export class RogueliteSystem {
 
   projectIncident(snapshot) {
     return projectIncident(snapshot);
+  }
+
+  pickRoute(input) {
+    return this.commandBus.dispatch(routeCommandEnvelope(input));
+  }
+
+  projectRoute(snapshot) {
+    return projectRoute(snapshot);
   }
 }
 

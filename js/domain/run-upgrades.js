@@ -3,6 +3,8 @@ import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction
 import {
   hash32,
   incidentEffectsForDay,
+  routeEffectsForDayFromExtensions,
+  routeRelicOfferDay,
   readRogueliteState,
   RUN_EFFECT_FIELDS,
   TREASURE_DAYS,
@@ -347,8 +349,8 @@ export function activeSetBonuses(stacks) {
 }
 
 /**
- * 고른 카드·들고 시작한 유물·계열 세트, 그리고 day를 주면 그날 고른 갈림길 사건까지 더한 효과 합계.
- * 다른 시스템은 이 함수만 거쳐서 카드 효과를 읽는다. day가 없으면 사건 효과는 빠진다.
+ * 고른 카드·들고 시작한 유물·계열 세트, 그리고 day를 주면 그날 고른 갈림길 사건과 지도 칸까지 더한 효과 합계.
+ * 다른 시스템은 이 함수만 거쳐서 카드 효과를 읽는다. day가 없으면 사건·지도 칸 효과는 빠진다.
  */
 export function aggregateRunUpgradeEffects(extensions, { day = null } = {}) {
   const state = readRunUpgradeState(extensions);
@@ -366,6 +368,9 @@ export function aggregateRunUpgradeEffects(extensions, { day = null } = {}) {
   for (const bonus of activeSetBonuses(ownedStacks(extensions))) bonus.effects.forEach(add);
   if (Number.isSafeInteger(day)) {
     for (const [field, value] of Object.entries(incidentEffectsForDay(extensions, day))) {
+      if (field in total && Number.isSafeInteger(value)) total[field] += value;
+    }
+    for (const [field, value] of Object.entries(routeEffectsForDayFromExtensions(extensions, day))) {
       if (field in total && Number.isSafeInteger(value)) total[field] += value;
     }
   }
@@ -391,16 +396,17 @@ function shuffled(ids, seedText) {
 /**
  * 이 날 제시되는 카드. 최대 3장.
  * - 평소: 쌓을 수 있는 한도가 남은 일반 카드 중에서(예전과 같은 순서, 같은 결과).
- * - 보물 상자 날(4·8·12일): 이번 판 유물 풀에서 아직 없는 유물. 전설은 8일부터. 모자라면 일반 카드로 채운다.
+ * - 보물 상자 날(4·8·12일)과 어제 엘리트 칸을 지난 날(relicDay): 이번 판 유물 풀에서 아직 없는 유물.
+ *   전설은 8일부터. 모자라면 일반 카드로 채운다.
  * relicPool이 비어 있으면(예전 저장) 보물 상자 날도 평소와 똑같다.
  */
-export function offerRunUpgrades({ campaignId, day, state, relicPool = [], ownedRelicIds = [] }) {
+export function offerRunUpgrades({ campaignId, day, state, relicPool = [], ownedRelicIds = [], relicDay = false }) {
   if (!Number.isSafeInteger(day) || day < RUN_UPGRADE_FIRST_PICK_DAY || day > 14) return [];
   const stacks = countRunUpgradeStacks(state);
   const commons = shuffled(RUN_UPGRADE_CATALOG
     .filter((card) => card.rarity === "common" && stacks[card.cardId] < card.maxStacks)
     .map((card) => card.cardId), `${campaignId}:run-upgrade:${day}`);
-  if (!isTreasureDay(day) || relicPool.length === 0) return commons.slice(0, RUN_UPGRADE_OFFER_SIZE);
+  if (!(isTreasureDay(day) || relicDay) || relicPool.length === 0) return commons.slice(0, RUN_UPGRADE_OFFER_SIZE);
   const owned = new Set(ownedRelicIds);
   const relics = shuffled(relicPool.filter((id) => {
     const card = CARD_BY_ID.get(id);
@@ -420,6 +426,7 @@ function offerForExtensions({ campaignId, day, extensions, state }) {
     state,
     relicPool: readRelicPool(extensions),
     ownedRelicIds: startRelicIds(extensions),
+    relicDay: routeRelicOfferDay(extensions, day),
   });
 }
 
