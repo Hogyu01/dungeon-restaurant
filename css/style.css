@@ -769,7 +769,7 @@ body {
 }
 
 .hud-order-list:empty::after {
-  content: "손님이 주문하면 이곳에 표시됩니다";
+  content: attr(data-empty);
   color: #818791;
   font-size: 0.76rem;
 }

@@ -85,8 +85,8 @@ export function translateDocument(root) {
     node.nodeValue = text.replace(trimmed, EN_STRINGS[trimmed]);
     count += 1;
   }
-  for (const element of root.querySelectorAll("[aria-label], [title], [placeholder]")) {
-    for (const attribute of ["aria-label", "title", "placeholder"]) {
+  for (const element of root.querySelectorAll("[aria-label], [title], [placeholder], [data-empty]")) {
+    for (const attribute of ["aria-label", "title", "placeholder", "data-empty"]) {
       const value = element.getAttribute(attribute);
       if (value && value in EN_STRINGS) {
         element.setAttribute(attribute, EN_STRINGS[value]);

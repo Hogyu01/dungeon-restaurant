@@ -317,6 +317,7 @@ export const EN_STRINGS = Object.freeze({
   "던전 식당 월드": "Dungeon Restaurant world",
   "오늘 영업 진행 단계": "Today's steps",
   "식당 설비": "Restaurant stations",
+  "손님이 주문하면 이곳에 표시됩니다": "Orders show up here when guests order",
   "슬라임 젤리 화채": "Slime Jelly Punch",
   "광부의 수정 버섯볶음": "Miner's Crystal Mushroom Stir-fry",
   "동굴 버섯 스튜": "Cave Mushroom Stew",

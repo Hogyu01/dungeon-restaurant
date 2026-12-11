@@ -64,7 +64,7 @@ function collectKeys() {
   }
   const html = read("index.html");
   for (const match of html.matchAll(/>([^<>]*[가-힣][^<>]*)</g)) add(match[1].trim(), "index.html");
-  for (const match of html.matchAll(/(?:aria-label|title|placeholder)="([^"]*[가-힣][^"]*)"/g)) add(match[1], "index.html");
+  for (const match of html.matchAll(/(?:aria-label|title|placeholder|data-empty)="([^"]*[가-힣][^"]*)"/g)) add(match[1], "index.html");
   const data = (name) => JSON.parse(read(`data/${name}.json`));
   for (const recipe of data("recipes").recipes) add(recipe.displayName, "data/recipes.json");
   for (const ingredient of data("ingredients").ingredients) {
@@ -131,6 +131,9 @@ await check("ui-files-have-no-unwrapped-korean-literals", () => {
         if (HANGUL.test(literal[0])) leaks.push(`${file}:${index + 1} ${literal[0].slice(0, 40)}`);
       }
     });
+  }
+  for (const match of read("css/style.css").matchAll(/content:\s*("[^"]*")/g)) {
+    if (HANGUL.test(match[1])) leaks.push(`css/style.css ${match[1].slice(0, 40)}`);
   }
   assert(leaks.length === 0, `t()로 감싸지 않은 한국어 ${leaks.length}개: ${leaks.slice(0, 4).join(" | ")}`);
 });
