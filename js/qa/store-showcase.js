@@ -108,19 +108,21 @@ async function setUpScene({ root, app, scene }) {
   await wait(root, 60);
   app.hub.closePanel({ returnFocus: false });
 
+  // The camera follows the cook, so step into the dining room among the seats first; the
+  // capture may fire before the wait below ends.
+  // Stand just below the middle table of the top row so the wall, hearth and both table rows show.
+  const seats = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).map(navigationPointToWorld);
+  if (scene === "service" && seats.length > 0) {
+    const x = seats.reduce((sum, seat) => sum + seat.x, 0) / seats.length;
+    const y = Math.min(...seats.map((seat) => seat.y)) + 32;
+    app.hub.setPlayerPosition(x, y);
+    await wait(root, 300);
+  }
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   for (let waited = 0; waited < 60_000; waited += 500) {
     if (Number(root.querySelector("#hud-order-count")?.textContent) >= 3) break;
     await wait(root, 500);
-  }
-  // The camera follows the cook, so step into the dining room among the seats.
-  const seats = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).map(navigationPointToWorld);
-  if (scene === "service" && seats.length > 0) {
-    const x = seats.reduce((sum, seat) => sum + seat.x, 0) / seats.length;
-    const y = seats.reduce((sum, seat) => sum + seat.y, 0) / seats.length;
-    app.hub.setPlayerPosition(x, y);
-    await wait(root, 300);
   }
   if (scene === "hearth") {
     const stove = app.hub.zonePresentations.find((zone) => zone.semantic === "stove");
