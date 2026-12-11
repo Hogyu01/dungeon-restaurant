@@ -490,6 +490,276 @@
       "sourceHash": "63d719b5cc2141155333c55f7bfea06e69a242865f5d19fd4228fade048a8d79",
       "sourcePath": "assets/vfx/vfx-order-failure.png",
       "width": 192
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.floor.wood_a",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/floor-wood-a.png",
+      "sourceHash": "0e2e2d246dc2ff0d490eca3298184712a924ff7303593faee7c087f3b8d1319b",
+      "sourcePath": "assets/art/world/floor-wood-a.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.floor.wood_b",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/floor-wood-b.png",
+      "sourceHash": "559cde5fb1fbddd5a5f4bf35f4414f91478ccb94241d339507048882816bbb45",
+      "sourcePath": "assets/art/world/floor-wood-b.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.floor.wood_c",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/floor-wood-c.png",
+      "sourceHash": "c1bf235d40bc5b8cbc462b975e08e8fe69eec02bc17847b4879cc3a6ead3b7b6",
+      "sourcePath": "assets/art/world/floor-wood-c.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.floor.wood_d",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/floor-wood-d.png",
+      "sourceHash": "1ccf46b174f443695e0e5acee93f5106cc5b643e9e1ad8c218b294eaec005fac",
+      "sourcePath": "assets/art/world/floor-wood-d.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.floor.stone_a",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/floor-stone-a.png",
+      "sourceHash": "f03b03360b5d161be24a3e9324fea03851fa573ab5d305f7bd937d3e8373c43c",
+      "sourcePath": "assets/art/world/floor-stone-a.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.floor.stone_b",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/floor-stone-b.png",
+      "sourceHash": "8a4456ed894b87c4e3437a81bd3511075794ce281bfcf96911e15838f57e3ca4",
+      "sourcePath": "assets/art/world/floor-stone-b.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.wall.face_a",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/wall-face-a.png",
+      "sourceHash": "9b4b96387013f9d83adff0889044fab78b18e860b227a2ed2562f1e191fe9c2a",
+      "sourcePath": "assets/art/world/wall-face-a.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.wall.face_b",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/wall-face-b.png",
+      "sourceHash": "944e1eff00c0727b742d7c379b674e7fb9dd3ffa7f5f9ea37b30195a50d898bc",
+      "sourcePath": "assets/art/world/wall-face-b.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "tile.wall.cap",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/wall-cap.png",
+      "sourceHash": "87f4009811c3981e8f27cf829038f4fa0fb87a7bb007f869d3c3fb0d3c989da4",
+      "sourcePath": "assets/art/world/wall-cap.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 48,
+      "id": "decor.rug",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/rug.png",
+      "sourceHash": "bd38aa00267146b57c39c3a1857362b9b719c06ecf1e07ac263d6d7d526f6192",
+      "sourcePath": "assets/art/world/rug.png",
+      "width": 48
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.window",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/window.png",
+      "sourceHash": "e5eb5f0a783a46dd37738ea70e959f338c2b7523d91038b4f32a6e6674da2316",
+      "sourcePath": "assets/art/world/window.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.torch",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/torch.png",
+      "sourceHash": "22a6d035c47c9d96ea22233d4186b6edddeb56df3f7c5d77c98279e7ac02e2e7",
+      "sourcePath": "assets/art/world/torch.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.banner",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/banner.png",
+      "sourceHash": "ec1448738d43667f8cfe09fefbe0939ac7f4afd23ad78c0a2702a929ff6e8c3a",
+      "sourcePath": "assets/art/world/banner.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.shelf",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/shelf.png",
+      "sourceHash": "a10f395b3c952dd61196bd757a6f8034d9d8408405f35fecfa732a0fb1714081",
+      "sourcePath": "assets/art/world/shelf.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.barrel",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/barrel.png",
+      "sourceHash": "9d3a9071c17d40dc39ffbf6b38795027dfc63540c0b1e43eba0c0efde775707f",
+      "sourcePath": "assets/art/world/barrel.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.crate",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/crate.png",
+      "sourceHash": "5bed0348f41fa4998df44608f0ab9ce82186b4a16586cc3f9dc4d9e0e591c2a6",
+      "sourcePath": "assets/art/world/crate.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.sack",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/sack.png",
+      "sourceHash": "c712597b4ef6b80b714d3726760fb286e86ea5207fbcde34068c59329d81d87d",
+      "sourcePath": "assets/art/world/sack.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.plant",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/plant.png",
+      "sourceHash": "925262f5322545ed62638b06c3441198ef7ff8414fb84c95d005a73312b7abd2",
+      "sourcePath": "assets/art/world/plant.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.chair",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/chair.png",
+      "sourceHash": "9714819947f32347788e122677f92ba55fd24e474c6881c74470af318a160a7c",
+      "sourcePath": "assets/art/world/chair.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.door",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/door.png",
+      "sourceHash": "9dea77aba9075fe0345e3a5efa0593c4d364db850904fb24a4f60cd09a94c85f",
+      "sourcePath": "assets/art/world/door.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.doormat",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/doormat.png",
+      "sourceHash": "bc8be3befc41a8b0ba307a3f19cbd689e00eb7e0019913bd929992521d83dba5",
+      "sourcePath": "assets/art/world/doormat.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.sign_construction",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/sign-construction.png",
+      "sourceHash": "2c00e903741f72fa7d0da8f17a413490e02435f1e31628bead3e25efef083f39",
+      "sourcePath": "assets/art/world/sign-construction.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 32,
+      "id": "decor.hanging_pots",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/hanging-pots.png",
+      "sourceHash": "4b83c725e43bc60a57dc6a4ee0cf14170b5b371b8d975f8893618019188763a1",
+      "sourcePath": "assets/art/world/hanging-pots.png",
+      "width": 32
+    },
+    {
+      "frame": null,
+      "height": 16,
+      "id": "decor.candle",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/candle.png",
+      "sourceHash": "831516714217471f644f21c774cb1b2b00087a4fab34335831d3456840127ba4",
+      "sourcePath": "assets/art/world/candle.png",
+      "width": 16
+    },
+    {
+      "frame": null,
+      "height": 64,
+      "id": "light.glow",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/glow.png",
+      "sourceHash": "ac2d9ab185b4b446e24a4fadddee0cf0a6dc0e1346a01f466afda13a6d6d6c51",
+      "sourcePath": "assets/art/world/glow.png",
+      "width": 64
+    },
+    {
+      "frame": null,
+      "height": 128,
+      "id": "light.vignette",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/vignette.png",
+      "sourceHash": "c97364412b609de59334bd2714b4d5fa40de0babdd40f25b437fc26851b739da",
+      "sourcePath": "assets/art/world/vignette.png",
+      "width": 128
+    },
+    {
+      "frame": null,
+      "height": 180,
+      "id": "ui.title_scene",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/title-scene.png",
+      "sourceHash": "e143f2252a81d80cc0fdd522a010b1e440899662499906cfb262c21d0e5c48ab",
+      "sourcePath": "assets/art/world/title-scene.png",
+      "width": 320
     }
   ],
   "generator": {

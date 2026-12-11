@@ -37,7 +37,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -91,7 +91,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -145,7 +145,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -199,7 +199,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -253,7 +253,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -307,7 +307,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -361,7 +361,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 256,
@@ -393,7 +393,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -425,7 +425,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -457,7 +457,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -489,7 +489,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -521,7 +521,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -553,7 +553,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -585,7 +585,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -617,7 +617,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -649,7 +649,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -681,7 +681,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -713,7 +713,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 32,
@@ -745,7 +745,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -777,7 +777,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -809,7 +809,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -841,7 +841,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -873,7 +873,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -905,7 +905,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 64,
@@ -937,7 +937,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -969,7 +969,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1001,7 +1001,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1033,7 +1033,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1065,7 +1065,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1097,7 +1097,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1129,7 +1129,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1161,7 +1161,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1193,7 +1193,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1225,7 +1225,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 48,
@@ -1262,7 +1262,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1299,7 +1299,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1336,7 +1336,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1373,7 +1373,7 @@
       "gates": {
         "hash": "PASS",
         "provenance": "PASS",
-        "quality": "PASS"
+        "quality": "NOT_RUN"
       },
       "generator": "nhn.canonical-assets@1.0.0",
       "height": 128,
@@ -1389,6 +1389,870 @@
       "target": "PUBLIC_RUNTIME",
       "tier": "A",
       "width": 192
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.floor.wood_a",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.floor.wood_a",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "0e2e2d246dc2ff0d490eca3298184712a924ff7303593faee7c087f3b8d1319b",
+      "publicPath": "assets/generated/art/floor-wood-a.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/floor-wood-a.png",
+      "sourceHash": "0e2e2d246dc2ff0d490eca3298184712a924ff7303593faee7c087f3b8d1319b",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.floor.wood_b",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.floor.wood_b",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "559cde5fb1fbddd5a5f4bf35f4414f91478ccb94241d339507048882816bbb45",
+      "publicPath": "assets/generated/art/floor-wood-b.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/floor-wood-b.png",
+      "sourceHash": "559cde5fb1fbddd5a5f4bf35f4414f91478ccb94241d339507048882816bbb45",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.floor.wood_c",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.floor.wood_c",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "c1bf235d40bc5b8cbc462b975e08e8fe69eec02bc17847b4879cc3a6ead3b7b6",
+      "publicPath": "assets/generated/art/floor-wood-c.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/floor-wood-c.png",
+      "sourceHash": "c1bf235d40bc5b8cbc462b975e08e8fe69eec02bc17847b4879cc3a6ead3b7b6",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.floor.wood_d",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.floor.wood_d",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "1ccf46b174f443695e0e5acee93f5106cc5b643e9e1ad8c218b294eaec005fac",
+      "publicPath": "assets/generated/art/floor-wood-d.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/floor-wood-d.png",
+      "sourceHash": "1ccf46b174f443695e0e5acee93f5106cc5b643e9e1ad8c218b294eaec005fac",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.floor.stone_a",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.floor.stone_a",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "f03b03360b5d161be24a3e9324fea03851fa573ab5d305f7bd937d3e8373c43c",
+      "publicPath": "assets/generated/art/floor-stone-a.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/floor-stone-a.png",
+      "sourceHash": "f03b03360b5d161be24a3e9324fea03851fa573ab5d305f7bd937d3e8373c43c",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.floor.stone_b",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.floor.stone_b",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "8a4456ed894b87c4e3437a81bd3511075794ce281bfcf96911e15838f57e3ca4",
+      "publicPath": "assets/generated/art/floor-stone-b.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/floor-stone-b.png",
+      "sourceHash": "8a4456ed894b87c4e3437a81bd3511075794ce281bfcf96911e15838f57e3ca4",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.wall.face_a",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.wall.face_a",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "9b4b96387013f9d83adff0889044fab78b18e860b227a2ed2562f1e191fe9c2a",
+      "publicPath": "assets/generated/art/wall-face-a.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/wall-face-a.png",
+      "sourceHash": "9b4b96387013f9d83adff0889044fab78b18e860b227a2ed2562f1e191fe9c2a",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.wall.face_b",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.wall.face_b",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "944e1eff00c0727b742d7c379b674e7fb9dd3ffa7f5f9ea37b30195a50d898bc",
+      "publicPath": "assets/generated/art/wall-face-b.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/wall-face-b.png",
+      "sourceHash": "944e1eff00c0727b742d7c379b674e7fb9dd3ffa7f5f9ea37b30195a50d898bc",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "tile.wall.cap",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "tile.wall.cap",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "87f4009811c3981e8f27cf829038f4fa0fb87a7bb007f869d3c3fb0d3c989da4",
+      "publicPath": "assets/generated/art/wall-cap.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/wall-cap.png",
+      "sourceHash": "87f4009811c3981e8f27cf829038f4fa0fb87a7bb007f869d3c3fb0d3c989da4",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.rug",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.rug",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 48,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "bd38aa00267146b57c39c3a1857362b9b719c06ecf1e07ac263d6d7d526f6192",
+      "publicPath": "assets/generated/art/rug.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/rug.png",
+      "sourceHash": "bd38aa00267146b57c39c3a1857362b9b719c06ecf1e07ac263d6d7d526f6192",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 48
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.window",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.window",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "e5eb5f0a783a46dd37738ea70e959f338c2b7523d91038b4f32a6e6674da2316",
+      "publicPath": "assets/generated/art/window.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/window.png",
+      "sourceHash": "e5eb5f0a783a46dd37738ea70e959f338c2b7523d91038b4f32a6e6674da2316",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.torch",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.torch",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "22a6d035c47c9d96ea22233d4186b6edddeb56df3f7c5d77c98279e7ac02e2e7",
+      "publicPath": "assets/generated/art/torch.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/torch.png",
+      "sourceHash": "22a6d035c47c9d96ea22233d4186b6edddeb56df3f7c5d77c98279e7ac02e2e7",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.banner",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.banner",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "ec1448738d43667f8cfe09fefbe0939ac7f4afd23ad78c0a2702a929ff6e8c3a",
+      "publicPath": "assets/generated/art/banner.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/banner.png",
+      "sourceHash": "ec1448738d43667f8cfe09fefbe0939ac7f4afd23ad78c0a2702a929ff6e8c3a",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.shelf",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.shelf",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "a10f395b3c952dd61196bd757a6f8034d9d8408405f35fecfa732a0fb1714081",
+      "publicPath": "assets/generated/art/shelf.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/shelf.png",
+      "sourceHash": "a10f395b3c952dd61196bd757a6f8034d9d8408405f35fecfa732a0fb1714081",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.barrel",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.barrel",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "9d3a9071c17d40dc39ffbf6b38795027dfc63540c0b1e43eba0c0efde775707f",
+      "publicPath": "assets/generated/art/barrel.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/barrel.png",
+      "sourceHash": "9d3a9071c17d40dc39ffbf6b38795027dfc63540c0b1e43eba0c0efde775707f",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.crate",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.crate",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "5bed0348f41fa4998df44608f0ab9ce82186b4a16586cc3f9dc4d9e0e591c2a6",
+      "publicPath": "assets/generated/art/crate.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/crate.png",
+      "sourceHash": "5bed0348f41fa4998df44608f0ab9ce82186b4a16586cc3f9dc4d9e0e591c2a6",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.sack",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.sack",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "c712597b4ef6b80b714d3726760fb286e86ea5207fbcde34068c59329d81d87d",
+      "publicPath": "assets/generated/art/sack.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/sack.png",
+      "sourceHash": "c712597b4ef6b80b714d3726760fb286e86ea5207fbcde34068c59329d81d87d",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.plant",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.plant",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "925262f5322545ed62638b06c3441198ef7ff8414fb84c95d005a73312b7abd2",
+      "publicPath": "assets/generated/art/plant.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/plant.png",
+      "sourceHash": "925262f5322545ed62638b06c3441198ef7ff8414fb84c95d005a73312b7abd2",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.chair",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.chair",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "9714819947f32347788e122677f92ba55fd24e474c6881c74470af318a160a7c",
+      "publicPath": "assets/generated/art/chair.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/chair.png",
+      "sourceHash": "9714819947f32347788e122677f92ba55fd24e474c6881c74470af318a160a7c",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.door",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.door",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "9dea77aba9075fe0345e3a5efa0593c4d364db850904fb24a4f60cd09a94c85f",
+      "publicPath": "assets/generated/art/door.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/door.png",
+      "sourceHash": "9dea77aba9075fe0345e3a5efa0593c4d364db850904fb24a4f60cd09a94c85f",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.doormat",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.doormat",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "bc8be3befc41a8b0ba307a3f19cbd689e00eb7e0019913bd929992521d83dba5",
+      "publicPath": "assets/generated/art/doormat.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/doormat.png",
+      "sourceHash": "bc8be3befc41a8b0ba307a3f19cbd689e00eb7e0019913bd929992521d83dba5",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.sign_construction",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.sign_construction",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "2c00e903741f72fa7d0da8f17a413490e02435f1e31628bead3e25efef083f39",
+      "publicPath": "assets/generated/art/sign-construction.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/sign-construction.png",
+      "sourceHash": "2c00e903741f72fa7d0da8f17a413490e02435f1e31628bead3e25efef083f39",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.hanging_pots",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.hanging_pots",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 32,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "4b83c725e43bc60a57dc6a4ee0cf14170b5b371b8d975f8893618019188763a1",
+      "publicPath": "assets/generated/art/hanging-pots.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/hanging-pots.png",
+      "sourceHash": "4b83c725e43bc60a57dc6a4ee0cf14170b5b371b8d975f8893618019188763a1",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 32
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "decor.candle",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "decor.candle",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 16,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "831516714217471f644f21c774cb1b2b00087a4fab34335831d3456840127ba4",
+      "publicPath": "assets/generated/art/candle.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/candle.png",
+      "sourceHash": "831516714217471f644f21c774cb1b2b00087a4fab34335831d3456840127ba4",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 16
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "light.glow",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "light.glow",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 64,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "ac2d9ab185b4b446e24a4fadddee0cf0a6dc0e1346a01f466afda13a6d6d6c51",
+      "publicPath": "assets/generated/art/glow.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/glow.png",
+      "sourceHash": "ac2d9ab185b4b446e24a4fadddee0cf0a6dc0e1346a01f466afda13a6d6d6c51",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 64
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "light.vignette",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "light.vignette",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 128,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "c97364412b609de59334bd2714b4d5fa40de0babdd40f25b437fc26851b739da",
+      "publicPath": "assets/generated/art/vignette.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/vignette.png",
+      "sourceHash": "c97364412b609de59334bd2714b4d5fa40de0babdd40f25b437fc26851b739da",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 128
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "ui.title_scene",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "ui.title_scene",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "NOT_RUN"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 180,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "e143f2252a81d80cc0fdd522a010b1e440899662499906cfb262c21d0e5c48ab",
+      "publicPath": "assets/generated/art/title-scene.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/title-scene.png",
+      "sourceHash": "e143f2252a81d80cc0fdd522a010b1e440899662499906cfb262c21d0e5c48ab",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 320
     }
   ],
   "buildId": "dungeon-restaurant-management-mvp.task-44",

@@ -50,6 +50,38 @@ const images = [
   ["ingredient.moss_cheese", "assets/icons/ingredients/ing-meat-monster.png", "ingredients/frost-boar-meat.png", 48, 48],
 ];
 
+// tools/draw-world-art.mjs가 코드로 그린 원본. 이미 목표 크기로 그려져 있어 잘라내거나
+// 늘리지 않고 픽셀 그대로 복사한다 (타일이 이음매 없이 이어져야 하기 때문).
+const worldArt = [
+  ["tile.floor.wood_a", "floor-wood-a.png"],
+  ["tile.floor.wood_b", "floor-wood-b.png"],
+  ["tile.floor.wood_c", "floor-wood-c.png"],
+  ["tile.floor.wood_d", "floor-wood-d.png"],
+  ["tile.floor.stone_a", "floor-stone-a.png"],
+  ["tile.floor.stone_b", "floor-stone-b.png"],
+  ["tile.wall.face_a", "wall-face-a.png"],
+  ["tile.wall.face_b", "wall-face-b.png"],
+  ["tile.wall.cap", "wall-cap.png"],
+  ["decor.rug", "rug.png"],
+  ["decor.window", "window.png"],
+  ["decor.torch", "torch.png"],
+  ["decor.banner", "banner.png"],
+  ["decor.shelf", "shelf.png"],
+  ["decor.barrel", "barrel.png"],
+  ["decor.crate", "crate.png"],
+  ["decor.sack", "sack.png"],
+  ["decor.plant", "plant.png"],
+  ["decor.chair", "chair.png"],
+  ["decor.door", "door.png"],
+  ["decor.doormat", "doormat.png"],
+  ["decor.sign_construction", "sign-construction.png"],
+  ["decor.hanging_pots", "hanging-pots.png"],
+  ["decor.candle", "candle.png"],
+  ["light.glow", "glow.png"],
+  ["light.vignette", "vignette.png"],
+  ["ui.title_scene", "title-scene.png"],
+];
+
 const vfx = [
   ["vfx.sale_success", "assets/vfx/vfx-sale-success.png", "vfx/sale-success.png"],
   ["vfx.cooking_success", "assets/vfx/vfx-cooking-success.png", "vfx/cooking-success.png"],
@@ -166,6 +198,13 @@ async function generateImage([id, sourcePath, filename, width, height]) {
   return { id, kind: "IMAGE", sourcePath, sourceHash: sha256(await readFile(resolve(root, sourcePath))), ...(await writeCanonical(filename, output)) };
 }
 
+async function generateWorldArt([id, filename]) {
+  const sourcePath = `assets/art/world/${filename}`;
+  const source = await decode(sourcePath);
+  const output = { width: source.width, height: source.height, pixels: new Uint8Array(source.pixels) };
+  return { id, kind: "IMAGE", sourcePath, sourceHash: sha256(await readFile(resolve(root, sourcePath))), ...(await writeCanonical(`art/${filename}`, output)) };
+}
+
 async function generateVfx([id, sourcePath, filename]) {
   const source = removeBlackMatte(await decode(sourcePath));
   const output = { width: 64 * 3, height: 64 * 2, pixels: new Uint8Array(64 * 3 * 64 * 2 * 4) };
@@ -185,6 +224,7 @@ const generated = [];
 for (const definition of characters) generated.push(await generateCharacter(definition));
 for (const definition of images) generated.push(await generateImage(definition));
 for (const definition of vfx) generated.push(await generateVfx(definition));
+for (const definition of worldArt) generated.push(await generateWorldArt(definition));
 const sourceDefinition = {
   schemaVersion: 1,
   generator: { id: "nhn.canonical-assets", version: "1.0.0", runtime: "node@22.14.0", forbiddenInputs: ["clock", "locale", "network", "random", "filesystem-order"] },
