@@ -111,7 +111,7 @@
             <span id="hud-orders-title">주문 현황</span>
             <span id="hud-order-summary">대기 없음</span>
           </div>
-          <ul id="hud-order-list" class="hud-order-list"></ul>
+          <ul id="hud-order-list" class="hud-order-list" data-empty="손님이 주문하면 이곳에 표시됩니다"></ul>
         </section>
         <div class="operations-zones" aria-label="식당 설비">
           <span>설비</span>
@@ -151,6 +151,11 @@
   >
     <div class="credits-panel settings-panel">
       <h2 id="settings-title">설정</h2>
+      <h3 class="settings-section-title">언어 · Language</h3>
+      <div class="language-row">
+        <select id="language-select" aria-label="언어 · Language"></select>
+        <span class="language-note">바꾸면 화면을 다시 불러와요</span>
+      </div>
       <h3 class="settings-section-title">소리</h3>
       <div class="audio-settings-grid">
         <label for="audio-master-volume">전체 음량</label>

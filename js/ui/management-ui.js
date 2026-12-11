@@ -1,4 +1,5 @@
 import { isRushTime } from "../domain/demand.js";
+import { t } from "./i18n.js";
 /**
  * Task 33 — Requirement 12.3 required projections that don't belong to any single zone panel:
  * the always-visible campaign HUD (day/cash/debt/reputation/pause) and the Settlement drill-down
@@ -6,26 +7,26 @@ import { isRushTime } from "../domain/demand.js";
  */
 
 const SETTLEMENT_LINES = Object.freeze([
-  ["매출", "revenueG"],
-  ["판매 수량", "soldQuantity"],
-  ["매출원가(COGS)", "cogsG"],
-  ["조리 손실", "cookingWasteExpenseG"],
-  ["고정비", "fixedCostIncurredG"],
-  ["계약 손실", "contractFailureLossG"],
-  ["영업이익", "operatingProfitG"],
-  ["빚 상환", "debtPaymentG"],
-  ["현금 변동", "netCashChangeG"],
-  ["기말 현금", "endingCashG"],
-  ["기말 미수금(연체)", "endingArrearsG"],
+  [t("매출"), "revenueG"],
+  [t("판매 수량"), "soldQuantity"],
+  [t("매출원가(COGS)"), "cogsG"],
+  [t("조리 손실"), "cookingWasteExpenseG"],
+  [t("고정비"), "fixedCostIncurredG"],
+  [t("계약 손실"), "contractFailureLossG"],
+  [t("영업이익"), "operatingProfitG"],
+  [t("빚 상환"), "debtPaymentG"],
+  [t("현금 변동"), "netCashChangeG"],
+  [t("기말 현금"), "endingCashG"],
+  [t("기말 미수금(연체)"), "endingArrearsG"],
 ]);
 
 const PHASE_LABELS = Object.freeze({
-  TITLE: "시작",
-  PLANNING: "준비",
-  SERVICE: "영업 중",
-  PAUSED: "일시정지",
-  SETTLEMENT: "정산",
-  TERMINAL: "완료",
+  TITLE: t("시작"),
+  PLANNING: t("준비"),
+  SERVICE: t("영업 중"),
+  PAUSED: t("일시정지"),
+  SETTLEMENT: t("정산"),
+  TERMINAL: t("완료"),
 });
 
 // 영업 중에는 남은 시간을 보여 줘야 마지막 손님을 받을지, 정리할지 판단할 수 있다.
@@ -35,7 +36,7 @@ export function phaseBadgeText(phase, serviceClock) {
   const totalSeconds = Math.ceil(serviceClock.remainingMs / 1000);
   const clock = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
   const elapsedMs = serviceClock.durationMs - serviceClock.remainingMs;
-  const rush = phase === "SERVICE" && isRushTime(elapsedMs, serviceClock.durationMs) ? " · 손님 몰림" : "";
+  const rush = phase === "SERVICE" && isRushTime(elapsedMs, serviceClock.durationMs) ? t(" · 손님 몰림") : "";
   return `${label} ${clock}${rush}`;
 }
 
@@ -48,43 +49,43 @@ function projectObjective(snapshot, { activeOrderCount, dishCount }) {
   switch (snapshot?.runtimePhase) {
     case "PLANNING":
       return snapshot.menu?.locked
-        ? "준비가 끝났습니다. 영업을 시작하세요"
-        : "길드 게시판에서 오늘 메뉴를 구성하세요";
+        ? t("준비가 끝났습니다. 영업을 시작하세요")
+        : t("길드 게시판에서 오늘 메뉴를 구성하세요");
     case "SERVICE":
       if ((snapshot.saleSlots?.slots ?? []).length > 0 &&
           (snapshot.saleSlots?.slots ?? []).every((slot) => slot.state === "SOLD")) {
-        return "준비한 음식이 모두 팔렸습니다. 남은 손님은 품절 처리될 수 있습니다.";
+        return t("준비한 음식이 모두 팔렸습니다. 남은 손님은 품절 처리될 수 있습니다.");
       }
-      if (snapshot.service?.carriedDishId) return "완성 요리를 주문한 손님에게 전달하세요";
-      if (dishCount > 0) return "배식대에서 완성 요리를 확인하세요";
-      if (activeOrderCount > 0) return "화로에서 들어온 주문을 조리하세요";
-      return "새 손님의 주문을 기다리는 중입니다";
+      if (snapshot.service?.carriedDishId) return t("완성 요리를 주문한 손님에게 전달하세요");
+      if (dishCount > 0) return t("배식대에서 완성 요리를 확인하세요");
+      if (activeOrderCount > 0) return t("화로에서 들어온 주문을 조리하세요");
+      return t("새 손님의 주문을 기다리는 중입니다");
     case "PAUSED":
-      return "영업이 일시정지되었습니다";
+      return t("영업이 일시정지되었습니다");
     case "SETTLEMENT":
-      return "오늘의 정산 결과를 확인하세요";
+      return t("오늘의 정산 결과를 확인하세요");
     case "TERMINAL":
-      return "14일간의 식당 운영이 끝났습니다";
+      return t("14일간의 식당 운영이 끝났습니다");
     default:
-      return "오늘의 식당 운영을 준비하세요";
+      return t("오늘의 식당 운영을 준비하세요");
   }
 }
 
 function projectNextAction(snapshot, { activeOrderCount, dishCount }) {
   switch (snapshot?.runtimePhase) {
     case "PLANNING":
-      return snapshot.menu?.locked ? "길드 게시판에서 영업을 시작하세요" : "길드 게시판에서 재료와 메뉴를 준비하세요";
+      return snapshot.menu?.locked ? t("길드 게시판에서 영업을 시작하세요") : t("길드 게시판에서 재료와 메뉴를 준비하세요");
     case "SERVICE":
-      if (snapshot.service?.carriedDishId) return "요리를 들고 주문한 손님의 테이블로 가세요";
-      if (dishCount > 0) return "배식대에서 완성 요리를 드세요";
-      if (activeOrderCount > 0) return "화로에서 대기 주문을 조리하세요";
-      return "손님은 앉자마자 주문해요. 인내심 막대가 닳기 전에 가져다주세요";
+      if (snapshot.service?.carriedDishId) return t("요리를 들고 주문한 손님의 테이블로 가세요");
+      if (dishCount > 0) return t("배식대에서 완성 요리를 드세요");
+      if (activeOrderCount > 0) return t("화로에서 대기 주문을 조리하세요");
+      return t("손님은 앉자마자 주문해요. 인내심 막대가 닳기 전에 가져다주세요");
     case "PAUSED":
-      return "일시정지를 해제하면 영업을 계속합니다";
+      return t("일시정지를 해제하면 영업을 계속합니다");
     case "SETTLEMENT":
-      return "결산을 확인하고 다음 날로 넘어가세요";
+      return t("결산을 확인하고 다음 날로 넘어가세요");
     default:
-      return "오늘의 준비 상태를 확인하세요";
+      return t("오늘의 준비 상태를 확인하세요");
   }
 }
 
@@ -110,8 +111,11 @@ function updateOrderTickets(root, snapshot, guestCatalog) {
   const activeOrders = (snapshot.service?.orders ?? []).filter((order) => order.state === "ACTIVE");
   const planByGuestId = new Map((snapshot.service?.plans ?? []).map((plan) => [plan.guestId, plan]));
   const guestByArchetype = new Map((guestCatalog ?? []).map((guest) => [guest.guestArchetypeId, guest]));
-  const guestName = (guestId) => guestByArchetype.get(planByGuestId.get(guestId)?.archetypeId)?.displayName ?? "손님";
-  const recipeName = (recipeId) => snapshot.recipes?.definitions?.find((recipe) => recipe.recipeId === recipeId)?.displayName ?? recipeId;
+  const guestName = (guestId) => {
+    const name = guestByArchetype.get(planByGuestId.get(guestId)?.archetypeId)?.displayName;
+    return name ? t(name) : t("손님");
+  };
+  const recipeName = (recipeId) => t(snapshot.recipes?.definitions?.find((recipe) => recipe.recipeId === recipeId)?.displayName ?? recipeId);
   const reactingGuests = (snapshot.service?.guests ?? []).filter((guest) => guest.reaction?.kind?.startsWith("FAILURE_"));
   const appendTicket = (name, detail, status, className = "") => {
     const item = root.createElement("li");
@@ -125,13 +129,13 @@ function updateOrderTickets(root, snapshot, guestCatalog) {
     item.append(nameEl, detailEl, statusEl);
     list.append(item);
   };
-  summary.textContent = activeOrders.length > 0 ? `${activeOrders.length}건 대기` : reactingGuests.length > 0 ? "실패 반응" : "대기 없음";
+  summary.textContent = activeOrders.length > 0 ? t("{0}건 대기", activeOrders.length) : reactingGuests.length > 0 ? t("실패 반응") : t("대기 없음");
   for (const order of activeOrders) {
-    appendTicket(guestName(order.guestId), recipeName(order.recipeId), "조리 대기");
+    appendTicket(guestName(order.guestId), recipeName(order.recipeId), t("조리 대기"));
   }
   for (const guest of reactingGuests) {
-    const reason = guest.reaction.kind === "FAILURE_STOCKOUT" ? "품절" : "시간 초과";
-    appendTicket(guestName(guest.guestId), reason, "곧 퇴장", "hud-order-failure");
+    const reason = guest.reaction.kind === "FAILURE_STOCKOUT" ? t("품절") : t("시간 초과");
+    appendTicket(guestName(guest.guestId), reason, t("곧 퇴장"), "hud-order-failure");
   }
 }
 
@@ -152,11 +156,11 @@ export function updateCampaignHud(root, {
   const debtEl = root.querySelector("#hud-debt");
   const reputationEl = root.querySelector("#hud-reputation");
   const pauseButton = root.querySelector("#btn-pause");
-  if (dayEl) dayEl.textContent = challengeLevel > 0 ? `Day ${day}/${totalDays} · 도전 ${challengeLevel}` : `Day ${day}/${totalDays}`;
-  if (cashEl) cashEl.textContent = `현금 ${cashG}G`;
-  if (debtEl) debtEl.textContent = `부채 ${debtG}G`;
-  if (reputationEl) reputationEl.textContent = `평판 ${reputation}/100`;
-  if (pauseButton) pauseButton.textContent = paused ? "재개" : "일시정지";
+  if (dayEl) dayEl.textContent = challengeLevel > 0 ? t("Day {0}/{1} · 도전 {2}", day, totalDays, challengeLevel) : `Day ${day}/${totalDays}`;
+  if (cashEl) cashEl.textContent = t("현금 {0}G", cashG);
+  if (debtEl) debtEl.textContent = t("부채 {0}G", debtG);
+  if (reputationEl) reputationEl.textContent = t("평판 {0}/100", reputation);
+  if (pauseButton) pauseButton.textContent = paused ? t("재개") : t("일시정지");
 
   if (!snapshot) return;
   const phase = snapshot.runtimePhase;
@@ -214,7 +218,7 @@ export class SettlementOverlay {
   }
 
   open(result, { totalDays }) {
-    this.closeButton.textContent = "다음 날로";
+    this.closeButton.textContent = t("다음 날로");
     this.body.textContent = "";
     for (const [label, field] of SETTLEMENT_LINES) {
       const dt = this.root.createElement("dt");
@@ -301,12 +305,12 @@ export class UpgradeCardOverlay {
       button.dataset.cardId = offer.cardId;
       const name = this.root.createElement("span");
       name.className = "upgrade-card-name";
-      name.textContent = offer.displayName;
+      name.textContent = t(offer.displayName);
       const description = this.root.createElement("span");
-      description.textContent = offer.description;
+      description.textContent = t(offer.description);
       const stack = this.root.createElement("span");
       stack.className = "upgrade-card-stack";
-      stack.textContent = offer.stacks > 0 ? `보유 ${offer.stacks}장 · 최대 ${offer.maxStacks}장` : `최대 ${offer.maxStacks}장`;
+      stack.textContent = offer.stacks > 0 ? t("보유 {0}장 · 최대 {1}장", offer.stacks, offer.maxStacks) : t("최대 {0}장", offer.maxStacks);
       button.append(name, description, stack);
       button.addEventListener("click", () => this.#pick(offer.cardId, buttons));
       return button;
@@ -338,7 +342,7 @@ export class UpgradeCardOverlay {
     }
     for (const button of buttons) button.disabled = false;
     const message = result?.diagnostics?.find((entry) => typeof entry?.details?.message === "string")?.details?.message;
-    this.status.textContent = message ?? `카드를 고르지 못했어요. (${result?.code ?? "UNKNOWN"})`;
+    this.status.textContent = message ?? t("카드를 고르지 못했어요. ({0})", result?.code ?? "UNKNOWN");
   }
 
   close() {
@@ -398,8 +402,8 @@ export class ContractRevealOverlay {
     this.#clearTimers();
     this.list.textContent = "";
     const anySuccess = reveals.some((reveal) => reveal.outcome === "SUCCESS");
-    this.title.textContent = anySuccess ? "모험가가 돌아왔어요" : "모험가가 빈손으로 돌아왔어요";
-    this.status.textContent = "봇짐을 풀어 보여줍니다...";
+    this.title.textContent = anySuccess ? t("모험가가 돌아왔어요") : t("모험가가 빈손으로 돌아왔어요");
+    this.status.textContent = t("봇짐을 풀어 보여줍니다...");
     this.status.classList.add("reveal-waiting");
     this.confirmButton.disabled = true;
     this.overlay.classList.remove("hidden");
@@ -414,7 +418,7 @@ export class ContractRevealOverlay {
       if (reveal.outcome !== "SUCCESS") {
         const item = this.root.createElement("li");
         item.className = "reveal-item reveal-failure";
-        item.textContent = `${reveal.riskLabel} 의뢰는 실패했어요. 선금 ${reveal.prepaidLostG}G는 돌아오지 않아요.`;
+        item.textContent = t("{0} 의뢰는 실패했어요. 선금 {1}G는 돌아오지 않아요.", reveal.riskLabel, reveal.prepaidLostG);
         items.push(item);
         continue;
       }
@@ -432,14 +436,14 @@ export class ContractRevealOverlay {
         grade.className = "reveal-grade";
         grade.style.color = line.gradeColor;
         grade.style.borderColor = line.gradeColor;
-        grade.textContent = `${line.gradeLabel} · 품질 ${line.quality}`;
+        grade.textContent = t("{0} · 품질 {1}", line.gradeLabel, line.quality);
         item.append(icon, name, grade);
         items.push(item);
       }
     }
     this.timers.push(this.root.defaultView.setTimeout(() => {
       this.status.classList.remove("reveal-waiting");
-      this.status.textContent = anySuccess ? "창고에 넣어 뒀어요. 고급·희귀 재료로 만든 요리는 값을 더 받아요." : "";
+      this.status.textContent = anySuccess ? t("창고에 넣어 뒀어요. 고급·희귀 재료로 만든 요리는 값을 더 받아요.") : "";
       items.forEach((item, index) => {
         this.timers.push(this.root.defaultView.setTimeout(() => {
           item.classList.add("reveal-item-in");
@@ -486,27 +490,27 @@ export class ContractRevealOverlay {
 
 const CAMPAIGN_RESULT_COPY = Object.freeze({
   VICTORY: {
-    title: "승리 · 빚을 모두 갚았습니다",
-    summary: "14일 동안 식당을 지켜 내고 빚 0G, 평판 70 이상을 달성했습니다.",
+    title: t("승리 · 빚을 모두 갚았습니다"),
+    summary: t("14일 동안 식당을 지켜 내고 빚 0G, 평판 70 이상을 달성했습니다."),
   },
   GOAL_NOT_MET: {
-    title: "목표 미달 · 14일을 버텼습니다",
-    summary: "파산은 피했지만 14일차 결산에서 빚 0G와 평판 70을 함께 채우지 못했습니다.",
+    title: t("목표 미달 · 14일을 버텼습니다"),
+    summary: t("파산은 피했지만 14일차 결산에서 빚 0G와 평판 70을 함께 채우지 못했습니다."),
   },
   BANKRUPTCY: {
-    title: "파산 · 식당 문을 닫았습니다",
-    summary: "연체가 80G를 넘었거나 이틀 연속 연체되어 더 이상 운영할 수 없습니다.",
+    title: t("파산 · 식당 문을 닫았습니다"),
+    summary: t("연체가 80G를 넘었거나 이틀 연속 연체되어 더 이상 운영할 수 없습니다."),
   },
 });
 
 const CAMPAIGN_RESULT_LINES = Object.freeze([
-  ["운영 일수", "days", (value) => `${value}/14일`],
-  ["남은 빚", "debtG", (value) => `${value}G`],
-  ["평판", "reputation", (value) => `${value}/100`],
-  ["보유 현금", "cashG", (value) => `${value}G`],
-  ["연체", "arrearsG", (value) => `${value}G`],
-  ["누적 매출", "revenueG", (value) => `${value}G`],
-  ["누적 영업이익", "terminalOperatingProfitG", (value) => `${value}G`],
+  [t("운영 일수"), "days", (value) => t("{0}/14일", value)],
+  [t("남은 빚"), "debtG", (value) => `${value}G`],
+  [t("평판"), "reputation", (value) => `${value}/100`],
+  [t("보유 현금"), "cashG", (value) => `${value}G`],
+  [t("연체"), "arrearsG", (value) => `${value}G`],
+  [t("누적 매출"), "revenueG", (value) => `${value}G`],
+  [t("누적 영업이익"), "terminalOperatingProfitG", (value) => `${value}G`],
 ]);
 
 /**
@@ -517,10 +521,10 @@ const CAMPAIGN_RESULT_LINES = Object.freeze([
 export function challengeResultNote(terminalResult, challenge) {
   if (!terminalResult || terminalResult.type !== "VICTORY" || !challenge) return null;
   if (challenge.nextLevel !== null && challenge.nextLevel !== undefined) {
-    const prefix = challenge.newlyUnlocked === challenge.nextLevel ? "새 단계가 열렸어요." : "다음 단계가 열려 있어요.";
-    return `${prefix} 도전 ${challenge.nextLevel}단계에는 "${challenge.nextRule}" 규칙이 더 붙습니다.`;
+    const prefix = challenge.newlyUnlocked === challenge.nextLevel ? t("새 단계가 열렸어요.") : t("다음 단계가 열려 있어요.");
+    return t("{0} 도전 {1}단계에는 \"{2}\" 규칙이 더 붙습니다.", prefix, challenge.nextLevel, challenge.nextRule);
   }
-  if (challenge.level >= 5) return "마지막 도전 단계까지 깼어요. 더 높은 단계는 없습니다.";
+  if (challenge.level >= 5) return t("마지막 도전 단계까지 깼어요. 더 높은 단계는 없습니다.");
   return null;
 }
 
@@ -565,7 +569,7 @@ export class CampaignResultOverlay {
     if (!terminalResult) return;
     const copy = CAMPAIGN_RESULT_COPY[terminalResult.type] ?? CAMPAIGN_RESULT_COPY.GOAL_NOT_MET;
     this.challenge = challenge;
-    this.title.textContent = challenge?.level > 0 ? `도전 ${challenge.level}단계 · ${copy.title}` : copy.title;
+    this.title.textContent = challenge?.level > 0 ? t("도전 {0}단계 · {1}", challenge.level, copy.title) : copy.title;
     this.summary.textContent = copy.summary;
     this.overlay.dataset.result = terminalResult.type;
     this.body.textContent = "";
@@ -589,9 +593,9 @@ export class CampaignResultOverlay {
     const hasNext = challenge?.nextLevel !== null && challenge?.nextLevel !== undefined;
     if (this.nextLevelButton) {
       this.nextLevelButton.classList.toggle("hidden", !hasNext);
-      this.nextLevelButton.textContent = hasNext ? `도전 ${challenge.nextLevel}단계 시작` : "";
+      this.nextLevelButton.textContent = hasNext ? t("도전 {0}단계 시작", challenge.nextLevel) : "";
     }
-    this.newGameButton.textContent = challenge?.level > 0 ? "이 단계 다시" : "새 게임";
+    this.newGameButton.textContent = challenge?.level > 0 ? t("이 단계 다시") : t("새 게임");
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
@@ -646,7 +650,7 @@ export class SettingsOverlay {
     this._onKeyReset = () => {
       if (!this.keyBindings) return;
       this.keyBindings.save(this.keyBindings.defaults);
-      this.#renderKeyBindings("기본 키로 되돌렸어요.");
+      this.#renderKeyBindings(t("기본 키로 되돌렸어요."));
     };
     this.keyResetButton?.addEventListener("click", this._onKeyReset);
     overlay.setAttribute("aria-hidden", "true");
@@ -666,7 +670,7 @@ export class SettingsOverlay {
       button.className = "btn-secondary key-binding-button";
       button.dataset.keyAction = action;
       const waiting = this.capturingAction === action;
-      button.textContent = waiting ? "키를 누르세요" : this.keyBindings.label(current[action]);
+      button.textContent = waiting ? t("키를 누르세요") : this.keyBindings.label(current[action]);
       button.setAttribute("aria-pressed", waiting ? "true" : "false");
       button.addEventListener("click", () => this.#startCapture(action));
       const fixed = this.root.createElement("span");
@@ -681,7 +685,7 @@ export class SettingsOverlay {
   #startCapture(action) {
     this.capturingAction = action;
     this.root.defaultView?.addEventListener("keydown", this._onCaptureKey, true);
-    this.#renderKeyBindings("바꿀 키를 누르세요. Esc를 누르면 그대로 둡니다.");
+    this.#renderKeyBindings(t("바꿀 키를 누르세요. Esc를 누르면 그대로 둡니다."));
     this.keyList?.querySelector(`[data-key-action="${action}"]`)?.focus({ preventScroll: true });
   }
 
@@ -697,21 +701,21 @@ export class SettingsOverlay {
     const action = this.capturingAction;
     if (event.code === "Escape") {
       this.#stopCapture();
-      this.#renderKeyBindings("바꾸지 않았어요.");
+      this.#renderKeyBindings(t("바꾸지 않았어요."));
       this.keyList?.querySelector(`[data-key-action="${action}"]`)?.focus({ preventScroll: true });
       return;
     }
     const result = this.keyBindings.rebind(this.keyBindings.load(), action, event.code);
     if (!result.ok) {
-      this.#renderKeyBindings(`${this.keyBindings.label(event.code)} 키는 쓸 수 없어요. 다른 키를 누르세요.`);
+      this.#renderKeyBindings(t("{0} 키는 쓸 수 없어요. 다른 키를 누르세요.", this.keyBindings.label(event.code)));
       return;
     }
     this.#stopCapture();
     this.keyBindings.save(result.bindings);
     const swapped = result.swappedWith
-      ? ` ${this.keyBindings.actions.find((entry) => entry.action === result.swappedWith).label}과 키를 서로 바꿨어요.`
+      ? t(" {0}과 키를 서로 바꿨어요.", this.keyBindings.actions.find((entry) => entry.action === result.swappedWith).label)
       : "";
-    this.#renderKeyBindings(`저장했어요.${swapped}`);
+    this.#renderKeyBindings(t("저장했어요.{0}", swapped));
     this.keyList?.querySelector(`[data-key-action="${action}"]`)?.focus({ preventScroll: true });
   }
 

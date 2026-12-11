@@ -769,7 +769,7 @@ body {
 }
 
 .hud-order-list:empty::after {
-  content: "손님이 주문하면 이곳에 표시됩니다";
+  content: attr(data-empty);
   color: #818791;
   font-size: 0.76rem;
 }
@@ -1232,4 +1232,24 @@ a:focus-visible,
   justify-content: center;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* Language row in settings */
+.language-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.language-row select {
+  min-width: 140px;
+  padding: 6px 8px;
+  background: #2a2230;
+  color: inherit;
+  border: 1px solid rgba(216, 160, 102, 0.5);
+  border-radius: 6px;
+}
+.language-note {
+  font-size: 0.8rem;
+  opacity: 0.75;
 }

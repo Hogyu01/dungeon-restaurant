@@ -1,36 +1,37 @@
 import { freezeDeep } from "../core/result.js";
 import { FocusManager } from "./focus-manager.js";
+import { t } from "./i18n.js";
 
 export const STATIC_PANEL_DEFINITIONS = freezeDeep({
   board: {
-    label: "길드 게시판",
-    body: "시장·계약·메뉴 계획을 확인합니다.",
+    label: t("길드 게시판"),
+    body: t("시장·계약·메뉴 계획을 확인합니다."),
   },
   stove: {
-    label: "조리대",
-    body: "주문 Recipe의 Timing Cook을 시작합니다.",
+    label: t("조리대"),
+    body: t("주문 Recipe의 Timing Cook을 시작합니다."),
   },
   counter: {
-    label: "카운터",
-    body: "완성한 요리와 서빙 대상을 확인합니다.",
+    label: t("카운터"),
+    body: t("완성한 요리와 서빙 대상을 확인합니다."),
   },
   storage: {
-    label: "식재료 보관고",
-    body: "재료 lot: 0개 · 운반 중 dish: 없음",
+    label: t("식재료 보관고"),
+    body: t("재료 lot: 0개 · 운반 중 dish: 없음"),
   },
 });
 
 function projectionFor(semantic, projection = {}) {
   const definition = STATIC_PANEL_DEFINITIONS[semantic] ?? {
     label: semantic,
-    body: `${semantic} 상호작용`,
+    body: t("{0} 상호작용", semantic),
   };
   if (semantic !== "storage") return definition;
   const lots = Array.isArray(projection.lots) ? projection.lots : [];
   const carriedDish = projection.carriedDish ?? null;
   return {
     label: definition.label,
-    body: `재료 lot: ${lots.length}개 · 운반 중 dish: ${carriedDish?.recipeId ?? "없음"}`,
+    body: t("재료 lot: {0}개 · 운반 중 dish: {1}", lots.length, carriedDish?.recipeId ?? t("없음")),
   };
 }
 
@@ -88,6 +89,7 @@ export class PanelManager {
     this.activeSemantic = semantic;
     this.openState = true;
     this.title.textContent = label ?? resolved.label;
+    this.activeRenderContent = typeof renderContent === "function" ? renderContent : null;
     if (typeof renderContent === "function") {
       this.body.textContent = "";
       this.overlay.querySelector(".panel")?.classList.add("panel--rich");
@@ -116,14 +118,14 @@ export class PanelManager {
       button.textContent = action.label;
       button.addEventListener("click", async () => {
         button.disabled = true;
-        resultLine.textContent = "처리 중...";
+        resultLine.textContent = t("처리 중...");
         try {
           const result = await action.onClick();
           resultLine.textContent = result?.ok
-            ? `완료: ${action.label}`
-            : `실패: ${result?.code ?? "UNKNOWN"}`;
+            ? t("완료: {0}", action.label)
+            : t("실패: {0}", result?.code ?? "UNKNOWN");
         } catch (error) {
-          resultLine.textContent = `오류: ${error instanceof Error ? error.message : String(error)}`;
+          resultLine.textContent = t("오류: {0}", error instanceof Error ? error.message : String(error));
         } finally {
           button.disabled = false;
         }
@@ -133,7 +135,24 @@ export class PanelManager {
     this.body.append(resultLine);
   }
 
+  /** Redraws a rich panel in place, for when the game state under it changed. */
+  refresh() {
+    if (!this.openState || !this.activeRenderContent) return false;
+    const focused = this.root.activeElement;
+    const hadFocusInside = this.body.contains(focused);
+    const focusedAction = hadFocusInside ? focused?.dataset?.serviceAction ?? null : null;
+    this.body.textContent = "";
+    this.activeRenderContent(this.body, this.root);
+    if (!hadFocusInside) return true;
+    const sameAction = focusedAction
+      ? this.body.querySelector(`[data-service-action="${focusedAction}"]`)
+      : null;
+    (sameAction ?? this.body.querySelector("button:not([disabled])") ?? this.closeButton)?.focus?.({ preventScroll: true });
+    return true;
+  }
+
   close({ returnFocus = true } = {}) {
+    this.activeRenderContent = null;
     const previous = this.snapshot();
     this.activeZoneId = null;
     this.activeSemantic = null;

@@ -22,7 +22,7 @@ import {
   CanvasRectAdapter,
   InputTransform,
 } from "../world/input-transform.js";
-import { WorldInteractionRouter } from "../world/interaction-router.js";
+import { WORLD_INTERACTION_ROUTE, WorldInteractionRouter } from "../world/interaction-router.js";
 import {
   PLAYER_MOVEMENT_STEP_MILLI_PX,
   PlayerController,
@@ -31,11 +31,12 @@ import { CANVAS_LOGICAL_SIZE } from "../world/viewport-contract.js";
 import { InputRouter } from "./input-router.js";
 import { updateCampaignHud } from "./management-ui.js";
 import { PanelManager, STATIC_PANEL_DEFINITIONS } from "./panel-manager.js";
+import { currentLocale, t } from "./i18n.js";
 
 export const CONTRACT_RISK_LABEL = Object.freeze({
-  LOW: "가까운 층",
-  MEDIUM: "깊은 층",
-  HIGH: "위험한 층",
+  LOW: t("가까운 층"),
+  MEDIUM: t("깊은 층"),
+  HIGH: t("위험한 층"),
 });
 
 export const INGREDIENT_ICON_PATH = Object.freeze({
@@ -69,33 +70,33 @@ export const PROTOTYPE_WORLD_CONTRACT = Object.freeze({
 export const PROTOTYPE_ZONES = Object.freeze([
   Object.freeze({
     id: "board",
-    label: "길드 게시판",
+    label: t("길드 게시판"),
     x: 20,
     y: 20,
     w: 100,
     h: 80,
     color: "#4a6fa5",
-    body: "(3단계에서 구현 예정)",
+    body: t("(3단계에서 구현 예정)"),
   }),
   Object.freeze({
     id: "stove",
-    label: "조리대",
+    label: t("조리대"),
     x: 360,
     y: 20,
     w: 100,
     h: 80,
     color: "#c9752f",
-    body: "(5단계에서 구현 예정)",
+    body: t("(5단계에서 구현 예정)"),
   }),
   Object.freeze({
     id: "counter",
-    label: "카운터",
+    label: t("카운터"),
     x: 190,
     y: 380,
     w: 100,
     h: 80,
     color: "#5a9e6f",
-    body: "(6단계에서 구현 예정)",
+    body: t("(6단계에서 구현 예정)"),
   }),
 ]);
 
@@ -152,7 +153,7 @@ function presentationForZone(zone) {
   const prototype = PROTOTYPE_ZONES.find((candidate) => candidate.id === zone.semantic);
   const definition = STATIC_PANEL_DEFINITIONS[zone.semantic] ?? {
     label: zone.semantic,
-    body: `${zone.semantic} 상호작용`,
+    body: t("{0} 상호작용", zone.semantic),
   };
   return Object.freeze({
     id: zone.semantic,
@@ -185,36 +186,36 @@ function invokeSynchronous(callback, value, field) {
  * 그린다(이전엔 버튼 하나로 첫 Recipe만 자동 구매/등록했다). 실제 domain command만 쓴다.
  */
 const BOARD_ERROR_MESSAGE = Object.freeze({
-  MARKET_PURCHASE_REQUIRES_PLANNING: "준비 단계에서만 재료를 구매할 수 있습니다.",
-  INSUFFICIENT_MARKET_STOCK: "선택한 수량만큼 시장 재고가 남아 있지 않습니다.",
-  MARKET_PURCHASE_LIMIT_EXCEEDED: "오늘 구매할 수 있는 수량을 초과했습니다.",
-  INSUFFICIENT_AVAILABLE_CASH: "사용 가능한 현금이 부족합니다.",
-  MENU_CONFIRM_LOCKED: "현재는 메뉴를 변경할 수 없습니다.",
-  MENU_EDIT_LOCKED: "현재는 메뉴를 변경할 수 없습니다.",
-  INVENTORY_SHORTAGE: "메뉴 수량에 필요한 재료가 부족합니다. 시장에서 재료를 더 구매해주세요.",
-  SERVICE_START_PLAN_REQUIRED: "메뉴 수량을 정하고 메뉴 확정을 먼저 눌러주세요.",
-  SERVICE_START_UNCONFIRMED_MENU_EDITS: "변경한 메뉴를 다시 확정해주세요.",
-  SERVICE_START_ENABLED_RECIPE_REQUIRED: "판매 수량이 1개 이상인 메뉴가 필요합니다.",
-  SERVICE_START_AVAILABLE_SLOT_REQUIRED: "확정된 판매 메뉴가 없습니다.",
-  ARREARS_DEBT_PRINCIPAL_BLOCKED: "연체를 먼저 갚아야 빚을 갚을 수 있습니다.",
-  DEBT_PAYMENT_EXCEEDS_PRINCIPAL: "남은 빚보다 많이 갚을 수 없습니다.",
-  NO_DEBT_PRINCIPAL: "갚을 빚이 없습니다.",
-  NO_ARREARS: "갚을 연체가 없습니다.",
+  MARKET_PURCHASE_REQUIRES_PLANNING: t("준비 단계에서만 재료를 구매할 수 있습니다."),
+  INSUFFICIENT_MARKET_STOCK: t("선택한 수량만큼 시장 재고가 남아 있지 않습니다."),
+  MARKET_PURCHASE_LIMIT_EXCEEDED: t("오늘 구매할 수 있는 수량을 초과했습니다."),
+  INSUFFICIENT_AVAILABLE_CASH: t("사용 가능한 현금이 부족합니다."),
+  MENU_CONFIRM_LOCKED: t("현재는 메뉴를 변경할 수 없습니다."),
+  MENU_EDIT_LOCKED: t("현재는 메뉴를 변경할 수 없습니다."),
+  INVENTORY_SHORTAGE: t("메뉴 수량에 필요한 재료가 부족합니다. 시장에서 재료를 더 구매해주세요."),
+  SERVICE_START_PLAN_REQUIRED: t("메뉴 수량을 정하고 메뉴 확정을 먼저 눌러주세요."),
+  SERVICE_START_UNCONFIRMED_MENU_EDITS: t("변경한 메뉴를 다시 확정해주세요."),
+  SERVICE_START_ENABLED_RECIPE_REQUIRED: t("판매 수량이 1개 이상인 메뉴가 필요합니다."),
+  SERVICE_START_AVAILABLE_SLOT_REQUIRED: t("확정된 판매 메뉴가 없습니다."),
+  ARREARS_DEBT_PRINCIPAL_BLOCKED: t("연체를 먼저 갚아야 빚을 갚을 수 있습니다."),
+  DEBT_PAYMENT_EXCEEDS_PRINCIPAL: t("남은 빚보다 많이 갚을 수 없습니다."),
+  NO_DEBT_PRINCIPAL: t("갚을 빚이 없습니다."),
+  NO_ARREARS: t("갚을 연체가 없습니다."),
 });
 
 // 게시판 행 끝에 붙는 "지금 못 하는 이유". 전에는 FACILITY_STAGE_LOCKED 같은 코드가 그대로 보였다.
 const DISABLED_REASON_LABEL = Object.freeze({
-  FACILITY_PURCHASE_REQUIRES_PLANNING: "준비 단계에서만 구매",
-  FACILITY_ALREADY_PURCHASED: "구매 완료",
-  FACILITY_STAGE_LOCKED: "평판이 더 필요해요",
-  INSUFFICIENT_AVAILABLE_CASH: "현금 부족",
-  CONTRACT_ALREADY_ACCEPTED_FOR_DAY: "의뢰는 하루 1건만 맡길 수 있어요",
-  CONTRACT_ARRIVAL_AFTER_CAMPAIGN: "영업 종료 뒤 도착",
+  FACILITY_PURCHASE_REQUIRES_PLANNING: t("준비 단계에서만 구매"),
+  FACILITY_ALREADY_PURCHASED: t("구매 완료"),
+  FACILITY_STAGE_LOCKED: t("평판이 더 필요해요"),
+  INSUFFICIENT_AVAILABLE_CASH: t("현금 부족"),
+  CONTRACT_ALREADY_ACCEPTED_FOR_DAY: t("의뢰는 하루 1건만 맡길 수 있어요"),
+  CONTRACT_ARRIVAL_AFTER_CAMPAIGN: t("영업 종료 뒤 도착"),
 });
 
 function disabledReasonLabel(code) {
   if (!code) return "";
-  return ` · ${DISABLED_REASON_LABEL[code] ?? "지금은 불가"}`;
+  return ` · ${DISABLED_REASON_LABEL[code] ?? t("지금은 불가")}`;
 }
 
 function boardResultMessage(result, fallback) {
@@ -224,12 +225,12 @@ function boardResultMessage(result, fallback) {
       Number.isSafeInteger(diagnostic?.details?.amountG) &&
       Number.isSafeInteger(diagnostic?.details?.availableCashG),
     )?.details;
-    if (details) return `구매 가능 ${details.availableCashG}G / 필요 ${details.amountG}G입니다. 계약 예약금은 구매에 쓸 수 없습니다.`;
+    if (details) return t("구매 가능 {0}G / 필요 {1}G입니다. 계약 예약금은 구매에 쓸 수 없습니다.", details.availableCashG, details.amountG);
   }
   const diagnosticMessage = result?.diagnostics?.find(
     (diagnostic) => typeof diagnostic?.details?.message === "string",
   )?.details?.message;
-  return diagnosticMessage ?? BOARD_ERROR_MESSAGE[result?.code] ?? `처리할 수 없습니다. (${result?.code ?? "UNKNOWN"})`;
+  return (currentLocale() === "ko" ? diagnosticMessage : null) ?? BOARD_ERROR_MESSAGE[result?.code] ?? t("처리할 수 없습니다. ({0})", result?.code ?? "UNKNOWN");
 }
 
 function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
@@ -255,18 +256,18 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   bodyEl.append(status);
 
   // --- 시장: 재료별 수량 입력 ---
-  section("시장 — 재료 구매");
+  section(t("시장 — 재료 구매"));
   const snapshot = app.store.getSnapshot();
   const planningPhase = snapshot.runtimePhase === "PLANNING";
   const availableCashG = snapshot.economy.cashG - snapshot.economy.contractReserveG;
   const ingredient = (ingredientId) =>
     app.ingredientCatalog?.find((entry) => entry.ingredientId === ingredientId) ?? null;
-  const ingredientName = (ingredientId) => ingredient(ingredientId)?.displayName ?? ingredientId;
+  const ingredientName = (ingredientId) => t(ingredient(ingredientId)?.displayName ?? ingredientId);
   const cashGuide = el("p", {
     className: "panel-service-guide market-cash-guide",
     textContent: snapshot.economy.contractReserveG > 0
-      ? `보유 ${snapshot.economy.cashG}G · 계약 예약 ${snapshot.economy.contractReserveG}G · 구매 가능 ${availableCashG}G`
-      : `구매 가능 현금 ${availableCashG}G`,
+      ? t("보유 {0}G · 계약 예약 {1}G · 구매 가능 {2}G", snapshot.economy.cashG, snapshot.economy.contractReserveG, availableCashG)
+      : t("구매 가능 현금 {0}G", availableCashG),
   });
   bodyEl.append(cashGuide);
 
@@ -286,13 +287,13 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   const varietyLimit = DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
   bodyEl.append(el("p", {
     className: "panel-service-guide day-rules-guide",
-    textContent: `${expectedGuests === null ? "" : `오늘 손님 약 ${expectedGuests}명 · `}같은 요리는 하루 ${varietyLimit}번까지만 제값을 받고 평판이 올라요` +
-      `${Number.isSafeInteger(snapshot.contracts?.fixedCostG) ? ` · 오늘 고정비 ${snapshot.contracts.fixedCostG}G` : ""}`,
+    textContent: t("{0}같은 요리는 하루 {1}번까지만 제값을 받고 평판이 올라요", expectedGuests === null ? "" : t("오늘 손님 약 {0}명 · ", expectedGuests), varietyLimit) +
+      `${Number.isSafeInteger(snapshot.contracts?.fixedCostG) ? t(" · 오늘 고정비 {0}G", snapshot.contracts.fixedCostG) : ""}`,
   }));
   if (ownedCards.length > 0) {
     bodyEl.append(el("p", {
       className: "panel-service-guide owned-cards-guide",
-      textContent: `보유 카드: ${ownedCards.map((card) => card.stacks > 1 ? `${card.displayName} x${card.stacks}` : card.displayName).join(", ")}`,
+      textContent: t("보유 카드: {0}", ownedCards.map((card) => card.stacks > 1 ? `${t(card.displayName)} x${card.stacks}` : t(card.displayName)).join(", ")),
     }));
   }
   const offerList = el("ul", { className: "panel-list" });
@@ -304,7 +305,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     });
     const buyButton = el("button", {
       type: "button",
-      textContent: soldOut ? "품절" : "구매",
+      textContent: soldOut ? t("품절") : t("구매"),
       disabled: soldOut || !planningPhase,
     });
     buyButton.dataset.boardAction = "market-buy";
@@ -312,7 +313,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       buyButton.disabled = true;
       const quantity = Math.max(1, Math.min(offer.availableQuantity, Number(qtyInput.value) || 1));
       const result = await composition.buyMarketOffer({ offerId: offer.offerId, quantity });
-      rerender(boardResultMessage(result, `구매 완료: ${ingredientName(offer.ingredientId)} x${quantity}`));
+      rerender(boardResultMessage(result, t("구매 완료: {0} x{1}", ingredientName(offer.ingredientId), quantity)));
     });
     const definition = ingredient(offer.ingredientId);
     const icon = el("img", {
@@ -321,28 +322,28 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       alt: "",
     });
     const grade = qualityGradeInfo(offer.quality);
-    const gradeBadge = el("b", { className: "quality-grade", textContent: grade.label });
+    const gradeBadge = el("b", { className: "quality-grade", textContent: t(grade.label) });
     gradeBadge.style.color = grade.color;
     const details = el("div", { className: "market-offer-details" }, [
       el("strong", { textContent: ingredientName(offer.ingredientId) }),
       el("span", {}, [
-        root.createTextNode(`${definition?.flavorProfile ?? "특제"} · 품질 ${offer.quality} `),
+        root.createTextNode(t("{0} · 품질 {1} ", (definition?.flavorProfile ? t(definition.flavorProfile) : t("특제")), offer.quality)),
         gradeBadge,
       ]),
-      el("small", { textContent: `재고 ${offer.availableQuantity} · 개당 ${offer.unitPriceG}G` }),
+      el("small", { textContent: t("재고 {0} · 개당 {1}G", offer.availableQuantity, offer.unitPriceG) }),
     ]);
     const controls = el("div", { className: "market-offer-controls" }, [qtyInput, buyButton]);
     const row = el("li", { className: "market-offer-card" }, [icon, details, controls]);
     offerList.append(row);
   }
-  if ((snapshot.market?.offers ?? []).length === 0) offerList.append(el("li", { textContent: "오늘은 더 구매할 재료가 없습니다." }));
+  if ((snapshot.market?.offers ?? []).length === 0) offerList.append(el("li", { textContent: t("오늘은 더 구매할 재료가 없습니다.") }));
   bodyEl.append(offerList);
 
   // --- Contracts ---
-  section("모험가 의뢰 · 내일 가져올 식재료");
+  section(t("모험가 의뢰 · 내일 가져올 식재료"));
   bodyEl.append(el("p", {
     className: "panel-service-guide",
-    textContent: "선금을 내면 모험가가 내일 아침 재료를 가져와요. 등급은 봇짐을 풀어 봐야 알아요. 실패하면 선금만 잃어요.",
+    textContent: t("선금을 내면 모험가가 내일 아침 재료를 가져와요. 등급은 봇짐을 풀어 봐야 알아요. 실패하면 선금만 잃어요."),
   }));
   const contractProjection = app.contractSystem.project(snapshot);
   const contractList = el("ul", { className: "panel-list" });
@@ -351,12 +352,12 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       type: "checkbox",
       checked: !offer.fixedCostRiskConfirmationRequired,
       disabled: !offer.fixedCostRiskConfirmationRequired || !offer.acceptanceEnabled,
-      ariaLabel: "고정비 부족 위험 확인",
+      ariaLabel: t("고정비 부족 위험 확인"),
     });
     const acceptedToday = snapshot.contracts?.acceptedContractIdForDay === offer.contractId;
     const acceptButton = el("button", {
       type: "button",
-      textContent: acceptedToday ? "수락함" : offer.acceptanceEnabled ? "수락" : "수락 불가",
+      textContent: acceptedToday ? t("수락함") : offer.acceptanceEnabled ? t("수락") : t("수락 불가"),
       disabled: !planningPhase || !offer.acceptanceEnabled || offer.fixedCostRiskConfirmationRequired,
     });
     if (offer.fixedCostRiskConfirmationRequired) {
@@ -368,7 +369,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
         offerId: offer.offerId,
         fixedCostRiskConfirmed: riskCheck.checked,
       });
-      rerender(boardResultMessage(result, "계약을 수락했습니다. 입고일을 확인하세요."));
+      rerender(boardResultMessage(result, t("계약을 수락했습니다. 입고일을 확인하세요.")));
     });
     const lineSummary = (offer.lines ?? [])
       .map((line) => `${ingredientName(line.ingredientId)} x${line.quantity}`)
@@ -376,39 +377,39 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     const bestRareChance = Math.max(0, ...(offer.lines ?? []).map((line) => rareChancePercent(line.qualityDistribution)));
     const row = el("li", {}, [
       el("span", {
-        textContent: `${CONTRACT_RISK_LABEL[offer.risk] ?? offer.risk} 의뢰 · 성공 ${offer.successRate}% · ${lineSummary} · 희귀 확률 ${bestRareChance}% · ` +
-          `총 ${offer.totalPriceG}G(시장보다 ${offer.discountPercent}% 쌈) · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${acceptedToday ? " · 수락한 의뢰" : disabledReasonLabel(offer.disabledReason)}`,
+        textContent: t("{0} 의뢰 · 성공 {1}% · {2} · 희귀 확률 {3}% · ", CONTRACT_RISK_LABEL[offer.risk] ?? offer.risk, offer.successRate, lineSummary, bestRareChance) +
+          t("총 {0}G(시장보다 {1}% 쌈) · 선금 {2}G · Day {3} 도착{4}", offer.totalPriceG, offer.discountPercent, offer.prepaidG, offer.arrivalDay, acceptedToday ? t(" · 수락한 의뢰") : disabledReasonLabel(offer.disabledReason)),
       }),
       ...(offer.fixedCostRiskConfirmationRequired
-        ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(" 위험 확인")])]
+        ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(t(" 위험 확인"))])]
         : []),
       acceptButton,
     ]);
     contractList.append(row);
   }
   if (contractProjection.offers.length === 0) {
-    contractList.append(el("li", { textContent: "오늘 제안된 계약이 없습니다." }));
+    contractList.append(el("li", { textContent: t("오늘 제안된 계약이 없습니다.") }));
   }
   bodyEl.append(contractList);
 
   // --- Facilities ---
-  section("시설 · 영구 업그레이드");
+  section(t("시설 · 영구 업그레이드"));
   const facilityProjection = app.facilitySystem.project(snapshot);
   const facilityList = el("ul", { className: "panel-list" });
   for (const stage of facilityProjection.stages) {
     const purchaseButton = el("button", {
       type: "button",
-      textContent: stage.purchased ? "구매 완료" : "구매",
+      textContent: stage.purchased ? t("구매 완료") : t("구매"),
       disabled: !planningPhase || !stage.purchaseEnabled,
     });
     purchaseButton.addEventListener("click", async () => {
       purchaseButton.disabled = true;
       const result = await composition.purchaseFacility({ facilityId: stage.facilityId });
-      rerender(boardResultMessage(result, `${stage.displayName} 시설을 구매했습니다.`));
+      rerender(boardResultMessage(result, t("{0} 시설을 구매했습니다.", t(stage.displayName))));
     });
     facilityList.append(el("li", {}, [
       el("span", {
-        textContent: `${stage.displayName} · ${stage.costG}G · 평판 ${stage.condition.current}/${stage.condition.threshold}${disabledReasonLabel(stage.disabledReason)}`,
+        textContent: t("{0} · {1}G · 평판 {2}/{3}{4}", t(stage.displayName), stage.costG, stage.condition.current, stage.condition.threshold, disabledReasonLabel(stage.disabledReason)),
       }),
       purchaseButton,
     ]));
@@ -418,7 +419,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   // --- 빚·연체 상환 ---
   // 승리 조건이 "14일차 결산에서 빚 0G"인데, 상환 명령은 있어도 화면에서 부를 방법이 없어
   // 어떻게 해도 승리할 수 없었다. 준비 단계에서 가용 현금으로 원금·연체를 갚는다.
-  section("빚 · 연체 상환");
+  section(t("빚 · 연체 상환"));
   const economyView = projectEconomy(snapshot.economy, snapshot.runtimePhase);
   const debtList = el("ul", { className: "panel-list" });
   const paymentRow = ({ label, control, action, actionKey, doneText }) => {
@@ -427,7 +428,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       type: "number", min: "1", max: String(Math.max(1, maximumG)), value: String(Math.max(1, maximumG)),
       className: "panel-qty-input", disabled: !control.enabled,
     });
-    const payButton = el("button", { type: "button", textContent: "갚기", disabled: !control.enabled });
+    const payButton = el("button", { type: "button", textContent: t("갚기"), disabled: !control.enabled });
     payButton.dataset.boardAction = actionKey;
     payButton.addEventListener("click", async () => {
       payButton.disabled = true;
@@ -439,26 +440,26 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   };
   if (snapshot.economy.arrearsG > 0) {
     paymentRow({
-      label: `연체 ${snapshot.economy.arrearsG}G · 이틀 연속 연체되거나 80G를 넘기면 파산합니다`,
+      label: t("연체 {0}G · 이틀 연속 연체되거나 80G를 넘기면 파산합니다", snapshot.economy.arrearsG),
       control: economyView.controls.arrearsPayment,
       action: (input) => composition.payArrears(input),
       actionKey: "arrears-pay",
-      doneText: (amountG) => `연체 ${amountG}G를 갚았습니다.`,
+      doneText: (amountG) => t("연체 {0}G를 갚았습니다.", amountG),
     });
   }
   paymentRow({
     label: snapshot.economy.debtG > 0
-      ? `빚 ${snapshot.economy.debtG}G · 14일차 결산까지 0G로 만들어야 승리합니다${snapshot.economy.arrearsG > 0 ? " · 연체를 먼저 갚아야 합니다" : ""}`
-      : "빚을 모두 갚았습니다.",
+      ? t("빚 {0}G · 14일차 결산까지 0G로 만들어야 승리합니다{1}", snapshot.economy.debtG, snapshot.economy.arrearsG > 0 ? t(" · 연체를 먼저 갚아야 합니다") : "")
+      : t("빚을 모두 갚았습니다."),
     control: economyView.controls.debtPrincipalPayment,
     action: (input) => composition.repayDebt(input),
     actionKey: "debt-repay",
-    doneText: (amountG) => `빚 ${amountG}G를 갚았습니다.`,
+    doneText: (amountG) => t("빚 {0}G를 갚았습니다.", amountG),
   });
   bodyEl.append(debtList);
 
   // --- 메뉴: Recipe별 체크박스 + 수량 ---
-  section("메뉴 — 오늘 판매할 Recipe");
+  section(t("메뉴 — 오늘 판매할 Recipe"));
   const draftByRecipeId = new Map((snapshot.menu?.draftEntries ?? []).map((entry) => [entry.recipeId, entry]));
   const recipeList = el("ul", { className: "panel-list" });
   const menuLocked = snapshot.menu?.locked === true;
@@ -495,7 +496,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     const row = el("li", {}, [
       checkbox,
       el("span", {
-        textContent: `${recipe?.displayName ?? recipeId} · ${recipe?.basePriceG ?? "?"}G · 필요: ${requirements}`
+        textContent: t("{0} · {1}G · 필요: {2}", t(recipe?.displayName ?? recipeId), recipe?.basePriceG ?? "?", requirements)
           + ` · ${stockLabel(confirmedByRecipeId.get(recipeId) ?? 0, servingsFromStock(recipe, ownedByIngredient))}`,
       }),
       qtyInput,
@@ -504,7 +505,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   }
   bodyEl.append(recipeList);
 
-  const confirmButton = el("button", { type: "button", textContent: menuLocked ? "메뉴 확정됨" : "메뉴 확정" });
+  const confirmButton = el("button", { type: "button", textContent: menuLocked ? t("메뉴 확정됨") : t("메뉴 확정") });
   confirmButton.dataset.boardAction = "menu-confirm";
   confirmButton.disabled = menuLocked || !planningPhase;
   confirmButton.addEventListener("click", async () => {
@@ -513,7 +514,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       ({ checkbox, qtyInput }) => checkbox.checked && Math.max(0, Number(qtyInput.value) || 0) > 0,
     );
     if (activeControls.length === 0) {
-      setStatus("판매할 메뉴의 수량을 1개 이상 입력해주세요.");
+      setStatus(t("판매할 메뉴의 수량을 1개 이상 입력해주세요."));
       confirmButton.disabled = false;
       return;
     }
@@ -521,8 +522,8 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       recipe, quantity: Math.max(0, Number(qtyInput.value) || 0),
     })), ownedByIngredient);
     if (shortages.length > 0) {
-      setStatus(`재료가 모자라요: ${shortages.map(({ ingredientId, missing }) =>
-        `${ingredientName(ingredientId)} ${missing}개`).join(", ")}. 위 시장에서 사 주세요.`);
+      setStatus(t("재료가 모자라요: {0}. 위 시장에서 사 주세요.", shortages.map(({ ingredientId, missing }) =>
+        t("{0} {1}개", ingredientName(ingredientId), missing)).join(", ")));
       confirmButton.disabled = false;
       return;
     }
@@ -543,12 +544,12 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     }
     const result = await composition.confirmMenuPlan();
     if (result.ok) menuEdits.clear();
-    rerender(boardResultMessage(result, "메뉴가 확정됐습니다. 이제 영업을 시작할 수 있습니다."));
+    rerender(boardResultMessage(result, t("메뉴가 확정됐습니다. 이제 영업을 시작할 수 있습니다.")));
   });
   bodyEl.append(confirmButton);
 
   // --- Service 시작 ---
-  section("영업");
+  section(t("영업"));
   const positiveConfirmedEntries = (snapshot.menu?.confirmedEntries ?? []).filter(
     (entry) => entry.enabled && entry.plannedQuantity > 0,
   );
@@ -561,14 +562,14 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   const serviceGuide = el("p", {
     className: "panel-service-guide",
     textContent: serviceInProgress
-      ? "현재 영업이 진행 중입니다."
+      ? t("현재 영업이 진행 중입니다.")
       : menuPlanReady
-      ? `메뉴 ${positiveConfirmedEntries.length}종의 준비가 끝났습니다.`
-      : "메뉴 수량을 입력하고 메뉴 확정을 완료하면 영업을 시작할 수 있습니다.",
+      ? t("메뉴 {0}종의 준비가 끝났습니다.", positiveConfirmedEntries.length)
+      : t("메뉴 수량을 입력하고 메뉴 확정을 완료하면 영업을 시작할 수 있습니다."),
   });
   const startButton = el("button", {
     type: "button",
-    textContent: serviceInProgress ? "영업 진행 중" : "영업 시작",
+    textContent: serviceInProgress ? t("영업 진행 중") : t("영업 시작"),
     disabled: !menuPlanReady,
   });
   startButton.dataset.boardAction = "service-start";
@@ -593,8 +594,8 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     const capacityGuide = el("p", {
       className: "panel-service-guide",
       textContent: plannedServings < expectedGuestCount
-        ? `오늘 예정 손님 ${expectedGuestCount}명 · 준비 ${plannedServings}인분 · ${expectedGuestCount - plannedServings}명은 품절로 떠납니다`
-        : `오늘 예정 손님 ${expectedGuestCount}명 · 준비 ${plannedServings}인분`,
+        ? t("오늘 예정 손님 {0}명 · 준비 {1}인분 · {2}명은 품절로 떠납니다", expectedGuestCount, plannedServings, expectedGuestCount - plannedServings)
+        : t("오늘 예정 손님 {0}명 · 준비 {1}인분", expectedGuestCount, plannedServings),
     });
     if (plannedServings < expectedGuestCount) capacityGuide.dataset.tone = "warning";
     bodyEl.append(capacityGuide);
@@ -608,7 +609,7 @@ function stoveActions(app) {
   const composition = createRuntimeComposition(app);
   return [
     {
-      label: "조리 시작",
+      label: t("조리 시작"),
       onClick: () => {
         const snapshot = app.store.getSnapshot();
         const activeOrder = snapshot.service.orders.find(
@@ -627,7 +628,7 @@ function stoveActions(app) {
       },
     },
     {
-      label: "조리 완료",
+      label: t("조리 완료"),
       onClick: () => {
         const timingCook = app.store.getSnapshot().service.timingCook;
         if (!timingCook) return Promise.resolve({ ok: false, code: "NO_RUNNING_COOK" });
@@ -642,7 +643,7 @@ function counterActions(app) {
   const composition = createRuntimeComposition(app);
   return [
     {
-      label: "서빙",
+      label: t("서빙"),
       onClick: () => {
         const activeOrder = app.store.getSnapshot().service.orders.find(
           (order) => order.state === ACTIVE_ORDER_STATE.ACTIVE,
@@ -664,19 +665,27 @@ function renderServiceStatus(root, bodyEl) {
 }
 
 function recipeName(app, recipeId) {
-  return app.recipeCatalog?.find((recipe) => recipe.recipeId === recipeId)?.displayName ?? recipeId;
+  return t(app.recipeCatalog?.find((recipe) => recipe.recipeId === recipeId)?.displayName ?? recipeId);
 }
 
 function cookStartFailureMessage(code) {
   const messageByCode = {
-    CARRIED_DISH_ALREADY_EXISTS: "완성된 요리를 들고 있습니다. 카운터에서 먼저 서빙하세요.",
-    COOK_ALREADY_RUNNING: "이미 조리 중인 요리가 있습니다.",
-    SALE_SLOT_NOT_COOKABLE: "이 주문은 더 이상 조리할 수 없습니다. 손님에게 다시 주문을 받으세요.",
-    SOURCE_ORDER_NOT_ACTIVE: "손님 주문이 만료되었습니다. 다시 주문을 받아야 합니다.",
-    SOURCE_ORDER_LINK_MISMATCH: "주문 정보가 갱신되었습니다. 화로를 닫았다가 다시 여세요.",
-    INSUFFICIENT_RESERVED_INGREDIENTS: "예약 재료가 부족합니다. 영업을 마친 뒤 메뉴를 다시 확정하세요.",
+    CARRIED_DISH_ALREADY_EXISTS: t("완성된 요리를 들고 있습니다. 카운터에서 먼저 서빙하세요."),
+    COOK_ALREADY_RUNNING: t("이미 조리 중인 요리가 있습니다."),
+    SALE_SLOT_NOT_COOKABLE: t("이 주문은 더 이상 조리할 수 없습니다. 손님에게 다시 주문을 받으세요."),
+    SOURCE_ORDER_NOT_ACTIVE: t("손님 주문이 만료되었습니다. 다시 주문을 받아야 합니다."),
+    SOURCE_ORDER_LINK_MISMATCH: t("주문 정보가 갱신되었습니다. 화로를 닫았다가 다시 여세요."),
+    INSUFFICIENT_RESERVED_INGREDIENTS: t("예약 재료가 부족합니다. 영업을 마친 뒤 메뉴를 다시 확정하세요."),
   };
-  return messageByCode[code] ?? `조리를 시작하지 못했습니다. (${code ?? "UNKNOWN"})`;
+  return messageByCode[code] ?? t("조리를 시작하지 못했습니다. ({0})", code ?? "UNKNOWN");
+}
+
+// Players saw raw guest ids like "0000000000" here; name the guest the way the order list does.
+function guestLabel(app, guestId) {
+  const snapshot = app.store.getSnapshot();
+  const archetypeId = (snapshot.service?.plans ?? []).find((plan) => plan.guestId === guestId)?.archetypeId;
+  const name = (app.guestCatalog ?? []).find((guest) => guest.guestArchetypeId === archetypeId)?.displayName;
+  return name ? t(name) : t("손님");
 }
 
 function renderStovePanel(app, bodyEl, root) {
@@ -688,17 +697,17 @@ function renderStovePanel(app, bodyEl, root) {
   const running = timingCook?.state === TIMING_COOK_STATE.RUNNING_ESCROW;
   const heading = root.createElement("h3");
   heading.className = "panel-section-title";
-  heading.textContent = running ? "조리 타이밍" : "대기 주문";
+  heading.textContent = running ? t("조리 타이밍") : t("대기 주문");
   bodyEl.append(heading);
 
   if (running) {
     const summary = root.createElement("p");
     summary.className = "panel-service-guide";
-    summary.textContent = `${recipeName(app, timingCook.recipeId)} 조리 중`;
+    summary.textContent = t("{0} 조리 중", recipeName(app, timingCook.recipeId));
     const progress = root.createElement("progress");
     progress.className = "cook-timing-progress";
     progress.max = timingCook.failureAtMs - timingCook.startedAtMs;
-    progress.setAttribute("aria-label", "조리 진행도");
+    progress.setAttribute("aria-label", t("조리 진행도"));
     const hint = root.createElement("p");
     hint.className = "panel-service-guide cook-timing-hint";
     const updateProgress = () => {
@@ -707,21 +716,21 @@ function renderStovePanel(app, bodyEl, root) {
       progress.value = Math.max(0, Math.min(progress.max, now - timingCook.startedAtMs));
       const remaining = timingCook.targetAtMs - now;
       hint.textContent = remaining > 0
-        ? `최적 타이밍까지 ${(remaining / 1000).toFixed(1)}초`
-        : `최적 타이밍에서 ${(Math.abs(remaining) / 1000).toFixed(1)}초 경과`;
+        ? t("최적 타이밍까지 {0}초", (remaining / 1000).toFixed(1))
+        : t("최적 타이밍에서 {0}초 경과", (Math.abs(remaining) / 1000).toFixed(1));
       root.defaultView.requestAnimationFrame(updateProgress);
     };
     const complete = root.createElement("button");
     complete.type = "button";
     complete.dataset.serviceAction = "cook-complete";
-    complete.textContent = "지금 꺼내기";
+    complete.textContent = t("지금 꺼내기");
     complete.addEventListener("click", async () => {
       complete.disabled = true;
       const inputAtMs = app.scheduler?.simulationTimeMs ?? timingCook.startedAtMs;
       const result = await composition.completeCook({ inputAtMs });
       if (result.ok) renderStovePanel(app, bodyEl, root);
       else {
-        setStatus(`조리를 완료하지 못했습니다. (${result.code ?? "UNKNOWN"})`);
+        setStatus(t("조리를 완료하지 못했습니다. ({0})", result.code ?? "UNKNOWN"));
         complete.disabled = false;
       }
     });
@@ -731,7 +740,7 @@ function renderStovePanel(app, bodyEl, root) {
   }
 
   if (snapshot.service.carriedDishId) {
-    setStatus("완성된 요리를 들고 있습니다. 카운터에서 손님을 선택해 서빙하세요.");
+    setStatus(t("완성된 요리를 들고 있습니다. 카운터에서 손님을 선택해 서빙하세요."));
     return;
   }
 
@@ -743,7 +752,7 @@ function renderStovePanel(app, bodyEl, root) {
     button.type = "button";
     button.dataset.serviceAction = "cook-start";
     button.dataset.orderId = order.orderId;
-    button.textContent = "조리 시작";
+    button.textContent = t("조리 시작");
     button.addEventListener("click", async () => {
       button.disabled = true;
       const result = await composition.startCook({
@@ -760,13 +769,13 @@ function renderStovePanel(app, bodyEl, root) {
     });
     const line = root.createElement("li");
     const label = root.createElement("span");
-    label.textContent = `${recipeName(app, order.recipeId)} · 손님 ${order.guestId.split(":").at(-1)}`;
+    label.textContent = t("{0} · {1}", recipeName(app, order.recipeId), guestLabel(app, order.guestId));
     line.append(label, button);
     list.append(line);
   }
   if (activeOrders.length === 0) {
     const empty = root.createElement("li");
-    empty.textContent = "접수된 주문이 없습니다. 앉은 손님 가까이에서 상호작용하세요.";
+    empty.textContent = t("아직 주문이 없습니다. 손님은 자리에 앉으면 바로 주문해요.");
     list.append(empty);
   }
   bodyEl.append(list);
@@ -782,15 +791,15 @@ function renderCounterPanel(app, bodyEl, root) {
   );
   const heading = root.createElement("h3");
   heading.className = "panel-section-title";
-  heading.textContent = "서빙할 손님";
+  heading.textContent = t("서빙할 손님");
   bodyEl.append(heading);
   if (!dish) {
-    setStatus("들고 있는 완성 요리가 없습니다. 화로에서 먼저 조리하세요.");
+    setStatus(t("들고 있는 완성 요리가 없습니다. 화로에서 먼저 조리하세요."));
     return;
   }
   const dishSummary = root.createElement("p");
   dishSummary.className = "panel-service-guide";
-  dishSummary.textContent = `현재 요리: ${recipeName(app, dish.recipeId)}`;
+  dishSummary.textContent = t("현재 요리: {0}", recipeName(app, dish.recipeId));
   bodyEl.append(dishSummary);
   const orders = snapshot.service.orders.filter((order) => order.state === ACTIVE_ORDER_STATE.ACTIVE);
   const list = root.createElement("ul");
@@ -800,19 +809,19 @@ function renderCounterPanel(app, bodyEl, root) {
     button.type = "button";
     button.dataset.serviceAction = "serve-order";
     button.dataset.orderId = order.orderId;
-    button.textContent = order.recipeId === dish.recipeId ? "서빙" : "다른 요리 서빙";
+    button.textContent = order.recipeId === dish.recipeId ? t("서빙") : t("다른 요리 서빙");
     button.addEventListener("click", async () => {
       button.disabled = true;
       const result = await composition.serveOrder({ targetOrderId: order.orderId });
       if (result.ok) renderCounterPanel(app, bodyEl, root);
       else {
-        setStatus(`서빙하지 못했습니다. (${result.code ?? "UNKNOWN"})`);
+        setStatus(t("서빙하지 못했습니다. ({0})", result.code ?? "UNKNOWN"));
         button.disabled = false;
       }
     });
     const line = root.createElement("li");
     const label = root.createElement("span");
-    label.textContent = `${recipeName(app, order.recipeId)} · 손님 ${order.guestId.split(":").at(-1)}`;
+    label.textContent = t("{0} · {1}", recipeName(app, order.recipeId), guestLabel(app, order.guestId));
     line.append(label, button);
     list.append(line);
   }
@@ -841,8 +850,8 @@ function menuEditsFor(panelEl, day) {
 
 // 확정하면 그만큼 재료가 예약돼서 "지금 재료로 0인분"이 된다. 사라진 게 아니라 잡아 둔 것이라고 보여 준다.
 export function stockLabel(confirmedServings, freeServings) {
-  if (confirmedServings > 0) return `확정 ${confirmedServings}인분 · 남은 재료로 ${freeServings}인분 더`;
-  return `지금 재료로 ${freeServings}인분`;
+  if (confirmedServings > 0) return t("확정 {0}인분 · 남은 재료로 {1}인분 더", confirmedServings, freeServings);
+  return t("지금 재료로 {0}인분", freeServings);
 }
 
 export function unreservedIngredientCounts(inventory) {
@@ -957,10 +966,18 @@ export class PrototypeHubAdapter {
       panelOpenProvider: () => this.panelManager.isOpen,
       canvasActiveProvider: () => this.inputActive,
       onMovement: (logical) => this.controller.setDirectionHeld(logical.direction, logical.held),
-      onAction: (logical) => this.routeInteractionAction({
-        inputSource: logical.source,
-        inputWorldPoint: logical.worldPoint,
-      }),
+      onAction: (logical) => {
+        const route = this.routeInteractionAction({
+          inputSource: logical.source,
+          inputWorldPoint: logical.worldPoint,
+        });
+        // Stations open when you walk in. After closing one, players press the action key
+        // where they stand and expect it to open again, instead of stepping out and back.
+        if (route?.route === WORLD_INTERACTION_ROUTE.NO_INTERACTION && logical.worldPoint == null) {
+          this.reopenStationUnderPlayer();
+        }
+        return route;
+      },
       onPointerWorld: (logical) => this.#publishPointerWorld(logical),
       onTransformError: (failure) => this.#publishInputTransformError(failure),
       onClearMovement: () => this.clearMovementInput(),
@@ -1120,6 +1137,18 @@ export class PrototypeHubAdapter {
     });
   }
 
+  /** Opens the station panel for the zone the player is standing in, if any. */
+  reopenStationUnderPlayer() {
+    if (this.panelManager.isOpen) return false;
+    const occupancy = this.controller.snapshot().staticZoneOccupancy ?? {};
+    const zoneId = Object.keys(occupancy).find((id) => occupancy[id]?.inside);
+    if (!zoneId) return false;
+    const presentation = this.zonePresentations.find((zone) => zone.zoneId === zoneId);
+    if (!presentation) return false;
+    this.openPanel(presentation);
+    return true;
+  }
+
   closePanel({ returnFocus = true } = {}) {
     const activeZoneId = this.panelManager.activeZoneId;
     if (activeZoneId) this.controller.dismissZone(activeZoneId);
@@ -1257,6 +1286,7 @@ export class PrototypeHubAdapter {
       const snapshot = app.store.getSnapshot();
       runtimeSnapshot = snapshot;
       this.#syncGuestOrderTargets(snapshot);
+      this.#refreshServicePanel(snapshot);
       updateCampaignHud(this.root, {
         day: snapshot.campaign.day,
         totalDays: 14,
@@ -1396,6 +1426,34 @@ export class PrototypeHubAdapter {
       this.#orderPatienceTotals.set(order.orderId, totalMs);
     }
     return totalMs > 0 ? Math.max(0, Math.min(1, remainingMs / totalMs)) : 0;
+  }
+
+  #servicePanelSignature = null;
+
+  // The hearth and pass panels list orders. Guests come and go while a panel is open, so a
+  // stale list made "Start cooking" fail with a link mismatch. Redraw when the orders change.
+  #refreshServicePanel(snapshot) {
+    const semantic = this.panelManager.isOpen ? this.panelManager.activeSemantic : null;
+    if (semantic !== "stove" && semantic !== "counter") {
+      this.#servicePanelSignature = null;
+      return;
+    }
+    const cookState = snapshot.service?.timingCook?.state ?? "";
+    // While a cook is running the panel is a timing bar; redrawing it then would steal the key focus.
+    const signature = cookState === TIMING_COOK_STATE.RUNNING_ESCROW ? `${semantic}|${cookState}` : [
+      semantic,
+      (snapshot.service?.orders ?? []).filter((order) => order.state === ACTIVE_ORDER_STATE.ACTIVE)
+        .map((order) => `${order.orderId}:${order.saleSlotId}`).join(","),
+      snapshot.service?.carriedDishId ?? "",
+      cookState,
+    ].join("|");
+    if (this.#servicePanelSignature === null) {
+      this.#servicePanelSignature = signature;
+      return;
+    }
+    if (signature === this.#servicePanelSignature) return;
+    this.#servicePanelSignature = signature;
+    this.panelManager.refresh?.();
   }
 
   #processZoneTransitions(transitions) {

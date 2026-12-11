@@ -95,6 +95,7 @@ import {
 } from "./feature-flags.js";
 import { FeatureRegistry } from "./feature-registry.js";
 import { qualityGradeInfo } from "../domain/quality-grade.js";
+import { currentLocale, LOCALE_LABELS, SUPPORTED_LOCALES, t, translateDocument, writeLocale } from "../ui/i18n.js";
 
 // assets/feedback-assets.json과 같은 값이다 — fetch 왕복 없이 boot 초기(STORE stage)에 바로
 // VfxSystem을 만들 수 있게 여기 그대로 옮겨 적었다.
@@ -430,11 +431,11 @@ export function createStartupShell(root = document) {
 
 /** 슬롯 목록 한 줄: "슬롯 2 · 5일차 · 현금 340G", "슬롯 3 · 비어 있음". */
 export function describeSaveSlot(summary) {
-  const head = `슬롯 ${summary.slot}`;
-  if (summary.empty) return `${head} · 비어 있음`;
-  if (summary.unreadable) return `${head} · 읽을 수 없는 저장`;
-  if (summary.finished) return `${head} · 끝난 판(${summary.result === "VICTORY" ? "승리" : "패배"})`;
-  return `${head} · ${summary.day}일차 · 현금 ${summary.cashG}G`;
+  const head = t("슬롯 {0}", summary.slot);
+  if (summary.empty) return t("{0} · 비어 있음", head);
+  if (summary.unreadable) return t("{0} · 읽을 수 없는 저장", head);
+  if (summary.finished) return t("{0} · 끝난 판({1})", head, summary.result === "VICTORY" ? t("승리") : t("패배"));
+  return t("{0} · {1}일차 · 현금 {2}G", head, summary.day, summary.cashG);
 }
 
 export class AppBootstrap {
@@ -533,6 +534,34 @@ export class AppBootstrap {
    * 새 게임 버튼만(진행 중일 때) 보인다.
    */
   /** 시작 화면의 저장 슬롯 목록. 다른 슬롯을 고르면 그 슬롯으로 다시 연다. */
+  /** Language lives in settings; switching reloads so every module-level label is rebuilt in the new language. */
+  renderLanguagePicker() {
+    const select = this.root.querySelector?.("#language-select");
+    if (!select) return;
+    select.textContent = "";
+    for (const locale of SUPPORTED_LOCALES) {
+      const option = this.root.createElement("option");
+      option.value = locale;
+      option.textContent = LOCALE_LABELS[locale];
+      select.append(option);
+    }
+    select.value = currentLocale();
+    select.onchange = () => {
+      let storage = this.settingsStorage ?? null;
+      if (!storage) {
+        try { storage = globalThis.localStorage ?? null; } catch { storage = null; }
+      }
+      writeLocale(storage, select.value);
+      const view = this.root.defaultView;
+      if (!view?.location) return;
+      const url = new URL(view.location.href);
+      url.searchParams.delete("lang");
+      url.searchParams.delete("newGame");
+      url.searchParams.delete("qa");
+      view.location.href = url.toString();
+    };
+  }
+
   renderSlotPicker() {
     const select = this.root.querySelector("#save-slot-select");
     if (!select || !this.settingsStorage) return;
@@ -565,7 +594,7 @@ export class AppBootstrap {
     const showPicker = Boolean(picker && select && progress && progress.highestCleared >= 0);
     this.selectedChallengeLevel = () => (showPicker ? Number(select.value) : this.challengeLevel ?? 0);
     newGameButton.classList.toggle("hidden", this.store.runtimePhase === RUNTIME_PHASE.TITLE && !showPicker);
-    newGameButton.textContent = showPicker ? "선택한 단계로 새 게임" : "새 게임";
+    newGameButton.textContent = showPicker ? t("선택한 단계로 새 게임") : t("새 게임");
     if (!picker) return;
     picker.classList.toggle("hidden", !showPicker);
     if (!showPicker) return;
@@ -574,19 +603,21 @@ export class AppBootstrap {
       const option = this.root.createElement("option");
       option.value = String(level);
       const cleared = (progress.best[level]?.clears ?? 0) > 0;
-      option.textContent = level === 0 ? `기본${cleared ? " ✓" : ""}` : `${level}단계${cleared ? " ✓" : ""}`;
+      option.textContent = level === 0 ? t("기본{0}", cleared ? " ✓" : "") : t("{0}단계{1}", level, cleared ? " ✓" : "");
       select.append(option);
     }
     select.value = String(Math.min(unlocked, Math.max(progress.activeLevel, progress.highestCleared + 1)));
     const describe = () => {
       const rules = challengeRules(Number(select.value));
-      rulesEl.textContent = rules.length === 0 ? "규칙 추가 없음" : `붙는 규칙: ${rules.join(" · ")}`;
+      rulesEl.textContent = rules.length === 0 ? t("규칙 추가 없음") : t("붙는 규칙: {0}", rules.map((rule) => t(rule)).join(" · "));
     };
     select.onchange = describe;
     describe();
   }
 
   async #start() {
+    translateDocument(this.root);
+    this.renderLanguagePicker();
     const stages = this.#createStages();
     const result = await executeBootPipeline({ stages, projection: this.projection });
     this.bootResult = result;
@@ -603,10 +634,10 @@ export class AppBootstrap {
     const startButton = requireElement(this.root, "#btn-start");
     const newGameButton = requireElement(this.root, "#btn-new-game");
     startButton.textContent = this.store.runtimePhase === RUNTIME_PHASE.TERMINAL
-      ? "결과 보기"
+      ? t("결과 보기")
       : this.store.runtimePhase === RUNTIME_PHASE.TITLE
-        ? "시작하기"
-        : "이어하기";
+        ? t("시작하기")
+        : t("이어하기");
     this.renderChallengePicker(newGameButton);
     this.renderSlotPicker();
     this.shell.errorScreen.clear({ enableStart: true });
@@ -1152,13 +1183,13 @@ export class AppBootstrap {
           // 같은 요리를 너무 많이 팔아서 평판이 안 올랐으면 그걸 바로 알려 준다.
           if (event.payload.reputationDelta === 0) {
             this.vfxSystem.spawnText({
-              text: "또 이거? 평판 그대로",
+              text: t("또 이거? 평판 그대로"),
               x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0xd9b26f,
             });
           } else if (event.payload.cookJudgment === "SUCCESS") {
             // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
             this.vfxSystem.spawnText({
-              text: `완벽! 평판 +${event.payload.reputationDelta}`,
+              text: t("완벽! 평판 +{0}", event.payload.reputationDelta),
               x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0x9be36a,
             });
           }
@@ -1191,7 +1222,7 @@ export class AppBootstrap {
           this.vfxSystem.spawn({ vfxId: "vfx.order_failure", x: world.x, y: world.y, atMs: event.simulationTimeMs });
           if (Number.isFinite(event.payload.reputationDelta) && event.payload.reputationDelta < 0) {
             this.vfxSystem.spawnText({
-              text: `화났어요… 평판 ${event.payload.reputationDelta}`,
+              text: t("화났어요… 평판 {0}", event.payload.reputationDelta),
               x: world.x, y: world.y - 30, atMs: event.simulationTimeMs, color: 0xff7a6a,
             });
           }
@@ -1341,7 +1372,7 @@ export class AppBootstrap {
                 if (outcome.ok && !outcome.terminal) this.offerNextDayOverlays?.();
                 if (outcome.ok && outcome.terminal) {
                   if (this.settlementOverlay?.isOpen) {
-                    requireElement(this.root, "#btn-settlement-close").textContent = "최종 결과 보기";
+                    requireElement(this.root, "#btn-settlement-close").textContent = t("최종 결과 보기");
                   } else {
                     this.showCampaignResult?.();
                   }
@@ -1502,11 +1533,11 @@ export class AppBootstrap {
           lines: contract.resolution.lineResults.map((line) => {
             const grade = qualityGradeInfo(line.quality);
             return {
-              name: this.ingredientCatalog?.find((entry) => entry.ingredientId === line.ingredientId)?.displayName ?? line.ingredientId,
+              name: t(this.ingredientCatalog?.find((entry) => entry.ingredientId === line.ingredientId)?.displayName ?? line.ingredientId),
               iconPath: INGREDIENT_ICON_PATH[line.ingredientId] ?? "",
               quantity: line.quantity,
               quality: line.quality,
-              gradeLabel: grade.label,
+              gradeLabel: t(grade.label),
               gradeColor: grade.color,
             };
           }),
@@ -1564,7 +1595,7 @@ export class AppBootstrap {
       this.campaignResultOverlay.open(terminalResult, {
         level: progress?.activeLevel ?? 0,
         nextLevel,
-        nextRule: nextLevel === null ? null : CHALLENGE_LEVELS[nextLevel].rule,
+        nextRule: nextLevel === null ? null : t(CHALLENGE_LEVELS[nextLevel].rule),
         newlyUnlocked: this.lastChallengeUnlock ?? null,
       });
       return true;
@@ -1910,12 +1941,12 @@ export class AppBootstrap {
     const names = published.map(({ kind, targetId }) => {
       if (kind === "RECIPE") {
         const recipe = snapshot.recipes.definitions.find((definition) => definition.recipeId === targetId);
-        return `레시피 ${recipe?.displayName ?? targetId}`;
+        return t("레시피 {0}", t(recipe?.displayName ?? targetId));
       }
       const facility = snapshot.facilities?.definitions?.find((definition) => definition.facilityId === targetId);
-      return `설비 ${facility?.displayName ?? targetId}`;
+      return t("설비 {0}", t(facility?.displayName ?? targetId));
     });
-    this.#setActionStatus(`평판이 올라 새로 열렸습니다: ${names.join(", ")}`, "success");
+    this.#setActionStatus(t("평판이 올라 새로 열렸습니다: {0}", names.join(", ")), "success");
     this.hub?.render();
   }
 
@@ -1939,17 +1970,17 @@ export class AppBootstrap {
             ? this.store.getSnapshot().service.guests.find((candidate) => candidate.entityId === target.entityId)
             : null;
           if (!guest) {
-            this.#setActionStatus("주문할 손님을 찾지 못했습니다.", "danger");
+            this.#setActionStatus(t("주문할 손님을 찾지 못했습니다."), "danger");
             return;
           }
           result = await composition.createOrder({ guestId: guest.guestId });
           this.#setActionStatus(
-            result.ok ? "주문을 접수했습니다. 화로에서 조리하세요." : `주문 접수 실패 (${result.code})`,
+            result.ok ? t("주문을 접수했습니다. 화로에서 조리하세요.") : t("주문 접수 실패 ({0})", result.code),
             result.ok ? "success" : "danger",
           );
           if (result.events?.some((event) => event.type === "order.stockout")) {
             this.#setActionStatus(
-              "준비한 메뉴가 모두 소진되어 이 손님은 품절로 퇴장합니다. 다음 날에는 인분을 더 준비하세요.",
+              t("준비한 메뉴가 모두 소진되어 이 손님은 품절로 퇴장합니다. 다음 날에는 인분을 더 준비하세요."),
               "danger",
             );
           }
@@ -1979,12 +2010,12 @@ export class AppBootstrap {
             if (waitingGuest) {
               result = await composition.createOrder({ guestId: waitingGuest.guestId });
               this.#setActionStatus(
-                result.ok ? "주문을 접수했습니다. 화로에서 조리하세요." : `주문 접수 실패 (${result.code})`,
+                result.ok ? t("주문을 접수했습니다. 화로에서 조리하세요.") : t("주문 접수 실패 ({0})", result.code),
                 result.ok ? "success" : "danger",
               );
               if (result.events?.some((event) => event.type === "order.stockout")) {
                 this.#setActionStatus(
-                  "준비한 메뉴가 모두 소진되어 이 손님은 품절로 퇴장합니다. 다음 날에는 인분을 더 준비하세요.",
+                  t("준비한 메뉴가 모두 소진되어 이 손님은 품절로 퇴장합니다. 다음 날에는 인분을 더 준비하세요."),
                   "danger",
                 );
               }
@@ -1994,8 +2025,8 @@ export class AppBootstrap {
             // 손님은 앉자마자 주문하므로 빈손으로 오면 대개 이 경우다. 실수가 아니라 안내라서 빨간색을 쓰지 않는다.
             this.#setActionStatus(
               activeOrders.length > 0
-                ? "이미 주문했어요. 화로에서 조리한 뒤 들고 오세요."
-                : "이 테이블에는 주문을 기다리는 손님이 없습니다.",
+                ? t("이미 주문했어요. 화로에서 조리한 뒤 들고 오세요.")
+                : t("이 테이블에는 주문을 기다리는 손님이 없습니다."),
               activeOrders.length > 0 ? "neutral" : "danger",
             );
             return;
@@ -2003,18 +2034,18 @@ export class AppBootstrap {
           const order = activeOrders.find((candidate) => candidate.recipeId === carriedDish.recipeId) ??
             activeOrders[0];
           if (!order) {
-            this.#setActionStatus("이 테이블에는 서빙할 주문이 없습니다.", "danger");
+            this.#setActionStatus(t("이 테이블에는 서빙할 주문이 없습니다."), "danger");
             return;
           }
           result = await composition.serveOrder({ targetOrderId: order.orderId });
           this.#setActionStatus(
-            result.ok ? "요리를 서빙했습니다." : `서빙 실패 (${result.code})`,
+            result.ok ? t("요리를 서빙했습니다.") : t("서빙 실패 ({0})", result.code),
             result.ok ? "success" : "danger",
           );
         }
         this.hub.render();
       } catch (error) {
-        this.#setActionStatus("상호작용을 처리하지 못했습니다.", "danger");
+        this.#setActionStatus(t("상호작용을 처리하지 못했습니다."), "danger");
         this._runtimeDiagnostics.push(diagnosticFromError(error, {
           severity: DIAGNOSTIC_SEVERITY.DEGRADED_EFFECT,
           subsystem: "app.world-interaction",
