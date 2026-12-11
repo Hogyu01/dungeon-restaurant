@@ -150,6 +150,24 @@ assets/
 | `barrel.png`, `crate.png`, `sack.png`, `plant.png`, `chair.png`, `candle.png` | 바닥 소품·의자·테이블 촛불 |
 | `door.png`, `doormat.png`, `sign-construction.png` | 입구 문, 발매트, 확장 공사 표지 |
 | `glow.png`, `vignette.png` | 조명 빛 번짐, 화면 가장자리 어둡게 |
+| `order-bubble.png` | 손님 주문 말풍선 28×28 (안에 요리 아이콘을 얹음) |
 | `title-scene.png` | 타이틀 화면 배경 (320×180) |
 
 `title-scene.png`은 위 타일·소품에 더해 팀원이 만든 캐릭터·테이블 스프라이트(`assets/generated/`의 주인장·드워프·슬라임·테이블 프레임)를 합성했다. 그 부분의 출처는 해당 스프라이트 항목을 따른다.
+
+## 효과음·배경음악 — `assets/generated/audio/` (2026-12-11, 프로젝트 자체 제작)
+
+녹음이나 외부 샘플 없이 `tools/asset-gen/synth-audio.mjs`가 사인파와 시드 고정 노이즈로 합성한 16비트 모노 WAV(22,050Hz)다. 난수·시간을 쓰지 않아 다시 돌리면 바이트 단위로 같은 파일이 나온다. `npm run assets:audio`로 만들고, `tools/validate-audio-assets.mjs`가 다시 합성해 해시를 비교한다.
+
+- 라이선스: PROJECT_OWNED (팀 소유, 외부 라이선스 없음)
+- AI 활용 고지: 합성 코드는 Claude(Anthropic, Claude Code)가 작성했다. 음악·음성 생성 모델은 쓰지 않았다.
+- 검수: 형식, 음량(찢어짐 없음), 앞뒤 딸깍 소리, 배경음악 반복 이음매, 결정적 생성은 자동 검사. **사람이 들어 보는 검수는 아직 안 했다** (`reports/evidence/audio-review.json` 상태 `PENDING_HUMAN_LISTENING`).
+
+| 파일 | 언제 | 소리 |
+|---|---|---|
+| `sfx-purchase.wav` | 시장에서 재료 구매 | 동전 세 번 짤랑 |
+| `sfx-cook-success.wav` | 요리 성공 | 지글 소리 뒤 올라가는 아르페지오 |
+| `sfx-cook-failure.wav` | 요리 실패 | 연기 빠지는 소리와 내려가는 "뿌우" |
+| `sfx-order-complete.wav` | 손님에게 판매 | 동전 소리와 두 번 울리는 종 |
+| `sfx-settlement.wav` | 하루 정산 | 짧은 팡파레 |
+| `bgm-tavern.wav` | 영업 내내 반복 | 가 단조 8마디(19.2초) 류트·오카리나·북 |

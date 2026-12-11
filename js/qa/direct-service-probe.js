@@ -605,8 +605,9 @@ async function matchingSaleAtomicCommit(configuration) {
     "Revenue/판매 수량 집계가 잘못됐습니다.");
   assert(after.inventoryAccounting.cogsG === before.inventoryAccounting.cogsG + carried.bookCostG,
     "COGS 인식이 dish Book_Cost와 다릅니다.");
-  assert(after.campaign.reputation === before.campaign.reputation + 1,
-    "판매 reputation Cause가 적용되지 않았습니다.");
+  const expectedReputationDelta = sale.cookJudgment === "SUCCESS" ? 2 : 1;
+  assert(after.campaign.reputation === before.campaign.reputation + expectedReputationDelta,
+    "판매 reputation Cause가 적용되지 않았습니다(완벽 조리 +2, 보통 +1).");
   assert(sale.saleId === ledger.transactionId && sale.causeId === ledger.causeId &&
     sale.causeId === cogsMovement.causeId, "sale/ledger/COGS Cause 연결이 끊겼습니다.");
   assert(after.service.carriedDishId === null && after.untouched === before.untouched,

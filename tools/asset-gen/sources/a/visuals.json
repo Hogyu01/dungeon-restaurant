@@ -743,6 +743,16 @@
     },
     {
       "frame": null,
+      "height": 28,
+      "id": "ui.order_bubble",
+      "kind": "IMAGE",
+      "outputPath": "assets/generated/art/order-bubble.png",
+      "sourceHash": "724a0e58b359acfc03fa9c8ae987eb38f8217fe3a6bbefc45b04587a55603f32",
+      "sourcePath": "assets/art/world/order-bubble.png",
+      "width": 28
+    },
+    {
+      "frame": null,
       "height": 128,
       "id": "light.vignette",
       "kind": "IMAGE",

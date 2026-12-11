@@ -26,6 +26,7 @@ export const ART_PATH = Object.freeze({
   chair: "assets/generated/art/chair.png",
   candle: "assets/generated/art/candle.png",
   glow: "assets/generated/art/glow.png",
+  orderBubble: "assets/generated/art/order-bubble.png",
   vignette: "assets/generated/art/vignette.png",
   window: "assets/generated/art/window.png",
   torch: "assets/generated/art/torch.png",
@@ -46,7 +47,7 @@ export const WORLD_ART_ASSET_IDS = Object.freeze([
   "tile.floor.stone_a", "tile.floor.stone_b", "tile.wall.face_a", "tile.wall.face_b", "tile.wall.cap",
   "decor.rug", "decor.window", "decor.torch", "decor.banner", "decor.shelf", "decor.barrel", "decor.crate",
   "decor.sack", "decor.plant", "decor.chair", "decor.door", "decor.doormat", "decor.sign_construction",
-  "decor.hanging_pots", "decor.candle", "light.glow", "light.vignette",
+  "decor.hanging_pots", "decor.candle", "light.glow", "light.vignette", "ui.order_bubble",
 ]);
 
 /** 주방 돌바닥 구역(타일, 끝 포함). 설비가 놓인 위쪽 왼편이다. */

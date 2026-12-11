@@ -1136,6 +1136,22 @@
         "IDAT",
         "IEND"
       ],
+      "hash": "724a0e58b359acfc03fa9c8ae987eb38f8217fe3a6bbefc45b04587a55603f32",
+      "height": 28,
+      "id": "ui.order_bubble",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/order-bubble.png",
+      "sourceHash": "724a0e58b359acfc03fa9c8ae987eb38f8217fe3a6bbefc45b04587a55603f32",
+      "sourcePath": "assets/art/world/order-bubble.png",
+      "width": 28
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
       "hash": "c97364412b609de59334bd2714b4d5fa40de0babdd40f25b437fc26851b739da",
       "height": 128,
       "id": "light.vignette",
@@ -1163,7 +1179,7 @@
       "width": 320
     }
   ],
-  "generatedCount": 65,
+  "generatedCount": 66,
   "schemaVersion": 1,
   "status": "PASS"
 }

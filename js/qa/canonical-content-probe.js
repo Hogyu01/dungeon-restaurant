@@ -119,7 +119,7 @@ export async function runCanonicalContentProbe(loadReport) {
         const documents = acceptedDocuments(loadReport);
         const balance = documentData(documents, "data/balance.json");
         assert(balance.campaign.days === 14, "campaign days가 14가 아닙니다.");
-        assert(balance.campaign.startCashG === 500 && balance.campaign.startDebtG === 500, "start economy가 다릅니다.");
+        assert(balance.campaign.startCashG === 300 && balance.campaign.startDebtG === 1200, "start economy가 다릅니다.");
         assert(balance.campaign.startReputation === 30 && balance.campaign.targetReputation === 70, "reputation goal이 다릅니다.");
         assert(balance.economy.fixedCostG === 20, "fixed cost가 20G가 아닙니다.");
         assert(balance.service.durationMs === 180000 && balance.service.defaultGuestCount === 6, "service default가 다릅니다.");

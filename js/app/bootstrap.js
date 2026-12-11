@@ -1015,6 +1015,13 @@ export class AppBootstrap {
           if (Number.isFinite(event.payload.priceG)) {
             this.vfxSystem.spawnText({ text: `+${event.payload.priceG}G`, x: world.x, y: world.y - 30, atMs: event.simulationTimeMs });
           }
+          // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
+          if (event.payload.cookJudgment === "SUCCESS") {
+            this.vfxSystem.spawnText({
+              text: `완벽! 평판 +${event.payload.reputationDelta}`,
+              x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0x9be36a,
+            });
+          }
         });
         this.commandBus.subscribeEvent("*", () => this.#queueCheckpointSave());
         const stoveWorldPoint = () => {
@@ -1042,6 +1049,12 @@ export class AppBootstrap {
         this.commandBus.subscribeEvent("order.timed-out", (event) => {
           const world = seatWorldPointForGuest(event.payload.guestId);
           this.vfxSystem.spawn({ vfxId: "vfx.order_failure", x: world.x, y: world.y, atMs: event.simulationTimeMs });
+          if (Number.isFinite(event.payload.reputationDelta) && event.payload.reputationDelta < 0) {
+            this.vfxSystem.spawnText({
+              text: `화났어요… 평판 ${event.payload.reputationDelta}`,
+              x: world.x, y: world.y - 30, atMs: event.simulationTimeMs, color: 0xff7a6a,
+            });
+          }
         });
         const win = this.root.defaultView;
         const AudioContextCtor = win?.AudioContext ?? win?.webkitAudioContext ?? null;

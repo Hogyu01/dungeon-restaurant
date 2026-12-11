@@ -740,6 +740,9 @@ const PANEL_ACTION_BUILDERS = Object.freeze({
  * zone opens, and dynamic action commands all pass through production World/Input routers.
  */
 export class PrototypeHubAdapter {
+  /** orderId → 주문을 처음 본 순간의 인내심(ms). 인내심 막대의 100% 기준. */
+  #orderPatienceTotals = new Map();
+
   constructor({
     scene,
     panelOverlay,
@@ -1220,8 +1223,25 @@ export class PrototypeHubAdapter {
         waitingOrder: guest.state === ORDER_GUEST_STATE.SEATED || activeOrderByGuestId.has(guest.guestId),
         matchesCarriedDish: Boolean(carriedDish)
           && activeOrderByGuestId.get(guest.guestId)?.recipeId === carriedDish.recipeId,
+        orderRecipeId: activeOrderByGuestId.get(guest.guestId)?.recipeId ?? null,
+        patienceRatio: this.#patienceRatio(activeOrderByGuestId.get(guest.guestId), simulationTimeMs),
       };
     });
+  }
+
+  /**
+   * 남은 인내심 비율(0..1). order.patienceRemainingMs는 주문을 만든 시점 기준 값이라(잘못 서빙하면
+   * 줄어든다) createdAtMs 이후 흐른 시간을 빼서 계산한다. 처음 본 값을 전체 길이로 기억한다.
+   */
+  #patienceRatio(order, simulationTimeMs) {
+    if (!order || !Number.isFinite(order.patienceRemainingMs)) return null;
+    const remainingMs = order.patienceRemainingMs - Math.max(0, simulationTimeMs - order.createdAtMs);
+    const totalMs = this.#orderPatienceTotals.get(order.orderId) ?? order.patienceRemainingMs;
+    if (!this.#orderPatienceTotals.has(order.orderId)) {
+      if (this.#orderPatienceTotals.size > 64) this.#orderPatienceTotals.clear();
+      this.#orderPatienceTotals.set(order.orderId, totalMs);
+    }
+    return totalMs > 0 ? Math.max(0, Math.min(1, remainingMs / totalMs)) : 0;
   }
 
   #processZoneTransitions(transitions) {

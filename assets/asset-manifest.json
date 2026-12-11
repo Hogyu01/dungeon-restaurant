@@ -2193,6 +2193,38 @@
     {
       "anchors": null,
       "approval": "PROJECT_SOURCE_APPROVED",
+      "assetId": "ui.order_bubble",
+      "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
+      "creator": "NHN project asset pipeline",
+      "evidence": null,
+      "fallback": {
+        "assetId": "ui.order_bubble",
+        "policy": "CLEAN_RETRY_SAME_SOURCE"
+      },
+      "frame": null,
+      "gates": {
+        "hash": "PASS",
+        "provenance": "PASS",
+        "quality": "PASS"
+      },
+      "generator": "nhn.canonical-assets@1.0.0",
+      "height": 28,
+      "license": "PROJECT_OWNED",
+      "maturity": "L1_BASELINE",
+      "outputHash": "724a0e58b359acfc03fa9c8ae987eb38f8217fe3a6bbefc45b04587a55603f32",
+      "publicPath": "assets/generated/art/order-bubble.png",
+      "runtime": "pixi.js@8.19.0",
+      "source": "assets/art/world/order-bubble.png",
+      "sourceHash": "724a0e58b359acfc03fa9c8ae987eb38f8217fe3a6bbefc45b04587a55603f32",
+      "sourceKind": "PROJECT_GENERATED",
+      "status": "GENERATED",
+      "target": "PUBLIC_RUNTIME",
+      "tier": "A",
+      "width": 28
+    },
+    {
+      "anchors": null,
+      "approval": "PROJECT_SOURCE_APPROVED",
       "assetId": "light.vignette",
       "canonicalFormat": "PNG_RGBA8_FILTER0_ZFIXED",
       "creator": "NHN project asset pipeline",

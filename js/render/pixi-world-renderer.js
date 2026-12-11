@@ -532,9 +532,16 @@ export class PixiWorldRenderer {
     this._flickerLights();
   }
 
-  /** 주문을 기다리는 손님 머리 위에서 위아래로 흔들리는 표시. 서빙할 수 있는 손님은 크게 그린다. */
+  /**
+   * 손님 머리 위 표시.
+   * - 앉았지만 아직 주문을 안 받은 손님: 느낌표 표시.
+   * - 주문을 넣고 기다리는 손님: 말풍선 안에 원하는 요리 아이콘, 그 아래 인내심 막대
+   *   (초록 → 노랑 → 빨강). 들고 있는 요리가 맞으면 말풍선을 키운다.
+   * 마커 하나는 Container이고 자식이 [느낌표, 말풍선, 요리 아이콘, 인내심 막대] 순서다.
+   */
   _syncOrderMarkers(guests) {
     const markerTexture = this._textures.get(HUD_ICON_PATH["world.interaction_marker"]);
+    const bubbleTexture = this._textures.get(ART_PATH.orderBubble);
     const seen = new Set();
     const bob = Math.round(Math.sin(this._renderTick * 0.12) * 2);
     for (const guest of guests) {
@@ -542,21 +549,56 @@ export class PixiWorldRenderer {
       seen.add(guest.guestId);
       let marker = this._orderMarkers.get(guest.guestId);
       if (!marker) {
-        marker = new PIXI.Sprite(markerTexture);
-        marker.anchor.set(0.5, 1);
+        marker = new PIXI.Container();
+        marker.label = `order-marker.${guest.guestId}`;
+        const exclamation = new PIXI.Sprite(markerTexture);
+        exclamation.anchor.set(0.5, 1);
+        const bubble = new PIXI.Sprite(bubbleTexture ?? PIXI.Texture.EMPTY);
+        bubble.anchor.set(0.5, 1);
+        const dish = new PIXI.Sprite(PIXI.Texture.EMPTY);
+        dish.anchor.set(0.5, 0.5);
+        const patience = new PIXI.Graphics();
+        marker.addChild(exclamation, bubble, dish, patience);
         this._containers.overlay.addChild(marker);
         this._orderMarkers.set(guest.guestId, marker);
       }
-      const size = guest.matchesCarriedDish ? 22 : 14;
-      marker.width = size;
-      marker.height = size;
-      marker.alpha = guest.matchesCarriedDish ? 1 : 0.75;
+      const [exclamation, bubble, dish, patience] = marker.children;
+      const dishPath = guest.orderRecipeId ? RECIPE_TEXTURE_PATH[guest.orderRecipeId] : null;
+      const dishTexture = dishPath ? this._textures.get(dishPath) : null;
+      const showBubble = Boolean(dishTexture && bubbleTexture);
+      exclamation.visible = !showBubble;
+      bubble.visible = showBubble;
+      dish.visible = showBubble;
+      patience.visible = showBubble && Number.isFinite(guest.patienceRatio);
       marker.x = Math.round(guest.x);
       marker.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX - 2 + bob;
+      if (!showBubble) {
+        const size = 14;
+        exclamation.width = size;
+        exclamation.height = size;
+        exclamation.alpha = 0.85;
+        continue;
+      }
+      const scale = guest.matchesCarriedDish ? 1.25 : 1;
+      bubble.scale.set(scale);
+      if (dish.texture !== dishTexture) dish.texture = dishTexture;
+      dish.width = 18 * scale;
+      dish.height = 18 * scale;
+      dish.y = -Math.round(17 * scale);
+      if (patience.visible) {
+        const ratio = Math.max(0, Math.min(1, guest.patienceRatio));
+        const color = ratio > 0.5 ? 0x6cc04a : ratio > 0.25 ? 0xe8b83a : 0xd8443a;
+        const width = 22;
+        // 거의 다 떨어지면 깜빡여서 눈에 띄게 한다.
+        const blinkOff = ratio <= 0.25 && Math.floor(this._renderTick / 8) % 2 === 1;
+        patience.clear();
+        patience.rect(-width / 2 - 1, 1, width + 2, 5).fill({ color: 0x2a1712 });
+        if (!blinkOff) patience.rect(-width / 2, 2, Math.max(1, Math.round(width * ratio)), 3).fill({ color });
+      }
     }
     for (const [guestId, marker] of [...this._orderMarkers]) {
       if (!seen.has(guestId)) {
-        marker.destroy();
+        marker.destroy({ children: true });
         this._orderMarkers.delete(guestId);
       }
     }
@@ -669,7 +711,7 @@ export class PixiWorldRenderer {
     this._floorTiles = [];
     this._propSprites = [];
     this._zoneMarkerSprites = [];
-    for (const marker of this._orderMarkers.values()) marker.destroy();
+    for (const marker of this._orderMarkers.values()) marker.destroy({ children: true });
     this._orderMarkers.clear();
     this._lights = [];
     this._lightLayer = null;

@@ -618,8 +618,8 @@ const BALANCE_CONFIG_SCHEMA = {
       additionalProperties: false,
       properties: {
         days: { type: "integer", const: 14 },
-        startCashG: { type: "integer", const: 500 },
-        startDebtG: { type: "integer", const: 500 },
+        startCashG: { type: "integer", const: 300 },
+        startDebtG: { type: "integer", const: 1200 },
         startReputation: { type: "integer", const: 30, format: "quality" },
         targetReputation: { type: "integer", const: 70, format: "quality" },
       },

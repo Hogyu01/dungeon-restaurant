@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "campaign": {
     "days": 14,
-    "startCashG": 500,
-    "startDebtG": 500,
+    "startCashG": 300,
+    "startDebtG": 1200,
     "startReputation": 30,
     "targetReputation": 70
   },

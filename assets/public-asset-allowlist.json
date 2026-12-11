@@ -63,6 +63,7 @@
     "assets/generated/art/hanging-pots.png",
     "assets/generated/art/candle.png",
     "assets/generated/art/glow.png",
+    "assets/generated/art/order-bubble.png",
     "assets/generated/art/vignette.png",
     "assets/generated/art/title-scene.png",
     "js/libs/pixijs/pixi.min.js"

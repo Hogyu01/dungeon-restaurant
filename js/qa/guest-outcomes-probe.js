@@ -16,6 +16,7 @@ import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE, ORDER_REACTION_KIND, registerOrd
 import { createRecipeState } from "../domain/recipe.js";
 import { createReputationCampaignFields } from "../domain/reputation.js";
 import { createSaleSlotsState, SALE_SLOT_STATE } from "../domain/sale-slots.js";
+import { createProgressionState, createUnlockCatalog } from "../domain/unlocks.js";
 import { createSalesState } from "../domain/sales.js";
 import { registerServiceCleanupSystem } from "../domain/service-cleanup.js";
 import { createServiceTimerState, RUNTIME_PHASE, SERVICE_LIFECYCLE } from "../domain/timer-state.js";
@@ -87,6 +88,7 @@ function createHarness({ recipes, facilities, balance, guestArchetypes, map, see
     },
     events: createEventState(),
     facilities: createFacilityState({ facilities }),
+    progression: createProgressionState({ unlockCatalog: createUnlockCatalog({ recipes, facilities }) }),
     recipes: recipeState,
     menu: createMenuState({ day: 1, recipes: recipeState }),
     saleSlots: createSaleSlotsState({ day: 1 }),
@@ -293,8 +295,11 @@ async function timeoutReactionReleasesSlotAndExits(harness) {
   assert(!afterExit.service.guests.some((candidate) => candidate.guestId === guestId), "timeout guest가 EXITED 처리되지 않았습니다.");
   assert(afterExit.economy.cashG === before.economy.cashG, "timeout이 cash를 바꿨습니다.");
   assert(equivalent(afterExit.inventory, before.inventory), "timeout이 inventory를 바꿨습니다.");
-  assert(afterExit.campaign.reputation === before.campaign.reputation, "timeout이 reputation을 직접 바꿨습니다.");
-  return { orderState: active.state, slotState: slot.state, exited: true };
+  // 기다리다 화가 나서 나간 손님은 평판을 정확히 1 깎는다(한 번만).
+  assert(afterExit.campaign.reputation === before.campaign.reputation - 1, "timeout 평판 감소가 -1이 아닙니다.");
+  assert(afterTimeout.campaign.reputationHistory.filter((entry) => entry.causeId === `timeout:${active.orderId}`).length === 1,
+    "timeout 평판 원인이 정확히 한 번 기록되지 않았습니다.");
+  return { orderState: active.state, slotState: slot.state, exited: true, reputationDelta: afterExit.campaign.reputation - before.campaign.reputation };
 }
 
 /** SUCCESS reaction을 직접 seed해(실제 cook/serve 파이프라인은 Task 22 QA가 이미 검증) 판매 회계가

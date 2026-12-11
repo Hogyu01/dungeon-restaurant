@@ -298,6 +298,11 @@
       "outputHash": "f4f61be0edd16d44a48c61eb249013b75072bad5c04b90fa7e84867dccf8220f"
     },
     {
+      "assetId": "ui.order_bubble",
+      "outcome": "PASS",
+      "outputHash": "724a0e58b359acfc03fa9c8ae987eb38f8217fe3a6bbefc45b04587a55603f32"
+    },
+    {
       "assetId": "ui.title_scene",
       "outcome": "PASS",
       "outputHash": "8b31978b33a72448edfec36156a5ebedbb0e72df8e6fb46519ab00c097503c96"
@@ -342,7 +347,7 @@
     "seat-zones",
     "originality"
   ],
-  "reviewer": "Claude (Anthropic, Claude Code) — AI-assisted review, 65개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상.",
+  "reviewer": "Claude (Anthropic, Claude Code) — AI-assisted review, 66개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상.",
   "schemaVersion": 1,
   "status": "PASS"
 }

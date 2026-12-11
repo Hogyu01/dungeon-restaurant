@@ -451,6 +451,24 @@ function drawCandleTable() {
   return image;
 }
 
+/** 손님 주문 말풍선 28×28. 가운데 20×18 칸에 렌더러가 요리 아이콘을 얹는다. 꼬리는 아래 가운데. */
+function drawOrderBubble() {
+  const image = canvas(28, 28);
+  const body = "#f6ead0";
+  const shade = "#e2cfa8";
+  // 둥근 모서리 몸통 (2px 깎기)
+  rect(image, 3, 1, 22, 20, body);
+  rect(image, 1, 3, 26, 16, body);
+  rect(image, 2, 2, 24, 18, body);
+  // 아래쪽 그늘과 위쪽 하이라이트
+  hline(image, 3, 20, 22, shade); hline(image, 2, 19, 24, shade);
+  hline(image, 4, 2, 18, "#fffaf0");
+  // 꼬리
+  rect(image, 11, 21, 6, 1, body); rect(image, 12, 22, 4, 1, body); rect(image, 13, 23, 2, 1, shade); plot(image, 13, 24, shade);
+  outline(image, "#2a1712");
+  return image;
+}
+
 /** 조명용 둥근 빛 64×64 (흰색, 가운데서 바깥으로 부드럽게 사라짐). 렌더러가 색을 입히고 더하기 혼합한다. */
 function drawGlow() {
   const image = canvas(64, 64);
@@ -600,6 +618,7 @@ const art = {
   hangingPots: drawHangingPots(),
   candle: drawCandleTable(),
   glow: drawGlow(),
+  orderBubble: drawOrderBubble(),
   vignette: drawVignette(),
 };
 
@@ -629,6 +648,7 @@ const outputs = {
   "hanging-pots.png": art.hangingPots,
   "candle.png": art.candle,
   "glow.png": art.glow,
+  "order-bubble.png": art.orderBubble,
   "vignette.png": art.vignette,
   "title-scene.png": await drawTitleScene(art),
 };
