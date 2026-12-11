@@ -1215,8 +1215,9 @@ export class PrototypeHubAdapter {
         direction: "DOWN",
         moving: false,
         animationElapsedMs: 0,
-        // 주문을 기다리는 손님 머리 위 표시. 들고 있는 요리가 이 손님 주문과 같으면 강조한다.
-        waitingOrder: activeOrderByGuestId.has(guest.guestId),
+        // 주인장이 가 봐야 하는 손님 머리 위 표시: 앉아서 주문을 받아야 하거나, 요리를 기다리는 중.
+        // 들고 있는 요리가 이 손님 주문과 같으면 강조한다.
+        waitingOrder: guest.state === ORDER_GUEST_STATE.SEATED || activeOrderByGuestId.has(guest.guestId),
         matchesCarriedDish: Boolean(carriedDish)
           && activeOrderByGuestId.get(guest.guestId)?.recipeId === carriedDish.recipeId,
       };
