@@ -86,15 +86,20 @@ export function challengeSimOverrides(balance, level) {
 // 세이브는 한 판을 담고 새 게임 때 지워진다. 단계 기록은 판을 넘어 남아야 해서 따로 둔다.
 export const CHALLENGE_STORAGE_KEY = "dungeon-restaurant.challenge.v1";
 
+/** 저장 슬롯마다 따로 기록한다. 1번 슬롯은 슬롯이 생기기 전 키를 그대로 쓴다. */
+export function challengeStorageKey(slot = 1) {
+  return slot === 1 ? CHALLENGE_STORAGE_KEY : `dungeon-restaurant.slot${slot}.challenge.v1`;
+}
+
 export function emptyChallengeProgress() {
   return { activeLevel: 0, highestCleared: -1, runCounter: 0, activeRunId: 0, recordedRunId: null, best: {} };
 }
 
-export function readChallengeProgress(storage) {
+export function readChallengeProgress(storage, key = CHALLENGE_STORAGE_KEY) {
   const fallback = emptyChallengeProgress();
   if (!storage) return fallback;
   try {
-    const raw = JSON.parse(storage.getItem(CHALLENGE_STORAGE_KEY) ?? "null");
+    const raw = JSON.parse(storage.getItem(key) ?? "null");
     if (!raw || typeof raw !== "object") return fallback;
     const highestCleared = Number.isInteger(raw.highestCleared)
       ? Math.max(-1, Math.min(raw.highestCleared, MAX_CHALLENGE_LEVEL)) : -1;
@@ -111,10 +116,10 @@ export function readChallengeProgress(storage) {
   }
 }
 
-export function writeChallengeProgress(storage, progress) {
+export function writeChallengeProgress(storage, progress, key = CHALLENGE_STORAGE_KEY) {
   if (!storage) return false;
   try {
-    storage.setItem(CHALLENGE_STORAGE_KEY, JSON.stringify(progress));
+    storage.setItem(key, JSON.stringify(progress));
     return true;
   } catch {
     return false;

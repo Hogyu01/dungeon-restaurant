@@ -611,7 +611,7 @@ export class CampaignResultOverlay {
 }
 
 export class SettingsOverlay {
-  constructor({ root, overlay, closeButton, audioSystem }) {
+  constructor({ root, overlay, closeButton, audioSystem, keyBindings = null }) {
     for (const [field, value] of Object.entries({ root, overlay, closeButton, audioSystem })) {
       if (!value) throw new TypeError(`SettingsOverlay ${field}가 필요합니다.`);
     }
@@ -636,7 +636,83 @@ export class SettingsOverlay {
       });
       mute?.addEventListener("change", () => this.audioSystem.setBusMuted(bus, mute.checked));
     }
+    this.keyBindings = keyBindings;
+    this.capturingAction = null;
+    this.keyList = root.querySelector("#key-binding-list");
+    this.keyStatus = root.querySelector("#key-binding-status");
+    this.keyResetButton = root.querySelector("#btn-key-reset");
+    // 키를 기다리는 동안에는 다른 키 처리(Escape로 창 닫기, 게임 이동)가 먼저 가져가지 않게 capture로 받는다.
+    this._onCaptureKey = (event) => this.#captureKey(event);
+    this._onKeyReset = () => {
+      if (!this.keyBindings) return;
+      this.keyBindings.save(this.keyBindings.defaults);
+      this.#renderKeyBindings("기본 키로 되돌렸어요.");
+    };
+    this.keyResetButton?.addEventListener("click", this._onKeyReset);
     overlay.setAttribute("aria-hidden", "true");
+  }
+
+  #renderKeyBindings(message = "") {
+    if (!this.keyList || !this.keyBindings) return;
+    const current = this.keyBindings.load();
+    this.keyList.textContent = "";
+    for (const { action, label } of this.keyBindings.actions) {
+      const row = this.root.createElement("div");
+      row.className = "key-binding-row";
+      const name = this.root.createElement("span");
+      name.textContent = label;
+      const button = this.root.createElement("button");
+      button.type = "button";
+      button.className = "btn-secondary key-binding-button";
+      button.dataset.keyAction = action;
+      const waiting = this.capturingAction === action;
+      button.textContent = waiting ? "키를 누르세요" : this.keyBindings.label(current[action]);
+      button.setAttribute("aria-pressed", waiting ? "true" : "false");
+      button.addEventListener("click", () => this.#startCapture(action));
+      const fixed = this.root.createElement("span");
+      fixed.className = "key-binding-fixed";
+      fixed.textContent = this.keyBindings.fixedLabel(action);
+      row.append(name, button, fixed);
+      this.keyList.append(row);
+    }
+    if (this.keyStatus) this.keyStatus.textContent = message;
+  }
+
+  #startCapture(action) {
+    this.capturingAction = action;
+    this.root.defaultView?.addEventListener("keydown", this._onCaptureKey, true);
+    this.#renderKeyBindings("바꿀 키를 누르세요. Esc를 누르면 그대로 둡니다.");
+    this.keyList?.querySelector(`[data-key-action="${action}"]`)?.focus({ preventScroll: true });
+  }
+
+  #stopCapture() {
+    this.capturingAction = null;
+    this.root.defaultView?.removeEventListener("keydown", this._onCaptureKey, true);
+  }
+
+  #captureKey(event) {
+    if (!this.capturingAction) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const action = this.capturingAction;
+    if (event.code === "Escape") {
+      this.#stopCapture();
+      this.#renderKeyBindings("바꾸지 않았어요.");
+      this.keyList?.querySelector(`[data-key-action="${action}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    const result = this.keyBindings.rebind(this.keyBindings.load(), action, event.code);
+    if (!result.ok) {
+      this.#renderKeyBindings(`${this.keyBindings.label(event.code)} 키는 쓸 수 없어요. 다른 키를 누르세요.`);
+      return;
+    }
+    this.#stopCapture();
+    this.keyBindings.save(result.bindings);
+    const swapped = result.swappedWith
+      ? ` ${this.keyBindings.actions.find((entry) => entry.action === result.swappedWith).label}과 키를 서로 바꿨어요.`
+      : "";
+    this.#renderKeyBindings(`저장했어요.${swapped}`);
+    this.keyList?.querySelector(`[data-key-action="${action}"]`)?.focus({ preventScroll: true });
   }
 
   open(opener = this.root.activeElement) {
@@ -649,6 +725,7 @@ export class SettingsOverlay {
       if (output) output.textContent = String(settings.volume);
       if (mute) mute.checked = settings.muted;
     }
+    this.#renderKeyBindings();
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
@@ -658,6 +735,7 @@ export class SettingsOverlay {
 
   close() {
     if (!this.isOpen) return;
+    this.#stopCapture();
     this.isOpen = false;
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
@@ -669,6 +747,7 @@ export class SettingsOverlay {
     this.close();
     this.closeButton.removeEventListener("click", this._onClose);
     this.overlay.removeEventListener("click", this._onBackdrop);
+    this.keyResetButton?.removeEventListener("click", this._onKeyReset);
     this.focusManager.destroy();
   }
 }
