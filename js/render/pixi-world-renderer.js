@@ -59,7 +59,17 @@ export const GUEST_ARCHETYPE_TEXTURE = Object.freeze({
 export const REQUIRED_ASSET_IDS = Object.freeze([
   "tile.floor.wood", "tile.wall.stone", "prop.board", "prop.stove", "prop.counter", "prop.storage", "prop.table",
   "character.player", ...Object.keys(GUEST_ARCHETYPE_TEXTURE), ...Object.keys(VFX_TEXTURE_PATH), ...Object.keys(HUD_ICON_PATH), ...Object.keys(RECIPE_TEXTURE_PATH),
+  ...WORLD_ART_ASSET_IDS,
 ]);
+
+const ALL_ART_PATHS = Object.freeze([...new Set(Object.values(ART_PATH).flat())]);
+
+/** 타일 좌표 → 0~1 결정적 값. 바닥 변형을 고를 때만 쓴다(표시 전용, 게임 판정과 무관). */
+function tileHash(x, y) {
+  let h = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 /**
  * Task 32 — design.md 11.1. `CanvasScene`이 `PrototypeHubAdapter`에 제공하던 `scene.canvas`,
