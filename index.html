@@ -193,6 +193,22 @@
   </div>
 
   <div
+    id="contract-reveal-overlay"
+    class="credits-overlay hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="contract-reveal-title"
+  >
+    <div class="credits-panel contract-reveal-panel">
+      <h2 id="contract-reveal-title">모험가가 돌아왔어요</h2>
+      <p id="contract-reveal-status" class="contract-reveal-status" role="status" aria-live="polite"></p>
+      <ul id="contract-reveal-list" class="contract-reveal-list"></ul>
+      <button id="btn-contract-reveal-confirm" class="btn-primary" type="button">확인</button>
+    </div>
+  </div>
+
+  <div
     id="upgrade-overlay"
     class="credits-overlay hidden"
     role="dialog"

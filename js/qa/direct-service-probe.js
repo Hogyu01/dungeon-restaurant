@@ -603,9 +603,14 @@ async function matchingSaleAtomicCommit(configuration) {
   assert(slot.state === SALE_SLOT_STATE.SOLD && slot.activeOrderId === null, "SaleSlot이 SOLD가 아닙니다.");
   assert(soldDish.state === COMPLETED_DISH_STATE.SOLD && soldDish.bookCostG === 0 &&
     soldDish.recognizedBookCostG === carried.bookCostG, "dish COGS 상태가 잘못됐습니다.");
-  assert(after.economy.cashG === before.economy.cashG + menuEntry.priceG,
-    "판매 Cash inflow가 가격과 다릅니다.");
-  assert(after.sales.revenueG === menuEntry.priceG && after.sales.soldQuantity === 1,
+  const chargedG = calculateSalePriceG({
+    menuPriceG: menuEntry.priceG,
+    priorSameRecipeSalesToday: 0,
+    dishQuality: carried.quality,
+  });
+  assert(after.economy.cashG === before.economy.cashG + chargedG,
+    "판매 Cash inflow가 가격(품질 등급 보너스 포함)과 다릅니다.");
+  assert(after.sales.revenueG === chargedG && sale.priceG === chargedG && after.sales.soldQuantity === 1,
     "Revenue/판매 수량 집계가 잘못됐습니다.");
   assert(after.inventoryAccounting.cogsG === before.inventoryAccounting.cogsG + carried.bookCostG,
     "COGS 인식이 dish Book_Cost와 다릅니다.");
@@ -941,9 +946,19 @@ async function repeatSaleDiscount(configuration) {
   ));
   assert(result.ok, `반복 판매 실패: ${result.code}`);
   const after = harness.store.getSnapshot();
-  const expectedG = calculateSalePriceG({ menuPriceG: menuEntry.priceG, priorSameRecipeSalesToday: 3 });
+  const carried = before.inventory.completedDishes.find((dish) => dish.dishId === before.service.carriedDishId);
+  const expectedG = calculateSalePriceG({
+    menuPriceG: menuEntry.priceG,
+    priorSameRecipeSalesToday: 3,
+    dishQuality: carried.quality,
+  });
+  const fullG = calculateSalePriceG({
+    menuPriceG: menuEntry.priceG,
+    priorSameRecipeSalesToday: 0,
+    dishQuality: carried.quality,
+  });
   const sale = after.sales.sales.at(-1);
-  assert(expectedG < menuEntry.priceG, "반복 판매 값이 메뉴 값보다 낮지 않습니다.");
+  assert(expectedG < fullG, "반복 판매 값이 같은 품질의 첫 판매보다 낮지 않습니다.");
   assert(after.economy.cashG === before.economy.cashG + expectedG, "반복 판매 Cash inflow가 깎인 값과 다릅니다.");
   assert(sale.priceG === expectedG && after.sales.revenueG === 30 + expectedG, "판매 기록과 매출이 깎인 값과 다릅니다.");
   assert(sale.reputationDelta === 0, "한도를 넘긴 판매인데 평판이 올랐습니다.");

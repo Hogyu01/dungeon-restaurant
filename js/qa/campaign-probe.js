@@ -619,7 +619,9 @@ export async function runCampaignProbe({ recipes, facilities, ingredients, event
       const harness = createHarness(base);
       const fixedCostG = base.balance.economy.fixedCostG;
       const day1 = await playServedDay(harness, "md1", { fixedCostG });
-      assert(day1.result.revenueG === day1.recipe.basePriceG, `Day 1 매출이 이상합니다: ${day1.result.revenueG}`);
+      // 한 그릇만 팔았으니 매출은 메뉴 값에 품질 등급 보너스(최대 +20%)만 붙을 수 있다.
+      const soldOnce = (revenueG, basePriceG) => revenueG >= basePriceG && revenueG <= Math.floor(basePriceG * 1.2);
+      assert(soldOnce(day1.result.revenueG, day1.recipe.basePriceG), `Day 1 매출이 이상합니다: ${day1.result.revenueG}`);
       assert(day1.result.fixedCostIncurredG === fixedCostG, `Day 1 고정비가 청구되지 않았습니다: ${day1.result.fixedCostIncurredG}`);
       assert(harness.store.getSnapshot().economy.cashG === day1.cashBeforeSettlement - fixedCostG,
         "Day 1 고정비만큼 현금이 줄지 않았습니다.");
@@ -628,7 +630,7 @@ export async function runCampaignProbe({ recipes, facilities, ingredients, event
       assert(harness.store.getSnapshot().sales.day === 2 && harness.store.getSnapshot().sales.soldQuantity === 0,
         "Day 2 판매 집계가 새로 시작하지 않았습니다.");
       const day2 = await playServedDay(harness, "md2", { fixedCostG });
-      assert(day2.result.revenueG === day2.recipe.basePriceG,
+      assert(soldOnce(day2.result.revenueG, day2.recipe.basePriceG),
         `Day 2 매출에 전날 매출이 섞였습니다: ${day2.result.revenueG}`);
       assert(day2.result.fixedCostIncurredG === fixedCostG, "Day 2 고정비가 청구되지 않았습니다.");
       return { day1RevenueG: day1.result.revenueG, day2RevenueG: day2.result.revenueG, fixedCostG };

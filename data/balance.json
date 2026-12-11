@@ -4,7 +4,7 @@
   "campaign": {
     "days": 14,
     "startCashG": 300,
-    "startDebtG": 2400,
+    "startDebtG": 2800,
     "startReputation": 30,
     "targetReputation": 70
   },

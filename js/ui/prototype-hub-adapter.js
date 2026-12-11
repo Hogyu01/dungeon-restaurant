@@ -5,6 +5,7 @@ import { DIRECT_SERVICE_DEFAULTS } from "../domain/direct-service.js";
 import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
+import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
 import { RUNTIME_PHASE } from "../domain/timer-state.js";
@@ -30,7 +31,13 @@ import { InputRouter } from "./input-router.js";
 import { updateCampaignHud } from "./management-ui.js";
 import { PanelManager, STATIC_PANEL_DEFINITIONS } from "./panel-manager.js";
 
-const INGREDIENT_ICON_PATH = Object.freeze({
+export const CONTRACT_RISK_LABEL = Object.freeze({
+  LOW: "가까운 층",
+  MEDIUM: "깊은 층",
+  HIGH: "위험한 층",
+});
+
+export const INGREDIENT_ICON_PATH = Object.freeze({
   "ingredient.slime_gel": "assets/generated/ingredients/slime-gel.png",
   "ingredient.cave_mushroom": "assets/generated/ingredients/cave-mushroom.png",
   "ingredient.glow_herb": "assets/generated/ingredients/glow-herb.png",
@@ -312,9 +319,15 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       src: INGREDIENT_ICON_PATH[offer.ingredientId] ?? "",
       alt: "",
     });
+    const grade = qualityGradeInfo(offer.quality);
+    const gradeBadge = el("b", { className: "quality-grade", textContent: grade.label });
+    gradeBadge.style.color = grade.color;
     const details = el("div", { className: "market-offer-details" }, [
       el("strong", { textContent: ingredientName(offer.ingredientId) }),
-      el("span", { textContent: `${definition?.flavorProfile ?? "특제"} · 품질 ${offer.quality}` }),
+      el("span", {}, [
+        root.createTextNode(`${definition?.flavorProfile ?? "특제"} · 품질 ${offer.quality} `),
+        gradeBadge,
+      ]),
       el("small", { textContent: `재고 ${offer.availableQuantity} · 개당 ${offer.unitPriceG}G` }),
     ]);
     const controls = el("div", { className: "market-offer-controls" }, [qtyInput, buyButton]);
@@ -325,7 +338,11 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   bodyEl.append(offerList);
 
   // --- Contracts ---
-  section("계약 · 내일 도착할 식재료");
+  section("모험가 의뢰 · 내일 가져올 식재료");
+  bodyEl.append(el("p", {
+    className: "panel-service-guide",
+    textContent: "선금을 내면 모험가가 내일 아침 재료를 가져와요. 등급은 봇짐을 풀어 봐야 알아요. 실패하면 선금만 잃어요.",
+  }));
   const contractProjection = app.contractSystem.project(snapshot);
   const contractList = el("ul", { className: "panel-list" });
   for (const offer of contractProjection.offers) {
@@ -354,9 +371,11 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     const lineSummary = (offer.lines ?? [])
       .map((line) => `${ingredientName(line.ingredientId)} x${line.quantity}`)
       .join(", ");
+    const bestRareChance = Math.max(0, ...(offer.lines ?? []).map((line) => rareChancePercent(line.qualityDistribution)));
     const row = el("li", {}, [
       el("span", {
-        textContent: `${lineSummary} · 총 ${offer.totalPriceG}G · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${disabledReasonLabel(offer.disabledReason)}`,
+        textContent: `${CONTRACT_RISK_LABEL[offer.risk] ?? offer.risk} 의뢰 · 성공 ${offer.successRate}% · ${lineSummary} · 희귀 확률 ${bestRareChance}% · ` +
+          `총 ${offer.totalPriceG}G(시장보다 ${offer.discountPercent}% 쌈) · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${disabledReasonLabel(offer.disabledReason)}`,
       }),
       ...(offer.fixedCostRiskConfirmationRequired
         ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(" 위험 확인")])]

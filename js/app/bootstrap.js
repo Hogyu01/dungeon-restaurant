@@ -49,9 +49,10 @@ import {
   SettingsOverlay,
   SettlementOverlay,
   UpgradeCardOverlay,
+  ContractRevealOverlay,
 } from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
-import { PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
+import { CONTRACT_RISK_LABEL, INGREDIENT_ICON_PATH, PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
 import { SimulationLoop } from "./simulation-loop.js";
 import { createRuntimeComposition } from "./runtime-composition.js";
@@ -65,6 +66,7 @@ import {
   validateFeatureFlags,
 } from "./feature-flags.js";
 import { FeatureRegistry } from "./feature-registry.js";
+import { qualityGradeInfo } from "../domain/quality-grade.js";
 
 // assets/feedback-assets.json과 같은 값이다 — fetch 왕복 없이 boot 초기(STORE stage)에 바로
 // VfxSystem을 만들 수 있게 여기 그대로 옮겨 적었다.
@@ -1212,7 +1214,7 @@ export class AppBootstrap {
               .then((outcome) => {
                 if (outcome.ok) this.#announceUnlocks(outcome.publishedUnlocks);
                 // 결산 창을 이미 닫았다면 여기서 업그레이드 카드를 띄운다(열려 있으면 닫을 때 뜬다).
-                if (outcome.ok && !outcome.terminal) this.offerRunUpgradeIfPending?.();
+                if (outcome.ok && !outcome.terminal) this.offerNextDayOverlays?.();
                 if (outcome.ok && outcome.terminal) {
                   if (this.settlementOverlay?.isOpen) {
                     requireElement(this.root, "#btn-settlement-close").textContent = "최종 결과 보기";
@@ -1325,8 +1327,8 @@ export class AppBootstrap {
         canvas.focus({ preventScroll: true });
         // 마지막 결산 창을 닫으면 최종 결과를 보여 준다.
         if (this.showCampaignResult()) return;
-        // 아니면 다음 날 준비 단계의 3택1 업그레이드 카드를 띄운다.
-        this.offerRunUpgradeIfPending?.();
+        // 아니면 모험가 의뢰 결과, 그다음 3택1 업그레이드 카드를 띄운다.
+        this.offerNextDayOverlays?.();
       },
     });
     this.upgradeCardOverlay = new UpgradeCardOverlay({
@@ -1339,8 +1341,71 @@ export class AppBootstrap {
         canvas.focus({ preventScroll: true });
       },
     });
+    this.contractRevealOverlay = new ContractRevealOverlay({
+      root: this.root,
+      overlay: requireElement(this.root, "#contract-reveal-overlay"),
+      title: requireElement(this.root, "#contract-reveal-title"),
+      status: requireElement(this.root, "#contract-reveal-status"),
+      list: requireElement(this.root, "#contract-reveal-list"),
+      confirmButton: requireElement(this.root, "#btn-contract-reveal-confirm"),
+      onClose: () => {
+        canvas.focus({ preventScroll: true });
+        this.offerRunUpgradeIfPending?.();
+      },
+    });
+    const REVEAL_SEEN_KEY = "dungeon-restaurant:contract-reveals-seen";
+    const readSeenReveals = () => {
+      try {
+        const parsed = JSON.parse(storage?.getItem(REVEAL_SEEN_KEY) ?? "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+    // 오늘 아침 결과가 나온 모험가 의뢰 중 아직 보여 주지 않은 것. 새로고침해도 두 번 뜨지 않게 본 것을 기억한다.
+    this.pendingContractReveals = () => {
+      const snapshot = this.store.getSnapshot();
+      const seen = new Set(readSeenReveals());
+      const campaignId = snapshot.campaign?.campaignId ?? "campaign";
+      return (snapshot.contracts?.contracts ?? [])
+        .filter((contract) => contract.resolution && contract.resolution.resolvedDay === snapshot.campaign.day)
+        .filter((contract) => !seen.has(`${campaignId}:${contract.resolution.resolutionId}`))
+        .map((contract) => ({
+          key: `${campaignId}:${contract.resolution.resolutionId}`,
+          outcome: contract.resolution.outcome,
+          riskLabel: CONTRACT_RISK_LABEL[contract.risk] ?? contract.risk,
+          prepaidLostG: contract.prepaidG,
+          lines: contract.resolution.lineResults.map((line) => {
+            const grade = qualityGradeInfo(line.quality);
+            return {
+              name: this.ingredientCatalog?.find((entry) => entry.ingredientId === line.ingredientId)?.displayName ?? line.ingredientId,
+              iconPath: INGREDIENT_ICON_PATH[line.ingredientId] ?? "",
+              quantity: line.quantity,
+              quality: line.quality,
+              gradeLabel: grade.label,
+              gradeColor: grade.color,
+            };
+          }),
+        }));
+    };
+    this.offerNextDayOverlays = () => {
+      if (this.contractRevealOverlay.isOpen || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen) return false;
+      if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
+      const reveals = this.pendingContractReveals();
+      if (reveals.length > 0) {
+        const seen = readSeenReveals();
+        try {
+          storage?.setItem(REVEAL_SEEN_KEY, JSON.stringify([...seen, ...reveals.map((reveal) => reveal.key)].slice(-50)));
+        } catch {
+          // 저장 못 해도 공개 창은 보여 준다. 새로고침하면 한 번 더 뜰 뿐이다.
+        }
+        return this.contractRevealOverlay.open(reveals);
+      }
+      return this.offerRunUpgradeIfPending();
+    };
     this.offerRunUpgradeIfPending = () => {
-      if (!this.runUpgradeSystem || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen) return false;
+      if (!this.runUpgradeSystem || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen ||
+          this.contractRevealOverlay?.isOpen) return false;
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
       return this.upgradeCardOverlay.open(this.runUpgradeSystem.project(this.store.getSnapshot()));
     };
@@ -1418,7 +1483,7 @@ export class AppBootstrap {
       this.audioSystem?.startBgm();
       canvas.focus({ preventScroll: true });
       // "결과 보기"로 들어오면 끝난 캠페인의 최종 결과를 바로 보여 준다.
-      if (!this.showCampaignResult?.()) this.offerRunUpgradeIfPending?.();
+      if (!this.showCampaignResult?.()) this.offerNextDayOverlays?.();
       return Object.freeze({ ok: true, runtimePhase: this.store.runtimePhase });
     };
     this.closePanel = () => this.hub.closePanel();
@@ -1810,6 +1875,7 @@ export class AppBootstrap {
     this.settingsOverlay?.destroy();
     this.settlementOverlay?.destroy();
     this.upgradeCardOverlay?.destroy();
+    this.contractRevealOverlay?.destroy();
     this.onboardingGuide?.destroy();
     this.audioSystem?.destroy();
     if (this._interactionsBound) {

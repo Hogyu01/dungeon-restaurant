@@ -85,12 +85,24 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const { balance, recipes, ingredients } = content;
   const rng = createRng(seed);
   const priceOf = new Map(ingredients.map((entry) => [entry.ingredientId, entry.basePriceG]));
+  const distributionOf = new Map(ingredients.map((entry) => [entry.ingredientId, entry.qualityDistribution]));
+  // 시장에는 재료마다 그날 품질이 하나 붙는다. 같은 분포에서 뽑아 요리 품질(수량 가중 평균)을 만든다.
+  const sampleQuality = (distribution) => {
+    let roll = rng();
+    for (const bucket of distribution) {
+      if (roll < bucket.weight) return bucket.minQuality + Math.floor(rng() * (bucket.maxQuality - bucket.minQuality + 1));
+      roll -= bucket.weight;
+    }
+    const last = distribution[distribution.length - 1];
+    return last.minQuality;
+  };
   const dishes = recipes.map((recipe) => ({
     recipeId: recipe.recipeId,
     priceG: recipe.basePriceG,
     costG: Math.round(recipe.ingredientRequirements.reduce((sum, requirement) =>
       sum + priceOf.get(requirement.ingredientId) * requirement.quantity, 0) * (overrides.ingredientPriceMultiplier ?? 1)),
     threshold: recipe.unlock.type === "STARTING" ? 0 : recipe.unlock.reputationThreshold,
+    requirements: recipe.ingredientRequirements,
   })).map((dish) => ({ ...dish, marginG: dish.priceG - dish.costG }));
 
   const days = overrides.days ?? balance.campaign.days;
@@ -125,6 +137,12 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     const perfectRate = Math.min(0.98, skill.perfectRate + effects.timingMs / 1000);
     const timeoutRate = Math.max(0, skill.timeoutRate - effects.patienceMs / 100_000);
 
+    const dishQualityToday = new Map(menu.map((dish) => {
+      const total = dish.requirements.reduce((sum, requirement) => sum + requirement.quantity, 0);
+      const weighted = dish.requirements.reduce((sum, requirement) =>
+        sum + sampleQuality(distributionOf.get(requirement.ingredientId)) * requirement.quantity, 0);
+      return [dish.recipeId, Math.floor(weighted / total)];
+    }));
     let revenueG = 0;
     let costG = 0;
     let reputationDelta = 0;
@@ -153,6 +171,8 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       revenueG += calculateSalePriceG({
         menuPriceG: dish.priceG,
         priorSameRecipeSalesToday: prior,
+        dishQuality: overrides.ignoreQuality ? undefined
+          : Math.min(100, dishQualityToday.get(dish.recipeId) + (judgment === COOK_JUDGMENT.SUCCESS ? 10 : 0)),
         configuration: overrides.repeatPriceBp === undefined ? DIRECT_SERVICE_DEFAULTS
           : { ...DIRECT_SERVICE_DEFAULTS, repeatSalePriceBp: overrides.repeatPriceBp },
         upgradeEffects: { varietyLimitBonus: effects.variety },

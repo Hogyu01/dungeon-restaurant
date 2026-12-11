@@ -1063,3 +1063,85 @@ a:focus-visible,
   color: #b9aa96;
   font-size: 0.85rem;
 }
+
+/* 모험가 의뢰 결과 공개 */
+.contract-reveal-panel {
+  min-width: min(420px, 90vw);
+}
+
+.contract-reveal-status {
+  color: #d8c9b0;
+  min-height: 1.4em;
+}
+
+.contract-reveal-status.reveal-waiting {
+  animation: reveal-pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes reveal-pulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.contract-reveal-list {
+  list-style: none;
+  margin: 12px 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.reveal-item {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #4a4050;
+  border-radius: 8px;
+  background: #2a2430;
+}
+
+.reveal-item-in {
+  animation: reveal-pop 0.28s ease-out;
+}
+
+@keyframes reveal-pop {
+  from { transform: translateY(6px) scale(0.96); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.reveal-failure {
+  grid-template-columns: 1fr;
+  color: #e0a39a;
+}
+
+.reveal-icon {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.reveal-name {
+  color: #f1e6d2;
+  font-weight: 600;
+}
+
+.reveal-grade {
+  border: 1px solid;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.quality-grade {
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contract-reveal-status.reveal-waiting,
+  .reveal-item-in {
+    animation: none;
+  }
+}
