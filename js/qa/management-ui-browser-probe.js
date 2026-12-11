@@ -211,5 +211,14 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     .filter((result) => result.status === "FAIL")
     .map((result) => `${result.id}:${result.error}`)
     .join("|");
+  // 다른 QA 경로처럼 화면에도 결과를 남긴다(데이터 속성만으로는 사람이 확인하기 어렵다).
+  root.querySelector("#management-ui-qa-report")?.remove();
+  const section = root.createElement("section");
+  section.id = "management-ui-qa-report";
+  section.className = `qa-report qa-report--${report.status.toLowerCase()}`;
+  section.setAttribute("aria-live", "polite");
+  section.textContent = `Management UI: ${report.status} ${report.passed}/${report.total}` +
+    results.filter((result) => result.status === "FAIL").map((result) => ` · ${result.id}: ${result.error}`).join("");
+  root.body.append(section);
   return report;
 }
