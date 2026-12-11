@@ -27,7 +27,7 @@ import { createServiceTimerState, RUNTIME_PHASE } from "../domain/timer-state.js
 import { COOK_TRIGGER } from "../domain/timing-cook.js";
 import { TimerSystem } from "../domain/timer-system.js";
 import { registerSettlementSystem } from "../domain/settlement.js";
-import { createProgressionState, createUnlockCatalog } from "../domain/unlocks.js";
+import { createProgressionState, createUnlockCatalog, registerUnlockPublisher } from "../domain/unlocks.js";
 import { registerCashTransactionAPI } from "../domain/cash-transaction-api.js";
 
 const QA_GENERATION_ID = 29;
@@ -139,8 +139,10 @@ function createHarness({ recipes, facilities, ingredients, events, balance, gues
   const timerSystem = new TimerSystem({
     store, commandBus: bus, scheduler, directServiceSystem, menuSystem, serviceCleanupSystem, dayLoopController,
   });
+  const unlockPublisher = registerUnlockPublisher(bus);
   const campaignManager = new CampaignManager({
     store, commandBus: bus, campaignOutcomeSystem, dayInitializationSystem, contractSystem, dayLoopController,
+    unlockPublisher,
   });
   return {
     store, bus, marketSystem, contractSystem, menuSystem, dayLoopController, directServiceSystem,
@@ -214,6 +216,64 @@ async function runMinimalDayToSettlement(harness) {
     day: harness.store.getSnapshot().campaign.day,
   }));
   assert(settled.ok, `결산 실패: ${settled.code}`);
+}
+
+/**
+ * 시장 구매 → 메뉴 확정 → 주문·조리·서빙 1건 → 결산까지 실제 command로 하루를 끝낸다.
+ * 여러 날 이어서 돌려야 day 단위로 초기화돼야 하는 상태(sales, 재고 원가 대사)가 드러난다.
+ */
+async function playServedDay(harness, label, { fixedCostG = 0 } = {}) {
+  const day = harness.store.getSnapshot().campaign.day;
+  const offer = harness.store.getSnapshot().market.offers.find((candidate) => candidate.availableQuantity > 0);
+  assert(offer, `${label} 시장 재료가 없습니다.`);
+  const bought = await harness.marketSystem.purchaseOffer(commandInput(harness, `${label}:buy:${harness.store.revision}`, {
+    offerId: offer.offerId, quantity: 1, day,
+  }));
+  assert(bought.ok, `${label} 시장 구매 실패: ${bought.code}`);
+  const recipe = activeRecipe(harness.store.getSnapshot());
+  const edited = await harness.menuSystem.editEntry(commandInput(harness, `${label}:edit:${harness.store.revision}`, {
+    recipeId: recipe.recipeId, enabled: true, priceG: recipe.basePriceG, plannedQuantity: 1,
+  }));
+  assert(edited.ok, `${label} menu edit 실패: ${edited.code}`);
+  const confirmed = await harness.menuSystem.confirmPlan(commandInput(harness, `${label}:confirm:${harness.store.revision}`, { day }));
+  assert(confirmed.ok, `${label} menu confirm 실패: ${confirmed.code}`);
+  const started = await harness.dayLoopController.confirmServiceStart(commandInput(harness, `${label}:start:${harness.store.revision}`, { day }));
+  assert(started.ok, `${label} service start 실패: ${started.code}`);
+  const guestId = seedSeatedGuest(harness);
+  const order = await harness.orderSystem.createOrder(commandInput(harness, `${label}:order:${harness.store.revision}`, { guestId }));
+  assert(order.ok, `${label} order 실패: ${order.code}`);
+  const activeOrder = harness.store.getSnapshot().service.orders.find((candidate) => candidate.state === "ACTIVE");
+  const cook = await harness.directServiceSystem.startCook(commandInput(harness, `${label}:cook:${harness.store.revision}`, {
+    recipeId: activeOrder.recipeId, saleSlotId: activeOrder.saleSlotId, sourceOrderId: activeOrder.orderId, trigger: COOK_TRIGGER.PLAYER,
+  }));
+  assert(cook.ok, `${label} cook start 실패: ${cook.code}`);
+  const targetAtMs = harness.store.getSnapshot().service.timingCook.targetAtMs;
+  const completed = await harness.directServiceSystem.completeCook({
+    commandId: `${label}:cook-complete:${harness.store.revision}`,
+    expectedRevision: harness.store.revision,
+    generationId: harness.store.generationId,
+    issuedAtSimulationMs: targetAtMs,
+    payload: { inputAtMs: targetAtMs },
+  });
+  assert(completed.ok, `${label} cook complete 실패: ${completed.code}`);
+  const served = await harness.directServiceSystem.serve(commandInput(harness, `${label}:serve:${harness.store.revision}`, {
+    targetOrderId: activeOrder.orderId,
+  }));
+  assert(served.ok, `${label} serve 실패: ${served.code}`);
+  const durationMs = harness.store.getSnapshot().service.durationMs;
+  const transitionToken = harness.store.getSnapshot().service.settlementTransitionToken;
+  harness.timerSystem.armServiceTimer({ serviceToken: transitionToken, durationMs });
+  const zero = await harness.timerSystem.tick(harness.scheduler.simulationTimeMs + durationMs);
+  assert(zero.dispatched.length === 1 && zero.dispatched[0].result.ok, `${label} TIMER_ZERO 실패`);
+  const cleanup = await harness.timerSystem.runCleanupToCompletion({ transitionToken });
+  assert(cleanup.completion.ok, `${label} cleanup 실패: ${cleanup.completion.code}`);
+  const cashBeforeSettlement = harness.store.getSnapshot().economy.cashG;
+  const settled = await harness.settlementSystem.settleDay(commandInput(harness, `${label}:settle:${harness.store.revision}`, {
+    day, fixedCostG,
+  }));
+  assert(settled.ok, `${label} 결산 실패: ${settled.code} ${JSON.stringify(settled.diagnostics?.[0]?.details ?? {})}`);
+  const result = harness.store.getSnapshot().campaign.canonicalDayResults.find((candidate) => candidate.day === day);
+  return { day, recipe, result, cashBeforeSettlement };
 }
 
 async function runCase(id, description, validates, execute) {
@@ -547,6 +607,101 @@ export async function runCampaignProbe({ recipes, facilities, ingredients, event
       const contract = harness.store.getSnapshot().contracts.contracts.find((c) => c.contractId === contractId);
       assert(contract.status !== CONTRACT_STATUS.ACCEPTED_PENDING, `계약이 아직 pending입니다: ${contract.status}`);
       return { contractId, status: contract.status, resolutionDay };
+    },
+  ));
+
+  results.push(await runCase(
+    "multi-day-sales-reconciliation-fixed-cost",
+    "재료를 산 날이 이틀 이어져도 결산 대사가 통과하고, Day 2 판매가 막히지 않으며, 매일 고정비가 청구된다.",
+    "Regression: sales.day reset, cumulative inventory reconciliation, daily fixed cost",
+    async () => {
+      const harness = createHarness(base);
+      const fixedCostG = base.balance.economy.fixedCostG;
+      const day1 = await playServedDay(harness, "md1", { fixedCostG });
+      assert(day1.result.revenueG === day1.recipe.basePriceG, `Day 1 매출이 이상합니다: ${day1.result.revenueG}`);
+      assert(day1.result.fixedCostIncurredG === fixedCostG, `Day 1 고정비가 청구되지 않았습니다: ${day1.result.fixedCostIncurredG}`);
+      assert(harness.store.getSnapshot().economy.cashG === day1.cashBeforeSettlement - fixedCostG,
+        "Day 1 고정비만큼 현금이 줄지 않았습니다.");
+      const advance = await harness.campaignManager.advanceAfterSettlement();
+      assert(advance.ok && !advance.terminal, `Day 2로 넘어가지 못했습니다: ${JSON.stringify(advance)}`);
+      assert(harness.store.getSnapshot().sales.day === 2 && harness.store.getSnapshot().sales.soldQuantity === 0,
+        "Day 2 판매 집계가 새로 시작하지 않았습니다.");
+      const day2 = await playServedDay(harness, "md2", { fixedCostG });
+      assert(day2.result.revenueG === day2.recipe.basePriceG,
+        `Day 2 매출에 전날 매출이 섞였습니다: ${day2.result.revenueG}`);
+      assert(day2.result.fixedCostIncurredG === fixedCostG, "Day 2 고정비가 청구되지 않았습니다.");
+      return { day1RevenueG: day1.result.revenueG, day2RevenueG: day2.result.revenueG, fixedCostG };
+    },
+  ));
+
+  results.push(await runCase(
+    "unpaid-fixed-cost-becomes-arrears",
+    "가용 현금이 고정비보다 적으면 낸 만큼만 원장에 남고 모자란 금액은 연체가 된다.",
+    "Requirement 17 bankruptcy path via fixed cost",
+    async () => {
+      const harness = createHarness({ ...base, day: 4 });
+      const snapshot = harness.store.getSnapshot();
+      harness.store.commit({
+        ...snapshot,
+        economy: { ...snapshot.economy, cashG: 0, arrearsG: 0 },
+      }, { commandId: `qa:seed-no-cash:${harness.store.revision}`, expectedRevision: harness.store.revision });
+      await runMinimalDayToSettlement(harness);
+      const fixedCostG = base.balance.economy.fixedCostG;
+      // runMinimalDayToSettlement는 fixedCostG 없이 결산하므로, 고정비 청구는 별도 하루로 확인한다.
+      const advance = await harness.campaignManager.advanceAfterSettlement();
+      assert(advance.ok && !advance.terminal, `day 진행 실패: ${JSON.stringify(advance)}`);
+      const before = harness.store.getSnapshot().economy;
+      assert(before.cashG === 0, "현금이 0이 아닙니다.");
+      const recipe = activeRecipe(harness.store.getSnapshot());
+      await harness.menuSystem.editEntry(commandInput(harness, `ar:edit:${harness.store.revision}`, {
+        recipeId: recipe.recipeId, enabled: true, priceG: recipe.basePriceG, plannedQuantity: 1,
+      }));
+      await harness.menuSystem.confirmPlan(commandInput(harness, `ar:confirm:${harness.store.revision}`, { day: 5 }));
+      await harness.dayLoopController.confirmServiceStart(commandInput(harness, `ar:start:${harness.store.revision}`, { day: 5 }));
+      const durationMs = harness.store.getSnapshot().service.durationMs;
+      const transitionToken = harness.store.getSnapshot().service.settlementTransitionToken;
+      harness.timerSystem.armServiceTimer({ serviceToken: transitionToken, durationMs });
+      await harness.timerSystem.tick(harness.scheduler.simulationTimeMs + durationMs);
+      await harness.timerSystem.runCleanupToCompletion({ transitionToken });
+      const settled = await harness.settlementSystem.settleDay(commandInput(harness, `ar:settle:${harness.store.revision}`, {
+        day: 5, fixedCostG,
+      }));
+      assert(settled.ok, `결산 실패: ${settled.code}`);
+      const after = harness.store.getSnapshot();
+      assert(after.economy.arrearsG === fixedCostG, `못 낸 고정비가 연체로 남지 않았습니다: ${after.economy.arrearsG}`);
+      const result = after.campaign.canonicalDayResults.find((candidate) => candidate.day === 5);
+      assert(result.fixedCostIncurredG === fixedCostG && result.endingArrearsG === fixedCostG,
+        "결산 결과에 고정비·연체가 반영되지 않았습니다.");
+      return { arrearsG: after.economy.arrearsG };
+    },
+  ));
+
+  results.push(await runCase(
+    "reputation-unlock-published-next-planning",
+    "평판 기준을 넘어 쌓인 해금은 다음 날 Planning에 들어갈 때 실제 레시피로 열린다.",
+    "Regression: unlock publication wiring",
+    async () => {
+      const harness = createHarness(base);
+      const snapshot = harness.store.getSnapshot();
+      const descriptor = snapshot.progression.unlockCatalog.find((entry) => entry.kind === "RECIPE" &&
+        !snapshot.recipes.unlockedRecipeIds.includes(entry.targetId));
+      assert(descriptor, "잠긴 레시피 해금이 카탈로그에 없습니다.");
+      harness.store.commit({
+        ...snapshot,
+        progression: {
+          ...snapshot.progression,
+          pendingUnlocks: [{ ...descriptor, causeId: "qa.campaign.unlock-cause", crossedDay: 1, availablePlanningDay: 2 }],
+        },
+      }, { commandId: `qa:seed-pending-unlock:${harness.store.revision}`, expectedRevision: harness.store.revision });
+      await runMinimalDayToSettlement(harness);
+      const advance = await harness.campaignManager.advanceAfterSettlement();
+      assert(advance.ok && !advance.terminal, `Day 2로 넘어가지 못했습니다: ${JSON.stringify(advance)}`);
+      const after = harness.store.getSnapshot();
+      assert(after.recipes.unlockedRecipeIds.includes(descriptor.targetId), "다음 날에도 레시피가 열리지 않았습니다.");
+      assert(after.progression.pendingUnlocks.length === 0, "공개된 해금이 pending에 남아 있습니다.");
+      assert(after.menu.draftEntries.some((entry) => entry.recipeId === descriptor.targetId),
+        "새 레시피가 메뉴 초안에 들어가지 않았습니다.");
+      return { unlockedRecipeId: descriptor.targetId, published: advance.publishedUnlocks.length };
     },
   ));
 
