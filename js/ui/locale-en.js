@@ -258,7 +258,7 @@ export const EN_STRINGS = Object.freeze({
   "지금 꺼내기": "Take it out",
   "조리를 완료하지 못했습니다. ({0})": "Couldn't finish cooking. ({0})",
   "완성된 요리를 들고 있습니다. 카운터에서 손님을 선택해 서빙하세요.": "You're holding a finished dish. Take it to the guest's table.",
-  "접수된 주문이 없습니다. 앉은 손님 가까이에서 상호작용하세요.": "No orders yet. Interact near a seated guest.",
+  "아직 주문이 없습니다. 손님은 자리에 앉으면 바로 주문해요.": "No orders yet. Guests order as soon as they sit.",
   "서빙할 손님": "Guests to serve",
   "들고 있는 완성 요리가 없습니다. 화로에서 먼저 조리하세요.": "You're not holding a dish. Cook one at the hearth first.",
   "현재 요리: {0}": "Holding: {0}",

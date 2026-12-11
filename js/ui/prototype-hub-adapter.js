@@ -775,7 +775,7 @@ function renderStovePanel(app, bodyEl, root) {
   }
   if (activeOrders.length === 0) {
     const empty = root.createElement("li");
-    empty.textContent = t("접수된 주문이 없습니다. 앉은 손님 가까이에서 상호작용하세요.");
+    empty.textContent = t("아직 주문이 없습니다. 손님은 자리에 앉으면 바로 주문해요.");
     list.append(empty);
   }
   bodyEl.append(list);
