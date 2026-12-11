@@ -89,6 +89,7 @@ export class PanelManager {
     this.activeSemantic = semantic;
     this.openState = true;
     this.title.textContent = label ?? resolved.label;
+    this.activeRenderContent = typeof renderContent === "function" ? renderContent : null;
     if (typeof renderContent === "function") {
       this.body.textContent = "";
       this.overlay.querySelector(".panel")?.classList.add("panel--rich");
@@ -134,7 +135,24 @@ export class PanelManager {
     this.body.append(resultLine);
   }
 
+  /** Redraws a rich panel in place, for when the game state under it changed. */
+  refresh() {
+    if (!this.openState || !this.activeRenderContent) return false;
+    const focused = this.root.activeElement;
+    const hadFocusInside = this.body.contains(focused);
+    const focusedAction = hadFocusInside ? focused?.dataset?.serviceAction ?? null : null;
+    this.body.textContent = "";
+    this.activeRenderContent(this.body, this.root);
+    if (!hadFocusInside) return true;
+    const sameAction = focusedAction
+      ? this.body.querySelector(`[data-service-action="${focusedAction}"]`)
+      : null;
+    (sameAction ?? this.body.querySelector("button:not([disabled])") ?? this.closeButton)?.focus?.({ preventScroll: true });
+    return true;
+  }
+
   close({ returnFocus = true } = {}) {
+    this.activeRenderContent = null;
     const previous = this.snapshot();
     this.activeZoneId = null;
     this.activeSemantic = null;

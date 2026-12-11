@@ -22,7 +22,7 @@ import {
   CanvasRectAdapter,
   InputTransform,
 } from "../world/input-transform.js";
-import { WorldInteractionRouter } from "../world/interaction-router.js";
+import { WORLD_INTERACTION_ROUTE, WorldInteractionRouter } from "../world/interaction-router.js";
 import {
   PLAYER_MOVEMENT_STEP_MILLI_PX,
   PlayerController,
@@ -680,6 +680,14 @@ function cookStartFailureMessage(code) {
   return messageByCode[code] ?? t("조리를 시작하지 못했습니다. ({0})", code ?? "UNKNOWN");
 }
 
+// Players saw raw guest ids like "0000000000" here; name the guest the way the order list does.
+function guestLabel(app, guestId) {
+  const snapshot = app.store.getSnapshot();
+  const archetypeId = (snapshot.service?.plans ?? []).find((plan) => plan.guestId === guestId)?.archetypeId;
+  const name = (app.guestCatalog ?? []).find((guest) => guest.guestArchetypeId === archetypeId)?.displayName;
+  return name ? t(name) : t("손님");
+}
+
 function renderStovePanel(app, bodyEl, root) {
   bodyEl.textContent = "";
   const composition = createRuntimeComposition(app);
@@ -761,7 +769,7 @@ function renderStovePanel(app, bodyEl, root) {
     });
     const line = root.createElement("li");
     const label = root.createElement("span");
-    label.textContent = t("{0} · 손님 {1}", recipeName(app, order.recipeId), order.guestId.split(":").at(-1));
+    label.textContent = t("{0} · {1}", recipeName(app, order.recipeId), guestLabel(app, order.guestId));
     line.append(label, button);
     list.append(line);
   }
@@ -813,7 +821,7 @@ function renderCounterPanel(app, bodyEl, root) {
     });
     const line = root.createElement("li");
     const label = root.createElement("span");
-    label.textContent = t("{0} · 손님 {1}", recipeName(app, order.recipeId), order.guestId.split(":").at(-1));
+    label.textContent = t("{0} · {1}", recipeName(app, order.recipeId), guestLabel(app, order.guestId));
     line.append(label, button);
     list.append(line);
   }
@@ -958,10 +966,18 @@ export class PrototypeHubAdapter {
       panelOpenProvider: () => this.panelManager.isOpen,
       canvasActiveProvider: () => this.inputActive,
       onMovement: (logical) => this.controller.setDirectionHeld(logical.direction, logical.held),
-      onAction: (logical) => this.routeInteractionAction({
-        inputSource: logical.source,
-        inputWorldPoint: logical.worldPoint,
-      }),
+      onAction: (logical) => {
+        const route = this.routeInteractionAction({
+          inputSource: logical.source,
+          inputWorldPoint: logical.worldPoint,
+        });
+        // Stations open when you walk in. After closing one, players press the action key
+        // where they stand and expect it to open again, instead of stepping out and back.
+        if (route?.route === WORLD_INTERACTION_ROUTE.NO_INTERACTION && logical.worldPoint == null) {
+          this.reopenStationUnderPlayer();
+        }
+        return route;
+      },
       onPointerWorld: (logical) => this.#publishPointerWorld(logical),
       onTransformError: (failure) => this.#publishInputTransformError(failure),
       onClearMovement: () => this.clearMovementInput(),
@@ -1121,6 +1137,18 @@ export class PrototypeHubAdapter {
     });
   }
 
+  /** Opens the station panel for the zone the player is standing in, if any. */
+  reopenStationUnderPlayer() {
+    if (this.panelManager.isOpen) return false;
+    const occupancy = this.controller.snapshot().staticZoneOccupancy ?? {};
+    const zoneId = Object.keys(occupancy).find((id) => occupancy[id]?.inside);
+    if (!zoneId) return false;
+    const presentation = this.zonePresentations.find((zone) => zone.zoneId === zoneId);
+    if (!presentation) return false;
+    this.openPanel(presentation);
+    return true;
+  }
+
   closePanel({ returnFocus = true } = {}) {
     const activeZoneId = this.panelManager.activeZoneId;
     if (activeZoneId) this.controller.dismissZone(activeZoneId);
@@ -1258,6 +1286,7 @@ export class PrototypeHubAdapter {
       const snapshot = app.store.getSnapshot();
       runtimeSnapshot = snapshot;
       this.#syncGuestOrderTargets(snapshot);
+      this.#refreshServicePanel(snapshot);
       updateCampaignHud(this.root, {
         day: snapshot.campaign.day,
         totalDays: 14,
@@ -1397,6 +1426,34 @@ export class PrototypeHubAdapter {
       this.#orderPatienceTotals.set(order.orderId, totalMs);
     }
     return totalMs > 0 ? Math.max(0, Math.min(1, remainingMs / totalMs)) : 0;
+  }
+
+  #servicePanelSignature = null;
+
+  // The hearth and pass panels list orders. Guests come and go while a panel is open, so a
+  // stale list made "Start cooking" fail with a link mismatch. Redraw when the orders change.
+  #refreshServicePanel(snapshot) {
+    const semantic = this.panelManager.isOpen ? this.panelManager.activeSemantic : null;
+    if (semantic !== "stove" && semantic !== "counter") {
+      this.#servicePanelSignature = null;
+      return;
+    }
+    const cookState = snapshot.service?.timingCook?.state ?? "";
+    // While a cook is running the panel is a timing bar; redrawing it then would steal the key focus.
+    const signature = cookState === TIMING_COOK_STATE.RUNNING_ESCROW ? `${semantic}|${cookState}` : [
+      semantic,
+      (snapshot.service?.orders ?? []).filter((order) => order.state === ACTIVE_ORDER_STATE.ACTIVE)
+        .map((order) => `${order.orderId}:${order.saleSlotId}`).join(","),
+      snapshot.service?.carriedDishId ?? "",
+      cookState,
+    ].join("|");
+    if (this.#servicePanelSignature === null) {
+      this.#servicePanelSignature = signature;
+      return;
+    }
+    if (signature === this.#servicePanelSignature) return;
+    this.#servicePanelSignature = signature;
+    this.panelManager.refresh?.();
   }
 
   #processZoneTransitions(transitions) {
