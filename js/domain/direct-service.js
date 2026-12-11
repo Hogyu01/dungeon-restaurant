@@ -96,7 +96,21 @@ export const DIRECT_SERVICE_DEFAULTS = Object.freeze({
   // 같은 요리를 하루에 이만큼 판 뒤부터는 손님이 질려서 평판이 오르지 않는다.
   // 마진 좋은 요리 하나만 파는 전략을 막고, 메뉴를 넓히게 하려는 규칙.
   varietyReputationSalesPerRecipe: 3,
+  // 그 한도를 넘긴 같은 요리는 손님이 질려서 제값을 다 내지 않는다(만분율). 돈으로도 메뉴를 넓히게 한다.
+  repeatSalePriceBp: 6_000,
 });
+
+/** 오늘 같은 요리를 이미 몇 번 팔았는지에 따라 이번 판매로 받는 돈을 정한다. */
+export function calculateSalePriceG({
+  menuPriceG,
+  priorSameRecipeSalesToday,
+  configuration = DIRECT_SERVICE_DEFAULTS,
+  upgradeEffects = ZERO_RUN_UPGRADE_EFFECTS,
+}) {
+  const varietyLimit = configuration.varietyReputationSalesPerRecipe + (upgradeEffects.varietyLimitBonus ?? 0);
+  if (priorSameRecipeSalesToday < varietyLimit) return menuPriceG;
+  return Math.max(1, Math.floor((menuPriceG * configuration.repeatSalePriceBp) / 10_000));
+}
 
 /** 오늘 같은 요리를 이미 몇 번 팔았는지에 따라 이번 판매의 평판 변화를 정한다. */
 export function calculateSaleReputationDelta({
@@ -255,13 +269,16 @@ function normalizeConfiguration(configuration = {}) {
     perfectCookReputationBonus: configuration.perfectCookReputationBonus ?? DIRECT_SERVICE_DEFAULTS.perfectCookReputationBonus,
     varietyReputationSalesPerRecipe: configuration.varietyReputationSalesPerRecipe ??
       DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe,
+    repeatSalePriceBp: configuration.repeatSalePriceBp ?? DIRECT_SERVICE_DEFAULTS.repeatSalePriceBp,
   };
   if (normalized.wrongServePenaltyMs !== DIRECT_SERVICE_DEFAULTS.wrongServePenaltyMs ||
       normalized.reactionDurationMs !== ORDER_REACTION_DURATION_MS ||
       !Number.isSafeInteger(normalized.saleReputationDelta) ||
       !Number.isSafeInteger(normalized.perfectCookReputationBonus) ||
       !Number.isSafeInteger(normalized.varietyReputationSalesPerRecipe) ||
-      normalized.varietyReputationSalesPerRecipe < 1) {
+      normalized.varietyReputationSalesPerRecipe < 1 ||
+      !Number.isSafeInteger(normalized.repeatSalePriceBp) ||
+      normalized.repeatSalePriceBp < 1 || normalized.repeatSalePriceBp > 10_000) {
     const error = new TypeError(MESSAGE_BY_CODE.INVALID_DIRECT_SERVICE_CONFIGURATION);
     error.code = "INVALID_DIRECT_SERVICE_CONFIGURATION";
     error.details = normalized;
@@ -968,6 +985,15 @@ export function planMatchingSale(context, payload, configuration = {}) {
   }
   const ids = allocateIds(context, ["saleId:tx", "cogsMovementId:tx", "causeId:cause"]);
   if (!ids.ok) return ids;
+  const upgradeEffects = aggregateRunUpgradeEffects(context.extensions);
+  const priorSameRecipeSalesToday = context.sales.sales
+    .filter((sale) => sale.recipeId === target.plan.order.recipeId).length;
+  const salePriceG = calculateSalePriceG({
+    menuPriceG: menuEntry.plan.entry.priceG,
+    priorSameRecipeSalesToday,
+    configuration: config,
+    upgradeEffects,
+  });
 
   const service = cloneValue(context.service);
   const saleSlots = cloneValue(context.saleSlots);
@@ -984,7 +1010,7 @@ export function planMatchingSale(context, payload, configuration = {}) {
     category: LEDGER_CATEGORY.SALE,
     type: LEDGER_TYPE.SALE_REVENUE,
     direction: LEDGER_DIRECTION.INFLOW,
-    amountG: menuEntry.plan.entry.priceG,
+    amountG: salePriceG,
     causeId: ids.plan.causeId,
   }, RUNTIME_PHASE.SERVICE);
   if (!cash.ok) return cash;
@@ -1010,15 +1036,13 @@ export function planMatchingSale(context, payload, configuration = {}) {
     elapsedMs: 0,
     durationMs: config.reactionDurationMs,
   };
-  const priorSameRecipeSalesToday = context.sales.sales
-    .filter((sale) => sale.recipeId === order.recipeId).length;
   const reputation = applyReputationCauseToDraft(campaign, progression, {
     causeId: ids.plan.causeId,
     delta: calculateSaleReputationDelta({
       priorSameRecipeSalesToday,
       cookJudgment: timingCook.judgment,
       configuration: config,
-      upgradeEffects: aggregateRunUpgradeEffects(context.extensions),
+      upgradeEffects,
     }),
   });
   if (!reputation.ok) return reputation;
@@ -1033,7 +1057,7 @@ export function planMatchingSale(context, payload, configuration = {}) {
     recipeId: order.recipeId,
     dishId: carried.plan.dish.dishId,
     saleSlotId: order.saleSlotId,
-    priceG: menuEntry.plan.entry.priceG,
+    priceG: salePriceG,
     bookCostG: carried.plan.dish.bookCostG,
     quality: carried.plan.dish.quality,
     cookJudgment: timingCook.judgment,

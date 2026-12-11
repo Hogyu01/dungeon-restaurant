@@ -619,7 +619,7 @@ const BALANCE_CONFIG_SCHEMA = {
       properties: {
         days: { type: "integer", const: 14 },
         startCashG: { type: "integer", const: 300 },
-        startDebtG: { type: "integer", const: 1200 },
+        startDebtG: { type: "integer", const: 2400 },
         startReputation: { type: "integer", const: 30, format: "quality" },
         targetReputation: { type: "integer", const: 70, format: "quality" },
       },
@@ -635,9 +635,13 @@ const BALANCE_CONFIG_SCHEMA = {
     },
     economy: {
       type: "object",
-      required: ["fixedCostG"],
+      required: ["fixedCostG", "fixedCostGrowthG"],
       additionalProperties: false,
-      properties: { fixedCostG: { type: "integer", const: 20, minimum: 20, maximum: 80 } },
+      properties: {
+        fixedCostG: { type: "integer", const: 20, minimum: 20, maximum: 80 },
+        // 날마다 고정비가 이만큼 오른다. 뒤쪽 날에도 돈 압박이 남게 하려는 값.
+        fixedCostGrowthG: { type: "integer", const: 6, minimum: 0, maximum: 20 },
+      },
     },
     service: {
       type: "object",

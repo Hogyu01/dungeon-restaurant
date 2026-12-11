@@ -4,7 +4,7 @@
   "campaign": {
     "days": 14,
     "startCashG": 300,
-    "startDebtG": 1200,
+    "startDebtG": 2400,
     "startReputation": 30,
     "targetReputation": 70
   },
@@ -13,7 +13,8 @@
     "consecutiveArrearsThreshold": 2
   },
   "economy": {
-    "fixedCostG": 20
+    "fixedCostG": 20,
+    "fixedCostGrowthG": 6
   },
   "service": {
     "durationMs": 180000,
