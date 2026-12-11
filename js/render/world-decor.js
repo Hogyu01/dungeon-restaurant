@@ -57,6 +57,8 @@ export const KITCHEN_TILES = Object.freeze({ x0: 1, y0: 1, x1: 12, y1: 4 });
 export const RUGS = Object.freeze([
   Object.freeze({ x: 13.25, y: 5.25, width: 14.5, height: 3.5 }),
   Object.freeze({ x: 13.25, y: 10.25, width: 14.5, height: 3.5 }),
+  // 입구 문(3, 19)에서 홀로 이어지는 긴 깔개. 손님이 들어오는 길을 눈으로 보여 준다.
+  Object.freeze({ x: 2.5, y: 11, width: 2, height: 7 }),
 ]);
 
 const WARM = 0xff9a3c;
@@ -87,6 +89,13 @@ export const DECOR = Object.freeze({
     { art: "barrel", x: 1, y: 8 },
     { art: "sack", x: 1, y: 9 },
     { art: "plant", x: 1, y: 18 },
+    // 홀 가장자리(벽에 붙은 칸)만 채워 빈 바닥이 덜 휑하게 한다. 테이블·동선 칸은 비워 둔다.
+    { art: "plant", x: 28, y: 9 },
+    { art: "crate", x: 1, y: 13 },
+    { art: "barrel", x: 1, y: 14 },
+    { art: "plant", x: 12, y: 18 },
+    { art: "barrel", x: 20, y: 18 },
+    { art: "sack", x: 21, y: 18 },
     { art: "doormat", x: 3, y: 18, flat: true },
     // 닫힌 확장 구역(타일 26~28, 14~18): 공사 중인 창고처럼 보이게 쌓아 둔다.
     { art: "crate", x: 26, y: 15 },
@@ -100,8 +109,11 @@ export const DECOR = Object.freeze({
   doors: Object.freeze([{ art: "door", x: 3, y: 19 }]),
   lights: Object.freeze([
     ...[7, 12.5, 17.5, 27.5].map((x) => ({ x: x + 0.5, y: 0.3, color: WARM, radius: 4.6, strength: 0.55 })),
-    { x: 5.5, y: 2.5, color: FIRE, radius: 3.4, strength: 0.5 },
+    { x: 5.5, y: 2.5, color: FIRE, radius: 3.4, strength: 0.5, pulse: true },
     ...[15, 20, 25].map((x) => ({ x: x + 0.5, y: 0.6, color: MOON, radius: 2.4, strength: 0.18 })),
+    // 홀 아래쪽이 너무 어둡지 않게 깔아 주는 은은한 난롯빛(반사광).
+    { x: 9, y: 15.5, color: WARM, radius: 7, strength: 0.14 },
+    { x: 21, y: 16.5, color: WARM, radius: 6, strength: 0.1 },
   ]),
   candleLight: Object.freeze({ color: CANDLE, radius: 1.9, strength: 0.32 }),
 });

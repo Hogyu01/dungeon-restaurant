@@ -589,11 +589,16 @@ input[type="range"] {
   border: 1px solid rgba(224, 104, 92, 0.45);
 }
 
-.hud-stat.is-bumped {
+.campaign-hud .is-bumped,
+.campaign-hud .is-dropped {
+  display: inline-block;
+}
+
+.campaign-hud .is-bumped {
   animation: hud-bump 0.5s ease-out;
 }
 
-.hud-stat.is-dropped {
+.campaign-hud .is-dropped {
   animation: hud-drop 0.5s ease-out;
 }
 
@@ -896,7 +901,7 @@ input[type="range"] {
 /* 주문 쪽지: 압정으로 꽂은 양피지 */
 .hud-order-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   gap: 14px 10px;
   margin: 0;
   padding: 6px 2px 2px;
