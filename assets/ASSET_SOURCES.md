@@ -157,17 +157,47 @@ assets/
 
 ## 효과음·배경음악 — `assets/generated/audio/` (2026-12-11, 프로젝트 자체 제작)
 
-녹음이나 외부 샘플 없이 `tools/asset-gen/synth-audio.mjs`가 사인파와 시드 고정 노이즈로 합성한 16비트 모노 WAV(22,050Hz)다. 난수·시간을 쓰지 않아 다시 돌리면 바이트 단위로 같은 파일이 나온다. `npm run assets:audio`로 만들고, `tools/validate-audio-assets.mjs`가 다시 합성해 해시를 비교한다.
+녹음, 외부 샘플, 사운드폰트, 음악 생성 모델 없이 `tools/audio-gen/`의 파이썬 코드(numpy·scipy)가 작곡·합성·믹스·마스터링하고 ffmpeg(libvorbis)로 OGG에 담았다. 선율·화성·편곡은 `tools/audio-gen/tracks.py`에 악보로 직접 적었고, 악기는 `instruments.py`에서 Karplus-Strong 현(류트·하프·피치카토·콘트라베이스), 가산 합성 관악기(플루트·오카리나·틴휘슬·아코디언), 비조화 배음 타악기(오르골·첼레스타·글로켄슈필·마림바·종), 합성 북으로 만든다. 잔향은 합성 임펄스 응답 컨볼루션이다. 시드를 고정해 다시 돌리면 같은 소리가 나온다. `npm run assets:audio`(= `python3 tools/audio-gen/build.py`)로 만들고 `index.json`에 측정값이 같이 적힌다.
 
+- 형식: 배경음악·결과곡은 스테레오 44.1 kHz OGG Vorbis(q3, 약 112 kbps), 효과음은 모노 OGG(q4). 전체 4.6 MB.
+- 음량: 배경음악 -16 LUFS(통합), 트루피크 -1.5 dBTP 이하. 반복곡은 꼬리를 곡 앞으로 감아 렌더해 이음매가 없고, 런타임이 `loopEnd`를 정확한 샘플 길이로 지정한다(Chromium 디코더가 끝에 붙이는 패딩을 건너뛰기 위해).
 - 라이선스: PROJECT_OWNED (팀 소유, 외부 라이선스 없음)
-- AI 활용 고지: 합성 코드는 Claude(Anthropic, Claude Code)가 작성했다. 음악·음성 생성 모델은 쓰지 않았다.
-- 검수: 형식, 음량(찢어짐 없음), 앞뒤 딸깍 소리, 배경음악 반복 이음매, 결정적 생성은 자동 검사. **사람이 들어 보는 검수는 아직 안 했다** (`reports/evidence/audio-review.json` 상태 `PENDING_HUMAN_LISTENING`).
+- AI 활용 고지: 작곡·합성 코드는 Claude(Anthropic, Claude Code)가 작성했다. 음악·음성 생성 모델은 쓰지 않았다.
+- 검수: 라우드니스, 트루피크, 반복 이음매, 2–5 kHz(귀 피로 대역) 비율, 효과음 앞뒤 딸깍 소리는 `tools/validate-audio-assets.mjs`가 자동 검사하고, ffmpeg가 있으면 파일을 직접 디코딩해 다시 잰다. 귀 대신 `tools/audio-gen/analyze.py`로 스펙트로그램을 그려 확인했다. **사람이 들어 보는 검수는 아직 안 했다** (`reports/evidence/audio-review.json` 상태 `PENDING_HUMAN_LISTENING`).
 
-| 파일 | 언제 | 소리 |
-|---|---|---|
-| `sfx-purchase.wav` | 시장에서 재료 구매 | 동전 세 번 짤랑 |
-| `sfx-cook-success.wav` | 요리 성공 | 지글 소리 뒤 올라가는 아르페지오 |
-| `sfx-cook-failure.wav` | 요리 실패 | 연기 빠지는 소리와 내려가는 "뿌우" |
-| `sfx-order-complete.wav` | 손님에게 판매 | 동전 소리와 두 번 울리는 종 |
-| `sfx-settlement.wav` | 하루 정산 | 짧은 팡파레 |
-| `bgm-tavern.wav` | 영업 내내 반복 | 가 단조 8마디(19.2초) 류트·오카리나·북 |
+### 배경음악
+
+| 파일 | 언제 | 길이·크기 | 곡 |
+|---|---|---|---|
+| `music-title.ogg` | 시작 화면 | 72.0초 · 946KB | 라장조 3/4 왈츠 100bpm 40마디. 하프 아르페지오 위 플루트 주제, B부에서 현 패드·오카리나·합창이 부풀었다 돌아온다 |
+| `music-planning.ogg` | 준비 시간(길드 게시판·시장·메뉴) | 87.3초 · 1087KB | 바장조 4/4 88bpm 가벼운 스윙 32마디. 류트 핑거피킹, 콘트라베이스, 아코디언, 오카리나, 마지막엔 마림바가 겹친다 |
+| `music-service.ogg` | 영업 시간 | 73.8초 · 877KB | 사장조 6/8 지그(점4분음표=104) 64마디. 첫 바퀴는 아코디언, 두 번째는 틴휘슬이 선율. 류트 뒷박·보드란·탬버린 |
+| `music-rush.ogg` | 영업 중 '손님 몰림' 구간 | 54.9초 · 698KB | 마단조 4/4 140bpm 32마디. 피치카토 오스티나토, 16분 북, 엇박 아코디언, 빠른 플루트, 후반엔 째깍 우드블록 |
+| `music-settlement.ogg` | 정산·결과 | 53.3초 · 694KB | 다장조 4/4 72bpm 16마디. 오르골 선율, 하프, 현 패드, 오카리나 대선율 |
+| `stinger-victory.ogg` | 캠페인 승리 결과 창 | 10.4초 · 108KB | 라장조 하프 글리산도, 플루트·휘슬 팡파레, 글로켄슈필로 마무리 |
+| `stinger-bankruptcy.ogg` | 파산·목표 미달 결과 창 | 11.7초 · 111KB | 라단조. 태엽이 풀리듯 느려지는 오르골과 낮은 현 패드 |
+
+### 효과음
+
+| 파일 | 언제 | 길이 | 소리 |
+|---|---|---|---|
+| `sfx-ui-click.ogg` | 버튼 누름 | 0.09초 | 나무를 톡 두드리는 짧은 소리 |
+| `sfx-ui-hover.ogg` | 버튼 위에 마우스 올림 | 0.06초 | 아주 작은 톡 |
+| `sfx-panel-open.ogg` | 설비 창·대화 창 열림 | 0.42초 | 종이 스치는 소리와 올라가는 하프 두 음 |
+| `sfx-panel-close.ogg` | 창 닫힘 | 0.36초 | 내려가는 하프 두 음 |
+| `sfx-order-arrive.ogg` | 손님 주문 들어옴 | 0.95초 | 카운터 종 '딩' |
+| `sfx-cook-start.ogg` | 조리 시작 | 0.75초 | 팬에 올리는 '툭'과 지글거림 |
+| `sfx-cook-perfect.ogg` | 타이밍 완벽 요리 | 1.05초 | 반짝이는 첼레스타 아르페지오 |
+| `sfx-cook-success.ogg` | 요리 성공(보통) | 0.60초 | 마림바 두 음 올라감 |
+| `sfx-cook-failure.ogg` | 요리 실패 | 0.80초 | 연기 '퓨'와 내려가는 마림바 |
+| `sfx-order-complete.ogg` | 손님에게 판매 | 0.70초 | 접시 '쨍'과 동전 |
+| `sfx-coin.ogg` | (예비) 돈 들어옴 | 0.45초 | 동전 두 개 |
+| `sfx-purchase.ogg` | 시장에서 재료 구매 | 0.60초 | 동전 세 개와 주머니 |
+| `sfx-upgrade.ogg` | 시설 확장 | 1.20초 | 망치 두 번과 올라가는 종 |
+| `sfx-card-pick.ogg` | 업그레이드 카드·계약 선택 | 1.00초 | 카드 스침과 반짝이는 화음 |
+| `sfx-guest-angry.ogg` | 기다리다 화난 손님 | 0.70초 | '흥!' 콧소리 |
+| `sfx-reputation-up.ogg` | 완벽 요리 판매로 평판 상승, 해금 | 0.75초 | 올라가는 글로켄슈필 세 음 |
+| `sfx-reputation-down.ogg` | 잘못 낸 음식을 끝내 못 바꿈 | 0.75초 | 내려가는 오르골 두 음 |
+| `sfx-order-fail.ogg` | 잘못된 서빙, 품절, 버린 음식 | 0.42초 | 나무 '퉁' |
+| `sfx-day-start.ogg` | 영업 시작 | 1.60초 | 문 종소리와 내려가는 가게 종 |
+| `sfx-settlement.ogg` | 하루 정산 | 1.90초 | 따뜻한 마침 징글 |

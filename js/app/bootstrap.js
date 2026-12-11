@@ -69,7 +69,11 @@ import { PixiSceneAdapter } from "../render/pixi-scene-adapter.js";
 import { GuestMotionTracker } from "../render/guest-motion-tracker.js";
 import { VfxSystem } from "../render/vfx-system.js";
 import { AudioSystem } from "../infrastructure/audio-system.js";
-import { AUDIO_CUE, MUST_CUE_EVENT_BINDINGS } from "../infrastructure/audio-cues.js";
+import {
+  AUDIO_ASSET_PATHS, EXTENDED_CUE_EVENT_BINDINGS, MUSIC_LOOP_END_SEC, MUSIC_TRACK, MUST_CUE_EVENT_BINDINGS,
+} from "../infrastructure/audio-cues.js";
+import { AudioDirector } from "./audio-director.js";
+import { installUiSounds } from "../ui/ui-sounds.js";
 import { CreditsShell } from "../ui/credits-shell.js";
 import { ErrorScreen } from "../ui/error-screen.js";
 import {
@@ -1236,19 +1240,38 @@ export class AppBootstrap {
           storage: win?.localStorage ?? null,
         });
         this.audioSystem.resumeOnFirstGesture(win);
-        Promise.all([
-          this.audioSystem.registerBgm("assets/generated/audio/bgm-tavern.wav"),
-          this.audioSystem.registerCue(AUDIO_CUE.PURCHASE, "assets/generated/audio/sfx-purchase.wav"),
-          this.audioSystem.registerCue(AUDIO_CUE.COOK_SUCCESS, "assets/generated/audio/sfx-cook-success.wav"),
-          this.audioSystem.registerCue(AUDIO_CUE.COOK_FAILURE, "assets/generated/audio/sfx-cook-failure.wav"),
-          this.audioSystem.registerCue(AUDIO_CUE.ORDER_COMPLETE, "assets/generated/audio/sfx-order-complete.wav"),
-          this.audioSystem.registerCue(AUDIO_CUE.SETTLEMENT, "assets/generated/audio/sfx-settlement.wav"),
-        ]).catch(() => undefined);
-        for (const eventType of Object.keys(MUST_CUE_EVENT_BINDINGS)) {
+        // 효과음을 먼저, 그다음 타이틀 곡, 나머지 곡은 뒤에서 천천히 불러온다.
+        const musicIds = new Set(Object.values(MUSIC_TRACK));
+        const loadSfx = Object.entries(AUDIO_ASSET_PATHS)
+          .filter(([id]) => id.startsWith("sfx."))
+          .map(([id, url]) => this.audioSystem.registerCue(id, url));
+        const loadStingers = Object.entries(AUDIO_ASSET_PATHS)
+          .filter(([id]) => id.startsWith("stinger."))
+          .map(([id, url]) => this.audioSystem.registerCue(id, url));
+        const loadMusic = (id) => this.audioSystem.registerMusic(id, AUDIO_ASSET_PATHS[id], {
+          loopEndSec: MUSIC_LOOP_END_SEC[id] ?? null,
+        });
+        Promise.all([...loadSfx, loadMusic(MUSIC_TRACK.TITLE)])
+          .then(() => Promise.all([...loadStingers, ...[...musicIds].filter((id) => id !== MUSIC_TRACK.TITLE).map(loadMusic)]))
+          .catch(() => undefined);
+        const audioEventTypes = new Set([...Object.keys(MUST_CUE_EVENT_BINDINGS), ...Object.keys(EXTENDED_CUE_EVENT_BINDINGS)]);
+        for (const eventType of audioEventTypes) {
           this.commandBus.subscribeEvent(eventType, (event) => {
             this.audioSystem.handleDomainEvent(event);
           });
         }
+        this.audioDirector = new AudioDirector({
+          audioSystem: this.audioSystem,
+          readState: () => ({
+            onStartScreen: !(this.root.querySelector("#screen-start")?.classList.contains("hidden") ?? true),
+            runtimePhase: this.store.runtimePhase,
+            rush: this.root.querySelector("#hud-phase")?.dataset.rush === "true",
+          }),
+          setIntervalImpl: win?.setInterval?.bind(win),
+          clearIntervalImpl: win?.clearInterval?.bind(win),
+        });
+        this.audioDirector.start();
+        this.uninstallUiSounds = installUiSounds({ root: this.root, audioSystem: this.audioSystem });
         this.scheduler = new Scheduler();
         this.simulationLoop = new SimulationLoop({
           store: this.store,
@@ -1593,6 +1616,7 @@ export class AppBootstrap {
       const progress = this.challengeProgress;
       const nextLevel = progress && terminalResult.type === "VICTORY" &&
         unlockedChallengeLevel(progress) > progress.activeLevel ? progress.activeLevel + 1 : null;
+      this.audioDirector?.onCampaignResult(terminalResult.type);
       this.campaignResultOverlay.open(terminalResult, {
         level: progress?.activeLevel ?? 0,
         nextLevel,
@@ -1666,7 +1690,7 @@ export class AppBootstrap {
         );
       }
       this.hub.start();
-      this.audioSystem?.startBgm();
+      this.audioDirector?.sync();
       canvas.focus({ preventScroll: true });
       // "결과 보기"로 들어오면 끝난 캠페인의 최종 결과를 바로 보여 준다.
       if (!this.showCampaignResult?.()) this.offerNextDayOverlays?.();
@@ -2076,6 +2100,8 @@ export class AppBootstrap {
     this.upgradeCardOverlay?.destroy();
     this.contractRevealOverlay?.destroy();
     this.onboardingGuide?.destroy();
+    this.audioDirector?.stop();
+    this.uninstallUiSounds?.();
     this.audioSystem?.destroy();
     if (this._interactionsBound) {
       const startButton = this.root.querySelector("#btn-start");

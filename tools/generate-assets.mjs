@@ -218,39 +218,11 @@ async function generateVfx([id, sourcePath, filename]) {
 
 
 async function generateAudio() {
-  const { renderAudioAssets, decodeWav } = await import("./asset-gen/synth-audio.mjs");
-  const audioRoot = resolve(outputRoot, "audio");
-  if (clean) await rm(audioRoot, { recursive: true, force: true });
-  await mkdir(audioRoot, { recursive: true });
-  const generatedAudio = [];
-  for (const asset of renderAudioAssets()) {
-    await writeFile(resolve(audioRoot, asset.filename), asset.bytes);
-    const decoded = decodeWav(asset.bytes);
-    generatedAudio.push({
-      assetId: asset.assetId,
-      role: asset.role,
-      description: asset.description,
-      publicPath: `assets/generated/audio/${asset.filename}`,
-      sampleRate: decoded.sampleRate,
-      durationMs: Math.round(decoded.samples.length / decoded.sampleRate * 1000),
-      outputHash: sha256(asset.bytes),
-      license: "PROJECT_OWNED",
-      source: "tools/asset-gen/synth-audio.mjs",
-    });
-  }
-  await writeFile(resolve(audioRoot, "index.json"), canonicalJson({ schemaVersion: 1, generator: "tools/asset-gen/synth-audio.mjs", assets: generatedAudio }));
-  // 사람이 직접 들어 본 기록이 아니므로 결과는 NOT_RUN, 검토자는 비워 둔다.
-  await mkdir(resolve(root, "reports/evidence"), { recursive: true });
-  await writeFile(resolve(root, "reports/evidence/audio-review.json"), canonicalJson({
-    schemaVersion: 1,
-    buildId: "dungeon-restaurant-management-mvp.task-44",
-    status: "PENDING_HUMAN_LISTENING",
-    reason: "Audio is synthesized by code and checked automatically (format, peak, clicks, loop seam, determinism). Nobody has listened to it yet.",
-    reviewer: null,
-    criteria: ["three-loops", "clicks", "clipping", "sfx-distinction", "three-timbres", "phase-bus"],
-    assets: generatedAudio.map(({ assetId, outputHash }) => ({ assetId, outputHash, outcome: "NOT_RUN" })),
-  }));
-  console.log(`Generated ${generatedAudio.length} synthesized audio assets.`);
+  // 배경음악·효과음은 tools/audio-gen/build.py(numpy·scipy, ffmpeg)가 작곡·합성·인코딩하고
+  // index.json과 reports/evidence/audio-review.json도 같이 쓴다.
+  const { spawnSync } = await import("node:child_process");
+  const result = spawnSync("python3", [resolve(root, "tools/audio-gen/build.py")], { cwd: root, stdio: "inherit" });
+  if (result.status !== 0) throw new Error("tools/audio-gen/build.py failed");
 }
 
 if (requestedKind === "audio") {
