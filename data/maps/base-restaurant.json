@@ -2524,6 +2524,61 @@
         "height": 32
       },
       "blocksMovement": true
+    },
+    {
+      "objectId": "decor.fireplace",
+      "kind": "DECOR",
+      "rect": {
+        "x": 640,
+        "y": 32,
+        "width": 96,
+        "height": 32
+      },
+      "blocksMovement": true
+    },
+    {
+      "objectId": "decor.bookshelf",
+      "kind": "DECOR",
+      "rect": {
+        "x": 896,
+        "y": 32,
+        "width": 32,
+        "height": 32
+      },
+      "blocksMovement": true
+    },
+    {
+      "objectId": "decor.bar-counter",
+      "kind": "DECOR",
+      "rect": {
+        "x": 192,
+        "y": 256,
+        "width": 96,
+        "height": 32
+      },
+      "blocksMovement": true
+    },
+    {
+      "objectId": "decor.keg-rack",
+      "kind": "DECOR",
+      "rect": {
+        "x": 192,
+        "y": 192,
+        "width": 64,
+        "height": 32
+      },
+      "blocksMovement": true
+    },
+    {
+      "objectId": "decor.barrel-table",
+      "kind": "DECOR",
+      "rect": {
+        "x": 576,
+        "y": 480,
+        "width": 32,
+        "height": 32
+      },
+      "blocksMovement": true
     }
   ],
   "zones": [
