@@ -985,13 +985,16 @@ a:focus-visible,
   border-radius: 8px;
   background-color: var(--color-bg-deep);
   background-image:
-    linear-gradient(180deg, #0b0c1259 0%, #0b0c1200 35%, #0b0c12cc 82%, #0b0c12f2 100%),
+    radial-gradient(ellipse 46% 26% at 50% 40%, #0b0c12c0 0%, #0b0c1270 55%, #0b0c1200 100%),
+    linear-gradient(180deg, #0b0c1240 0%, #0b0c1200 30%, #0b0c1200 75%, #0b0c12a0 100%),
     url("../assets/generated/art/title-scene.png");
-  background-size: cover, cover;
-  background-position: center, center 40%;
+  background-size: cover, cover, cover;
+  background-position: center, center, center 40%;
   image-rendering: pixelated;
   box-shadow: 0 14px 34px #090a0f99;
-  justify-content: flex-end;
+  /* 로고는 벽과 러그 사이 빈 바닥 위에 둔다. 아래쪽 테이블과 손님 그림이 가려지지 않게. */
+  justify-content: flex-start;
+  padding-top: clamp(96px, 21%, 190px);
   overflow: hidden;
 }
 
