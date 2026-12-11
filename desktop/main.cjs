@@ -107,7 +107,16 @@ function attachSmokeTest(window) {
     problems.push(`load failed ${code} ${description} ${url}`);
   });
   window.webContents.once("did-finish-load", async () => {
-    await new Promise((resolve) => setTimeout(resolve, Number(process.env.DUNGEON_RESTAURANT_SMOKE_WAIT_MS ?? 6000)));
+    const deadline = Date.now() + Number(process.env.DUNGEON_RESTAURANT_SMOKE_WAIT_MS ?? 6000);
+    // The store showcase marks the page when its scene is ready; stop waiting early then.
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const ready = await window.webContents.executeJavaScript("Boolean(document.body.dataset.storeShowcase)");
+      if (ready) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        break;
+      }
+    }
     const state = await window.webContents.executeJavaScript(`({
       title: document.title,
       canvas: Boolean(document.querySelector("canvas")),
@@ -124,6 +133,15 @@ function attachSmokeTest(window) {
     app.exit(problems.length === 0 && state.canvas ? 0 : 1);
   });
 }
+
+// Smoke runs and store captures use a throwaway profile so they never touch a
+// player's saves or each other's.
+if (process.env.DUNGEON_RESTAURANT_SMOKE === "1" && process.env.DUNGEON_RESTAURANT_USER_DATA) {
+  app.setPath("userData", process.env.DUNGEON_RESTAURANT_USER_DATA);
+}
+
+// A game has no use for Chromium's background component updates.
+app.commandLine.appendSwitch("disable-component-update");
 
 Menu.setApplicationMenu(null);
 

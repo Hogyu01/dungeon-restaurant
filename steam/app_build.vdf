@@ -1,0 +1,19 @@
+// SteamCMD ContentBuilder script for Dungeon Restaurant.
+// Replace 1000000 / 1000001 / 1000002 with the real App ID and depot IDs from
+// Steamworks (App Admin > SteamPipe > Depots). These numbers are placeholders.
+// Run from this folder:
+//   steamcmd +login <builder_account> +run_app_build ../steam/app_build.vdf +quit
+"AppBuild"
+{
+	"AppID" "1000000"
+	"Desc" "Dungeon Restaurant build"
+	"ContentRoot" "../dist/desktop/"
+	"BuildOutput" "../dist/steam-build-output/"
+	"SetLive" ""
+	"Preview" "0"
+	"Depots"
+	{
+		"1000001" "depot_build_windows.vdf"
+		"1000002" "depot_build_linux.vdf"
+	}
+}

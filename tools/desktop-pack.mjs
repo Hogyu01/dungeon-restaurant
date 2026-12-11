@@ -38,6 +38,7 @@ const ignore = [
   /^\/docs($|\/)/,
   /^\/dist($|\/)/,
   /^\/store($|\/)/,
+  /^\/steam($|\/)/,
   /^\/prototype-3d($|\/)/,
   /^\/\.(git|github|kiro|claude)($|\/)/,
   /^\/\.tmp-/,

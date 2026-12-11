@@ -3,6 +3,8 @@
 // Usage: node tools/desktop-smoke.mjs [path-to-packaged-binary] [--qa]
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +26,7 @@ const run = spawnSync(command, commandArgs, {
   env: {
     ...process.env,
     DUNGEON_RESTAURANT_SMOKE: "1",
+    DUNGEON_RESTAURANT_USER_DATA: fs.mkdtempSync(path.join(os.tmpdir(), "dr-smoke-")),
     ELECTRON_ENABLE_LOGGING: "0",
     // --qa runs the management UI probe in a fresh save and needs longer. The
     // probe finds buttons by their Korean labels, so it runs with lang=ko.

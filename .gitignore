@@ -6,3 +6,6 @@
 .DS_Store
 Thumbs.db
 /dist/
+
+# Store screenshots are captured with tools/capture-store-screens.mjs once the layout is final.
+/store/screenshots/

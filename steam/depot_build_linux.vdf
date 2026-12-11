@@ -1,0 +1,12 @@
+// Linux x64 depot (also what Steam Deck runs natively). Built by:
+// node tools/desktop-pack.mjs --platform linux
+"DepotBuild"
+{
+	"DepotID" "1000002"
+	"FileMapping"
+	{
+		"LocalPath" "Dungeon Restaurant-linux-x64/*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+}

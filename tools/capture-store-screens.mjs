@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,10 +14,11 @@ const outDir = path.join(root, "store", "screenshots");
 fs.mkdirSync(outDir, { recursive: true });
 
 const shots = [
+  // Showcase scenes signal when they are ready; waitMs is only the upper bound.
   { name: "01-title", query: "", waitMs: 5000 },
-  { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service", waitMs: 22000 },
-  { name: "03-hearth", query: "newGame=1&qa=store-showcase&scene=hearth", waitMs: 22000 },
-  { name: "04-guild-board", query: "newGame=1&qa=store-showcase&scene=board", waitMs: 7000 },
+  { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service", waitMs: 90000 },
+  { name: "03-hearth", query: "newGame=1&qa=store-showcase&scene=hearth", waitMs: 90000 },
+  { name: "04-guild-board", query: "newGame=1&qa=store-showcase&scene=board", waitMs: 20000 },
 ];
 const locales = ["en", "ko"];
 
@@ -35,9 +37,10 @@ for (const locale of locales) {
         DUNGEON_RESTAURANT_SMOKE_WAIT_MS: String(shot.waitMs),
         DUNGEON_RESTAURANT_SMOKE_SIZE: "1920x1080",
         DUNGEON_RESTAURANT_CAPTURE: file,
+        DUNGEON_RESTAURANT_USER_DATA: fs.mkdtempSync(path.join(os.tmpdir(), "dr-capture-")),
       },
       encoding: "utf8",
-      timeout: 120_000,
+      timeout: 180_000,
     });
     const ok = fs.existsSync(file);
     console.log(`${ok ? "saved" : "FAILED"} ${path.relative(root, file)}${ok ? "" : ` ${run.stderr?.slice(-400)}`}`);

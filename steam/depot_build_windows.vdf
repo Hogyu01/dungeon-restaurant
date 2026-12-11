@@ -1,0 +1,12 @@
+// Windows x64 depot. Built by: node tools/desktop-pack.mjs --platform win32
+"DepotBuild"
+{
+	"DepotID" "1000001"
+	"FileMapping"
+	{
+		"LocalPath" "Dungeon Restaurant-win32-x64/*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+	"FileExclusion" "*.pdb"
+}
