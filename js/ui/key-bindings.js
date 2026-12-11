@@ -1,4 +1,5 @@
 import { PLAYER_DIRECTION } from "../world/player-controller.js";
+import { t } from "./i18n.js";
 
 /**
  * 조작키 바꾸기. 키는 event.code(물리 키 자리)로 저장한다. 한글 입력 상태에서는 W를 눌러도
@@ -8,11 +9,11 @@ import { PLAYER_DIRECTION } from "../world/player-controller.js";
 export const KEY_BINDINGS_STORAGE_KEY = "dungeonRestaurant.settings.keys.v1";
 
 export const BINDABLE_ACTIONS = Object.freeze([
-  Object.freeze({ action: "up", label: "위로 이동", direction: PLAYER_DIRECTION.UP }),
-  Object.freeze({ action: "down", label: "아래로 이동", direction: PLAYER_DIRECTION.DOWN }),
-  Object.freeze({ action: "left", label: "왼쪽 이동", direction: PLAYER_DIRECTION.LEFT }),
-  Object.freeze({ action: "right", label: "오른쪽 이동", direction: PLAYER_DIRECTION.RIGHT }),
-  Object.freeze({ action: "interact", label: "상호작용", direction: null }),
+  Object.freeze({ action: "up", label: t("위로 이동"), direction: PLAYER_DIRECTION.UP }),
+  Object.freeze({ action: "down", label: t("아래로 이동"), direction: PLAYER_DIRECTION.DOWN }),
+  Object.freeze({ action: "left", label: t("왼쪽 이동"), direction: PLAYER_DIRECTION.LEFT }),
+  Object.freeze({ action: "right", label: t("오른쪽 이동"), direction: PLAYER_DIRECTION.RIGHT }),
+  Object.freeze({ action: "interact", label: t("상호작용"), direction: null }),
 ]);
 
 export const DEFAULT_KEY_BINDINGS = Object.freeze({
@@ -50,7 +51,7 @@ export function keyCodeLabel(code) {
   if (typeof code !== "string") return "?";
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);
-  if (code.startsWith("Numpad")) return `숫자판 ${code.slice(6)}`;
+  if (code.startsWith("Numpad")) return t("숫자판 {0}", code.slice(6));
   const named = {
     ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Enter: "Enter", Space: "Space",
     Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'",
@@ -127,5 +128,5 @@ export function buildKeyMap(bindings) {
 /** 설정 창에서 바꿀 수 없는 키 옆에 보여 주는 글자. */
 export function fixedKeyLabel(action) {
   const codes = Object.entries(FIXED_KEYS).filter(([code, owner]) => owner === action && code !== "NumpadEnter");
-  return codes.length === 0 ? "" : `항상: ${codes.map(([code]) => keyCodeLabel(code)).join(", ")}`;
+  return codes.length === 0 ? "" : t("항상: {0}", codes.map(([code]) => keyCodeLabel(code)).join(", "));
 }

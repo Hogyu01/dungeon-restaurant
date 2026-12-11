@@ -1,15 +1,16 @@
+import { t } from "./i18n.js";
 export const DEFAULT_CREDIT_ENTRIES = Object.freeze([
   Object.freeze({
     assetId: "application.dungeon-restaurant",
-    label: "던전 식당 프로토타입 코드와 데이터",
-    creator: "프로젝트 팀",
+    label: t("던전 식당 프로토타입 코드와 데이터"),
+    creator: t("프로젝트 팀"),
     source: null,
     license: "Project source",
     status: "REGISTERED",
   }),
   Object.freeze({
     assetId: "runtime.pixi-js",
-    label: "PixiJS 렌더링 런타임 8.19.0",
+    label: t("PixiJS 렌더링 런타임 8.19.0"),
     creator: "PixiJS contributors",
     source: "https://www.npmjs.com/package/pixi.js/v/8.19.0",
     license: "MIT",
@@ -17,7 +18,7 @@ export const DEFAULT_CREDIT_ENTRIES = Object.freeze([
   }),
   Object.freeze({
     assetId: "l0.player.universal-lpc",
-    label: "개발용 Player L0 스프라이트",
+    label: t("개발용 Player L0 스프라이트"),
     creator: "Universal LPC Spritesheet contributors",
     source: "https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator",
     license: "CC-BY-SA 3.0 / GPL 3.0 (dual license)",
@@ -109,7 +110,7 @@ export class CreditsShell {
       if (entry.source) {
         const source = this.root.createElement("a");
         source.href = entry.source;
-        source.textContent = "출처 보기";
+        source.textContent = t("출처 보기");
         source.target = "_blank";
         source.rel = "noopener noreferrer";
         item.append(source);

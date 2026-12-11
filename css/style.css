@@ -1233,3 +1233,23 @@ a:focus-visible,
   gap: 8px;
   margin-top: 12px;
 }
+
+/* Language row in settings */
+.language-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.language-row select {
+  min-width: 140px;
+  padding: 6px 8px;
+  background: #2a2230;
+  color: inherit;
+  border: 1px solid rgba(216, 160, 102, 0.5);
+  border-radius: 6px;
+}
+.language-note {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}

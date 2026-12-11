@@ -8,11 +8,11 @@
 const STORAGE_KEY = "dungeon-restaurant.onboarding-seen.v1";
 
 const GUIDANCE_ITEMS = Object.freeze([
-  { title: "Planning", body: "재료를 구매하고 오늘 팔 Recipe를 확정합니다. 길드 게시판에서 처리합니다." },
-  { title: "Service", body: "손님이 입장·주문하면 조리대에서 조리하고 카운터에서 서빙합니다. 방향키나 WASD로 이동하고, E·Enter·Space 또는 클릭으로 상호작용합니다. 키는 설정에서 바꿀 수 있습니다." },
-  { title: "Settlement", body: "영업이 끝나면 매출·원가·이익이 정산되어 결산 화면에 표시되고 다음 날로 넘어갑니다." },
-  { title: "일시정지", body: "HUD의 일시정지 버튼으로 언제든 Service 진행을 멈추고 재개할 수 있습니다." },
-  { title: "되돌리기 경계", body: "Service를 시작하면 그날 Planning으로 되돌릴 수 없습니다. 되돌리기는 그날 Planning 시작 시점(PLANNING_READY)까지만 가능합니다." },
+  { title: "Planning", body: t("재료를 구매하고 오늘 팔 Recipe를 확정합니다. 길드 게시판에서 처리합니다.") },
+  { title: "Service", body: t("손님이 입장·주문하면 조리대에서 조리하고 카운터에서 서빙합니다. 방향키나 WASD로 이동하고, E·Enter·Space 또는 클릭으로 상호작용합니다. 키는 설정에서 바꿀 수 있습니다.") },
+  { title: "Settlement", body: t("영업이 끝나면 매출·원가·이익이 정산되어 결산 화면에 표시되고 다음 날로 넘어갑니다.") },
+  { title: t("일시정지"), body: t("HUD의 일시정지 버튼으로 언제든 Service 진행을 멈추고 재개할 수 있습니다.") },
+  { title: t("되돌리기 경계"), body: t("Service를 시작하면 그날 Planning으로 되돌릴 수 없습니다. 되돌리기는 그날 Planning 시작 시점(PLANNING_READY)까지만 가능합니다.") },
 ]);
 
 function readSeenFlag(storage) {
@@ -95,3 +95,4 @@ export class OnboardingGuide {
   }
 }
 import { FocusManager } from "./focus-manager.js";
+import { t } from "./i18n.js";

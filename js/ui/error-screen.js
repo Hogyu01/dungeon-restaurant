@@ -2,6 +2,7 @@ import {
   compareDiagnostics,
   toDiagnosticPresentation,
 } from "../core/diagnostic.js";
+import { t } from "./i18n.js";
 
 function requireElement(root, selector) {
   const element = root.querySelector(selector);
@@ -70,8 +71,8 @@ export class ErrorScreen {
     this.startButton.disabled = this.#blocked;
     this.startButton.setAttribute("aria-disabled", String(this.#blocked));
     this.summary.textContent = this.#blocked
-      ? `${ordered.length}개 오류로 캠페인 시작이 차단되었습니다. 오류를 수정한 뒤 다시 불러오세요.`
-      : `${ordered.length}개 복구 가능한 오류가 있습니다.`;
+      ? t("{0}개 오류로 캠페인 시작이 차단되었습니다. 오류를 수정한 뒤 다시 불러오세요.", ordered.length)
+      : t("{0}개 복구 가능한 오류가 있습니다.", ordered.length);
     this.root.documentElement.dataset.campaignStart = this.#blocked ? "blocked" : "available";
     this.root.documentElement.dataset.validationErrors = String(ordered.length);
     this.showScreen("screen-error");
