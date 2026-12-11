@@ -1,0 +1,377 @@
+/*
+ * 판의 길(경로 지도) 창과 HUD 지도 버튼. js/ui/route-map-overlay.js가 그린다.
+ * 칸 아이콘은 assets/ui-art/map-icons.png(16×16 시트, tools/draw-map-icons.py)를 3배로 키워 쓴다.
+ * 테두리 색 = 위험(초록 안전 → 빨강 매우 위험), ✦ = 보상.
+ */
+
+:root {
+  --route-risk-0: #8cc66f;
+  --route-risk-1: #e9c14e;
+  --route-risk-2: #e8873a;
+  --route-risk-3: #e2524a;
+  --route-node: 3.4rem;
+  --route-icon: 2.6rem;
+}
+
+.campaign-hud .btn-route-map {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 0 12px 4px;
+  white-space: nowrap;
+}
+
+.campaign-hud .btn-route-map + .btn-pause {
+  margin-left: 8px;
+}
+
+.route-map-panel {
+  width: min(1640px, 100%);
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.route-map-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.route-map-kicker {
+  color: var(--color-gold);
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+}
+
+.route-map-heading h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+#route-map-subtitle {
+  color: var(--color-text-muted);
+  font-size: 0.95rem;
+}
+
+.route-map-overlay[data-mode="pick"] #btn-route-map-close {
+  display: none;
+}
+
+.route-map-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 19rem);
+  gap: 14px;
+  min-height: 0;
+}
+
+/* 양피지 위에 그린 지도 */
+.route-map-board {
+  position: relative;
+  height: clamp(320px, 52vh, 600px);
+  border-style: solid;
+  border-width: 24px;
+  border-image: url("../assets/ui-art/parchment.png") 12 fill / 24px / 0 round;
+  image-rendering: pixelated;
+  overflow: hidden;
+}
+
+.route-map-days {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.6rem;
+  list-style: none;
+  pointer-events: none;
+}
+
+.route-map-days li {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--color-ink-muted);
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.route-map-days li.is-treasure {
+  color: #8a5a12;
+}
+
+.route-map-days li.is-today {
+  color: var(--color-ink);
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+
+.route-map-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.route-line {
+  stroke: rgba(74, 48, 26, 0.45);
+  stroke-width: 3;
+  stroke-dasharray: 2 7;
+  stroke-linecap: round;
+}
+
+.route-line.is-taken {
+  stroke: #a4701e;
+  stroke-width: 6;
+  stroke-dasharray: none;
+}
+
+.route-line.is-open {
+  stroke: #c9541f;
+  stroke-width: 5;
+  stroke-dasharray: 9 7;
+  animation: route-line-march 0.9s linear infinite;
+}
+
+@keyframes route-line-march {
+  to { stroke-dashoffset: -16; }
+}
+
+.route-map-nodes {
+  position: absolute;
+  inset: 0;
+}
+
+#route-map-overlay .route-node {
+  position: absolute;
+  width: var(--route-node);
+  height: var(--route-node);
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-height: 0;
+  border: 4px solid var(--route-ring, var(--route-risk-0));
+  border-image: none;
+  border-radius: 50%;
+  background: #efdcb2;
+  box-shadow: 0 0 0 2px #2b1a10, 0 4px 0 rgba(43, 26, 16, 0.35);
+  cursor: pointer;
+  transition: transform 0.12s ease-out, opacity 0.2s, filter 0.2s;
+}
+
+#route-map-overlay .route-node.risk-0 { --route-ring: var(--route-risk-0); }
+#route-map-overlay .route-node.risk-1 { --route-ring: var(--route-risk-1); }
+#route-map-overlay .route-node.risk-2 { --route-ring: var(--route-risk-2); }
+#route-map-overlay .route-node.risk-3 { --route-ring: var(--route-risk-3); }
+
+.route-node-icon,
+.route-detail-icon,
+.route-legend-icon {
+  display: block;
+  width: var(--route-icon);
+  height: var(--route-icon);
+  background: url("../assets/ui-art/map-icons.png") 0 0 / calc(var(--route-icon) * 12) var(--route-icon) no-repeat;
+  background-position: calc(var(--icon, 0) * var(--route-icon) * -1) 0;
+  image-rendering: pixelated;
+}
+
+.route-node-reward {
+  position: absolute;
+  bottom: -1.15rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #9a6512;
+  font-size: 0.75rem;
+  letter-spacing: -0.05em;
+  text-shadow: 0 1px 0 #f6e8c8;
+  white-space: nowrap;
+}
+
+#route-map-overlay .route-node:hover,
+#route-map-overlay .route-node:focus-visible {
+  transform: translate(-50%, -50%) scale(1.12);
+  outline: none;
+  z-index: 2;
+}
+
+#route-map-overlay .route-node.is-past {
+  opacity: 0.35;
+  filter: grayscale(0.8);
+}
+
+#route-map-overlay .route-node.is-taken {
+  background: #e6c98a;
+  box-shadow: 0 0 0 2px #2b1a10, 0 0 0 6px rgba(164, 112, 30, 0.55);
+}
+
+#route-map-overlay .route-node.is-reachable {
+  z-index: 1;
+  animation: route-node-glow 1.2s ease-in-out infinite;
+}
+
+#route-map-overlay .route-node.is-selected {
+  transform: translate(-50%, -50%) scale(1.18);
+  box-shadow: 0 0 0 3px #2b1a10, 0 0 0 8px #fff2c4, 0 0 22px 8px rgba(255, 200, 90, 0.75);
+  z-index: 3;
+}
+
+#route-map-overlay[data-mode="pick"] .route-node:not(.is-reachable):not(.is-taken) {
+  filter: saturate(0.55);
+}
+
+@keyframes route-node-glow {
+  0%, 100% { box-shadow: 0 0 0 2px #2b1a10, 0 0 6px 2px rgba(255, 196, 80, 0.5); }
+  50% { box-shadow: 0 0 0 2px #2b1a10, 0 0 18px 7px rgba(255, 196, 80, 0.95); }
+}
+
+.route-node-here {
+  position: absolute;
+  top: -1.55rem;
+  left: 50%;
+  width: 1.9rem;
+  height: 1.9rem;
+  transform: translateX(-50%);
+  background: url("../assets/ui-art/map-icons.png") calc(11 * -1.9rem) 0 / calc(1.9rem * 12) 1.9rem no-repeat;
+  image-rendering: pixelated;
+  animation: route-here-bob 1.4s ease-in-out infinite;
+}
+
+@keyframes route-here-bob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -4px); }
+}
+
+/* 오른쪽: 고른 칸의 자세한 효과 */
+.route-map-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid var(--color-wood-border);
+  border-radius: 4px;
+  background: rgba(14, 9, 7, 0.6);
+}
+
+.route-detail-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+}
+
+.route-detail-head .route-detail-icon {
+  --route-icon: 3.6rem;
+  grid-row: 1 / span 2;
+}
+
+.route-detail-head strong {
+  font-size: 1.3rem;
+  color: var(--color-gold);
+}
+
+.route-detail-head small {
+  color: var(--color-text-muted);
+}
+
+.route-detail-effect {
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.route-detail-meters {
+  display: grid;
+  gap: 4px;
+}
+
+.route-detail-meters div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.route-detail-meters dt {
+  min-width: 2.6rem;
+  color: var(--color-text-muted);
+}
+
+.route-detail-meters dd {
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+}
+
+.route-detail-meters .risk-0 dd { color: var(--route-risk-0); }
+.route-detail-meters .risk-1 dd { color: var(--route-risk-1); }
+.route-detail-meters .risk-2 dd { color: var(--route-risk-2); }
+.route-detail-meters .risk-3 dd { color: var(--route-risk-3); }
+.route-detail-meters .route-detail-reward dd { color: var(--color-gold); }
+
+.route-detail-go {
+  margin-top: auto;
+  min-height: 48px;
+  font-size: 1.1rem;
+}
+
+.route-detail-hint {
+  margin-top: auto;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+/* 범례 */
+.route-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  list-style: none;
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
+.route-map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.route-map-legend .route-legend-icon {
+  --route-icon: 1.9rem;
+  border-radius: 50%;
+  border: 3px solid var(--route-ring, var(--route-risk-0));
+  background-color: #efdcb2;
+  box-sizing: content-box;
+}
+
+.route-map-legend .risk-0 { --route-ring: var(--route-risk-0); }
+.route-map-legend .risk-1 { --route-ring: var(--route-risk-1); }
+.route-map-legend .risk-2 { --route-ring: var(--route-risk-2); }
+.route-map-legend .risk-3 { --route-ring: var(--route-risk-3); }
+
+.route-map-legend .route-legend-key {
+  flex-basis: 100%;
+  color: var(--color-text-dim);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 900px) {
+  .route-map-body {
+    grid-template-columns: 1fr;
+  }
+
+  :root {
+    --route-node: 2.4rem;
+    --route-icon: 1.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-node.is-reachable,
+  .route-line.is-open,
+  .route-node-here {
+    animation: none;
+  }
+}

@@ -6,6 +6,8 @@ import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
 import { projectIncident } from "../domain/roguelite.js";
+import { getRouteNodeType } from "../domain/route-map.js";
+import { effectiveMarketUnitPriceG } from "../domain/market.js";
 import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
@@ -304,6 +306,16 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       textContent: t("세트 보너스: {0}", t(bonus.description)),
     }));
   }
+  // 오늘 판의 길에서 고른 칸(하루만 적용).
+  const todayRoutePick = (snapshot.extensions?.roguelite?.routePicks ?? [])
+    .find((entry) => entry?.day === snapshot.campaign?.day);
+  const routeType = todayRoutePick ? getRouteNodeType(todayRoutePick.type) : null;
+  if (routeType) {
+    bodyEl.append(el("p", {
+      className: "panel-service-guide route-guide",
+      textContent: t("오늘의 길: {0} — {1}", t(routeType.displayName), t(routeType.description)),
+    }));
+  }
   // 오늘 고른 갈림길 사건(하루만 적용).
   const incidentView = projectIncident(snapshot);
   if (incidentView.incident && incidentView.pickedOption) {
@@ -346,7 +358,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
         root.createTextNode(t("{0} · 품질 {1} ", (definition?.flavorProfile ? t(definition.flavorProfile) : t("특제")), offer.quality)),
         gradeBadge,
       ]),
-      el("small", { textContent: t("재고 {0} · 개당 {1}G", offer.availableQuantity, offer.unitPriceG) }),
+      el("small", { textContent: marketPriceLabel(offer, upgradeEffects.marketPriceBonusBp) }),
     ]);
     const controls = el("div", { className: "market-offer-controls" }, [qtyInput, buyButton]);
     const row = el("li", { className: "market-offer-card" }, [icon, details, controls]);
@@ -1520,4 +1532,11 @@ export class PrototypeHubAdapter {
       }));
     }
   }
+}
+
+// 장날 같은 칸의 시장 할인은 구매 command와 같은 계산으로 보여 준다.
+function marketPriceLabel(offer, priceBonusBp) {
+  const price = effectiveMarketUnitPriceG(offer.unitPriceG, priceBonusBp ?? 0);
+  if (price === offer.unitPriceG) return t("재고 {0} · 개당 {1}G", offer.availableQuantity, offer.unitPriceG);
+  return t("재고 {0} · 개당 {1}G (원래 {2}G)", offer.availableQuantity, price, offer.unitPriceG);
 }
