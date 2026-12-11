@@ -463,6 +463,8 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   const recipeList = el("ul", { className: "panel-list" });
   const menuLocked = snapshot.menu?.locked === true;
   const menuControls = [];
+  // 처음엔 재고가 비어 있다. 줄마다 지금 재료로 몇 인분이 되는지 보여 줘야 시장에서 뭘 살지 안다.
+  const ownedByIngredient = unreservedIngredientCounts(snapshot.inventory);
   for (const recipeId of snapshot.recipes?.unlockedRecipeIds ?? []) {
     const recipe = snapshot.recipes.definitions.find((def) => def.recipeId === recipeId);
     const draft = draftByRecipeId.get(recipeId);
@@ -482,7 +484,8 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     const row = el("li", {}, [
       checkbox,
       el("span", {
-        textContent: `${recipe?.displayName ?? recipeId} · ${recipe?.basePriceG ?? "?"}G · 필요: ${requirements}`,
+        textContent: `${recipe?.displayName ?? recipeId} · ${recipe?.basePriceG ?? "?"}G · 필요: ${requirements}`
+          + ` · 지금 재료로 ${servingsFromStock(recipe, ownedByIngredient)}인분`,
       }),
       qtyInput,
     ]);
@@ -500,6 +503,15 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     );
     if (activeControls.length === 0) {
       setStatus("판매할 메뉴의 수량을 1개 이상 입력해주세요.");
+      confirmButton.disabled = false;
+      return;
+    }
+    const shortages = ingredientShortages(activeControls.map(({ recipe, qtyInput }) => ({
+      recipe, quantity: Math.max(0, Number(qtyInput.value) || 0),
+    })), ownedByIngredient);
+    if (shortages.length > 0) {
+      setStatus(`재료가 모자라요: ${shortages.map(({ ingredientId, missing }) =>
+        `${ingredientName(ingredientId)} ${missing}개`).join(", ")}. 위 시장에서 사 주세요.`);
       confirmButton.disabled = false;
       return;
     }
@@ -804,6 +816,39 @@ const PANEL_ACTION_BUILDERS = Object.freeze({
  * Browser adapter retained under its prototype name for compatibility. Player movement, static
  * zone opens, and dynamic action commands all pass through production World/Input routers.
  */
+export function unreservedIngredientCounts(inventory) {
+  const counts = new Map();
+  const reserved = new Map();
+  for (const reservation of inventory?.reservations ?? []) {
+    reserved.set(reservation.lotId, (reserved.get(reservation.lotId) ?? 0) + reservation.quantity);
+  }
+  for (const lot of inventory?.lots ?? []) {
+    const free = lot.quantity - (reserved.get(lot.lotId) ?? 0);
+    counts.set(lot.ingredientId, (counts.get(lot.ingredientId) ?? 0) + Math.max(0, free));
+  }
+  return counts;
+}
+
+export function servingsFromStock(recipe, ownedByIngredient) {
+  const requirements = recipe?.ingredientRequirements ?? [];
+  if (requirements.length === 0) return 0;
+  return Math.min(...requirements.map((requirement) =>
+    Math.floor((ownedByIngredient.get(requirement.ingredientId) ?? 0) / requirement.quantity)));
+}
+
+/** 여러 요리를 함께 계획할 때 같은 재료를 나눠 쓰므로 합쳐서 모자란 양을 센다. */
+export function ingredientShortages(plans, ownedByIngredient) {
+  const needed = new Map();
+  for (const { recipe, quantity } of plans) {
+    for (const requirement of recipe?.ingredientRequirements ?? []) {
+      needed.set(requirement.ingredientId, (needed.get(requirement.ingredientId) ?? 0) + requirement.quantity * quantity);
+    }
+  }
+  return [...needed].map(([ingredientId, amount]) => ({
+    ingredientId, missing: amount - (ownedByIngredient.get(ingredientId) ?? 0),
+  })).filter(({ missing }) => missing > 0);
+}
+
 export class PrototypeHubAdapter {
   /** orderId → 주문을 처음 본 순간의 인내심(ms). 인내심 막대의 100% 기준. */
   #orderPatienceTotals = new Map();
