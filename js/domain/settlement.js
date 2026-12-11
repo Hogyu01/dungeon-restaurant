@@ -3,6 +3,7 @@ import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "..
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
 import { checkedAddG, checkedSubtractG } from "../core/money.js";
 import { validateEconomyState } from "./economy.js";
+import { planFixedCostCharge } from "./cash-transaction-api.js";
 import { reconcileInventoryAccounting, validateInventoryAccountingState } from "./inventory-accounting.js";
 import { validateInventoryState } from "./inventory.js";
 import { validateSalesState } from "./sales.js";
@@ -17,7 +18,7 @@ export const SETTLEMENT_COMMAND = Object.freeze({
 export const SETTLE_DAY_READ_SET = Object.freeze([
   "runtimePhase", "campaign", "economy", "inventory", "inventoryAccounting", "sales", "service", "idCounters",
 ]);
-export const SETTLE_DAY_WRITE_SET = Object.freeze(["campaign", "idCounters"]);
+export const SETTLE_DAY_WRITE_SET = Object.freeze(["campaign", "economy", "idCounters"]);
 
 const MESSAGE_BY_CODE = Object.freeze({
   SETTLEMENT_PHASE_INVALID: "Settlement_Phase가 아닌 상태에서는 결산할 수 없습니다.",
@@ -90,8 +91,16 @@ function validateSettlementContext(context) {
 export function planDaySettlement(context, payload = {}) {
   const validation = validateSettlementContext(context);
   if (!validation.ok) return validation;
-  const { campaign, economy, inventory, inventoryAccounting, sales, service } = validation.details;
+  const { campaign, inventory, inventoryAccounting, sales, service } = validation.details;
   const day = campaign.day;
+  const charged = planFixedCostCharge(validation.details.economy, {
+    campaignId: campaign.campaignId,
+    day,
+    fixedCostG: payload?.fixedCostG,
+  });
+  if (!charged.ok) return charged;
+  const economy = charged.details.economy;
+  const fixedCostArrearsG = charged.details.shortfallG;
 
   const reconciled = verifyDaySettlementReconciliation({ economy, inventoryAccounting, day });
   if (!reconciled.ok) return failure("SETTLEMENT_RECONCILIATION_FAILED", { cause: reconciled.code, details: reconciled.details });
@@ -103,6 +112,7 @@ export function planDaySettlement(context, payload = {}) {
   const staffWageExpenseG = 0;
 
   let fixedCostIncurredG = 0;
+  let fixedCostPaidG = 0;
   let contractFailureLossG = 0;
   let investmentG = 0;
   let debtPaymentG = 0;
@@ -113,7 +123,10 @@ export function planDaySettlement(context, payload = {}) {
   for (const entry of economy.ledger) {
     if (entry.day !== day) continue;
     transactionIds.push(entry.transactionId);
-    if (entry.category === "FIXED_COST") fixedCostIncurredG = checkedAddG(fixedCostIncurredG, entry.amountG, "fixedCost");
+    if (entry.category === "FIXED_COST") {
+      fixedCostIncurredG = checkedAddG(fixedCostIncurredG, entry.amountG, "fixedCost");
+      fixedCostPaidG = checkedAddG(fixedCostPaidG, entry.amountG, "fixedCostPaid");
+    }
     else if (entry.category === "FACILITY_INVESTMENT") investmentG = checkedAddG(investmentG, entry.amountG, "investment");
     else if (entry.category === "DEBT_PRINCIPAL") debtPaymentG = checkedAddG(debtPaymentG, entry.amountG, "debtPayment");
     else if (entry.category === "CONTRACT_PREPAID") contractPrepaidPaymentG = checkedAddG(contractPrepaidPaymentG, entry.amountG, "contractPrepaid");
@@ -127,13 +140,16 @@ export function planDaySettlement(context, payload = {}) {
     }
   }
 
+  // 못 낸 고정비도 그날의 비용이다(현금 대신 연체로 남을 뿐이다).
+  fixedCostIncurredG = checkedAddG(fixedCostIncurredG, fixedCostArrearsG, "fixedCost arrears");
+
   const operatingProfitG = calculateOperatingProfit({
     revenueG, cogsG, cookingWasteExpenseG, fixedCostIncurredG, staffWageExpenseG, contractFailureLossG,
   });
   const operatingCashInflowG = revenueG;
   const operatingCashOutflowG = checkedAddG(
     checkedAddG(inventoryTotals.marketAcquisitionG, contractPrepaidPaymentG, "operatingOutflow prepaid"),
-    checkedAddG(contractBalancePaymentG, fixedCostIncurredG, "operatingOutflow fixed"),
+    checkedAddG(contractBalancePaymentG, fixedCostPaidG, "operatingOutflow fixed"),
     "operatingCashOutflow",
   );
   const investingCashOutflowG = investmentG;
@@ -195,7 +211,7 @@ export function planDaySettlement(context, payload = {}) {
     reconciliation: { cash: "PASS", inventory: "PASS" },
   };
 
-  return success({ campaign, day, result, payload });
+  return success({ campaign, economy, day, result, payload });
 }
 
 function failureOrSuccessWrapper(code, details) {
@@ -242,6 +258,7 @@ export function createSettleDayAtomicTransaction() {
       }
       const campaignDraft = draft.write("campaign");
       campaignDraft.canonicalDayResults = [...campaignDraft.canonicalDayResults, canonicalResult];
+      draft.replace("economy", cloneValue(planned.plan.economy));
       return validationSuccess();
     },
     postconditions(before, after, ctx) {

@@ -97,7 +97,7 @@ function buildSettlementSnapshot({ day = 1 } = {}) {
       }],
     }),
     service: createServiceTimerState({
-      durationMs: 105_000, cleanupOvertimeMs: 12_000, lifecycle: SERVICE_LIFECYCLE.RESULTS_CLOSED_CLEANUP,
+      durationMs: 180_000, cleanupOvertimeMs: 12_000, lifecycle: SERVICE_LIFECYCLE.RESULTS_CLOSED_CLEANUP,
       remainingMs: 0, resultsClosed: true, unmetDemandCount: 1,
       startedDay: day, startedPlanId: "menu.plan.1", startedPlanRevision: 1,
       settlementTransitionToken: "qa.settlement.token.1", endReason: "TIMER_ZERO",
@@ -130,7 +130,7 @@ async function settleDaySealsCorrectResult() {
   const result = await bus.dispatch({
     type: SETTLEMENT_COMMAND.SETTLE_DAY,
     readSet: ["runtimePhase", "campaign", "economy", "inventory", "inventoryAccounting", "sales", "service", "idCounters"],
-    writeSet: ["campaign", "idCounters"],
+    writeSet: ["campaign", "economy", "idCounters"],
     commandId: "qa.settlement.settle.1",
     expectedRevision: store.revision,
     generationId: store.generationId,
@@ -159,7 +159,7 @@ async function duplicateSettlementRejected() {
   const dispatch = (commandId) => bus.dispatch({
     type: SETTLEMENT_COMMAND.SETTLE_DAY,
     readSet: ["runtimePhase", "campaign", "economy", "inventory", "inventoryAccounting", "sales", "service", "idCounters"],
-    writeSet: ["campaign", "idCounters"],
+    writeSet: ["campaign", "economy", "idCounters"],
     commandId,
     expectedRevision: store.revision,
     generationId: store.generationId,
@@ -183,7 +183,7 @@ async function wrongPhaseRejected() {
   const result = await bus.dispatch({
     type: SETTLEMENT_COMMAND.SETTLE_DAY,
     readSet: ["runtimePhase", "campaign", "economy", "inventory", "inventoryAccounting", "sales", "service", "idCounters"],
-    writeSet: ["campaign", "idCounters"],
+    writeSet: ["campaign", "economy", "idCounters"],
     commandId: "qa.settlement.wrong-phase",
     expectedRevision: store.revision,
     generationId: store.generationId,
@@ -204,7 +204,7 @@ async function reconciliationMismatchBlocked() {
   const result = await bus.dispatch({
     type: SETTLEMENT_COMMAND.SETTLE_DAY,
     readSet: ["runtimePhase", "campaign", "economy", "inventory", "inventoryAccounting", "sales", "service", "idCounters"],
-    writeSet: ["campaign", "idCounters"],
+    writeSet: ["campaign", "economy", "idCounters"],
     commandId: "qa.settlement.mismatch",
     expectedRevision: store.revision,
     generationId: store.generationId,

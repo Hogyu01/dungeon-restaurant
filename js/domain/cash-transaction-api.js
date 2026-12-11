@@ -1,5 +1,5 @@
 import { checkedAddG, checkedSubtractG, requirePositiveG } from "../core/money.js";
-import { freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
+import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { isStableIdentifier, defineAtomicTransaction } from "../core/transaction.js";
 import {
   calculateAvailableCashG,
@@ -284,6 +284,39 @@ export function applyArrearsPaymentToDraft(economyDraft, campaignDraft, payload,
   applyEconomyPlan(economyDraft, planned.plan);
   campaignDraft.consecutiveArrearsCount = planned.plan.consecutiveArrearsCount;
   return planned;
+}
+
+/**
+ * 하루 고정비를 청구한다. SettlementSystem이 결산 봉인과 같은 transaction 안에서 호출한다. 가용 현금으로 낼 수 있는
+ * 만큼은 FIXED_COST 원장으로 내고, 모자란 금액은 연체(arrearsG)로 쌓는다. 고정비가 결산과 따로
+ * 청구되면 결산이 실패했다가 다시 돌 때 두 번 청구될 수 있어서, 봉인과 한 번에 묶었다.
+ */
+export function planFixedCostCharge(economy, { campaignId, day, fixedCostG }) {
+  if (!Number.isSafeInteger(fixedCostG) || fixedCostG <= 0) {
+    return validationSuccess({ economy, paidG: 0, shortfallG: 0 });
+  }
+  const paidG = Math.min(Math.max(calculateAvailableCashG(economy), 0), fixedCostG);
+  const shortfallG = fixedCostG - paidG;
+  let candidate = cloneValue(economy);
+  if (paidG > 0) {
+    const appended = planLedgerAppend(economy, {
+      transactionId: `${campaignId}:fixed-cost:${day}`,
+      day,
+      category: LEDGER_CATEGORY.FIXED_COST,
+      type: LEDGER_TYPE.FIXED_COST_PAYMENT,
+      direction: LEDGER_DIRECTION.OUTFLOW,
+      amountG: paidG,
+      causeId: `${campaignId}:fixed-cost-cause:${day}`,
+    });
+    if (!appended.ok) return appended;
+    candidate.ledger = cloneValue(appended.ledger);
+    candidate.processedTransactionIds = [...appended.processedTransactionIds];
+    candidate.cashG = checkedSubtractG(candidate.cashG, paidG, "fixed cost cash");
+  }
+  if (shortfallG > 0) candidate.arrearsG = checkedAddG(candidate.arrearsG, shortfallG, "fixed cost arrears");
+  const economyValidation = validateEconomyState(candidate);
+  if (!economyValidation.ok) return failure("ECONOMY_STATE_INVALID", { cause: economyValidation.code });
+  return validationSuccess({ economy: candidate, paidG, shortfallG });
 }
 
 export function planDebtPrincipalPayment(economy, payload, runtimePhase) {

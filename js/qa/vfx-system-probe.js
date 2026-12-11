@@ -82,6 +82,24 @@ export async function runVfxSystemProbe() {
     },
   ));
 
+  results.push(await runCase(
+    "floating-text-rises-fades-and-expires",
+    "판매 금액 글자는 위로 떠오르며 흐려지고, 지속 시간이 지나면 사라진다",
+    "design 11.1",
+    () => {
+      const vfx = new VfxSystem(SHEET);
+      const id = vfx.spawnText({ text: "+42G", x: 50, y: 100, atMs: 1000, durationMs: 1000 });
+      const start = vfx.update(1000)[0];
+      const late = vfx.update(1900)[0];
+      assert(start.kind === "text" && start.text === "+42G", "글자 항목이 아닙니다.");
+      assert(start.y === 100 && start.alpha === 1, "시작 위치나 투명도가 다릅니다.");
+      assert(late.y < start.y && late.alpha < 0.5, "떠오르거나 흐려지지 않았습니다.");
+      assert(vfx.update(2001).length === 0, "지속 시간이 지났는데 남아 있습니다.");
+      assert(vfx.spawnText({ text: "", x: 0, y: 0, atMs: 0 }) === null, "빈 글자는 무시해야 합니다.");
+      return { id };
+    },
+  ));
+
   const passed = results.filter((result) => result.status === "PASS").length;
   return freezeDeep({
     status: passed === results.length ? "PASS" : "FAIL",

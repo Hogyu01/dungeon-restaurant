@@ -9,11 +9,11 @@ export const CUE_STATUS = Object.freeze({
 
 /**
  * Task 34 / Requirement 22 — WebAudio adapter with the 3-bus gain graph, cue dedupe, versioned
- * settings, and autoplay/decode failure isolation. Real Must audio bytes don't exist yet (Task 41
- * generates them later), so every `registerCue`/`registerBgm` call against `assets/generated/audio`
- * resolves to CUE_STATUS.UNAVAILABLE by design — that is the honest state, not a bug, and callers
- * must never treat it as PASS before real assets land. All bus/gain/mute/dedupe/settings logic
- * below is real and independent of whether any actual audio bytes are present.
+ * settings, and autoplay/decode failure isolation. The Must cues and Tavern_BGM are synthesized
+ * into `assets/generated/audio` by tools/asset-gen/synth-audio.mjs. If a file is missing or the
+ * browser has no AudioContext, `registerCue`/`registerBgm` still resolve to CUE_STATUS.UNAVAILABLE
+ * and the game keeps running silently. All bus/gain/mute/dedupe/settings logic below is
+ * independent of whether any actual audio bytes are present.
  */
 export class AudioSystem {
   constructor({ audioContextFactory = null, fetchImpl = null, storage = null, dedupeCapacity = 64 } = {}) {

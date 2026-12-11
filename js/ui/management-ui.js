@@ -12,6 +12,7 @@ const SETTLEMENT_LINES = Object.freeze([
   ["고정비", "fixedCostIncurredG"],
   ["계약 손실", "contractFailureLossG"],
   ["영업이익", "operatingProfitG"],
+  ["빚 상환", "debtPaymentG"],
   ["현금 변동", "netCashChangeG"],
   ["기말 현금", "endingCashG"],
   ["기말 미수금(연체)", "endingArrearsG"],
@@ -38,6 +39,10 @@ function projectObjective(snapshot, { activeOrderCount, dishCount }) {
         ? "준비가 끝났습니다. 영업을 시작하세요"
         : "길드 게시판에서 오늘 메뉴를 구성하세요";
     case "SERVICE":
+      if ((snapshot.saleSlots?.slots ?? []).length > 0 &&
+          (snapshot.saleSlots?.slots ?? []).every((slot) => slot.state === "SOLD")) {
+        return "준비한 음식이 모두 팔렸습니다. 남은 손님은 품절 처리될 수 있습니다.";
+      }
       if (snapshot.service?.carriedDishId) return "완성 요리를 주문한 손님에게 전달하세요";
       if (dishCount > 0) return "배식대에서 완성 요리를 확인하세요";
       if (activeOrderCount > 0) return "화로에서 들어온 주문을 조리하세요";
@@ -53,6 +58,71 @@ function projectObjective(snapshot, { activeOrderCount, dishCount }) {
   }
 }
 
+function projectNextAction(snapshot, { activeOrderCount, dishCount }) {
+  switch (snapshot?.runtimePhase) {
+    case "PLANNING":
+      return snapshot.menu?.locked ? "길드 게시판에서 영업을 시작하세요" : "길드 게시판에서 재료와 메뉴를 준비하세요";
+    case "SERVICE":
+      if (snapshot.service?.carriedDishId) return "배식대에서 같은 주문을 선택해 서빙하세요";
+      if (dishCount > 0) return "배식대에서 완성 요리를 드세요";
+      if (activeOrderCount > 0) return "화로에서 대기 주문을 조리하세요";
+      return "손님이 자리에 앉으면 주문을 접수하세요";
+    case "PAUSED":
+      return "일시정지를 해제하면 영업을 계속합니다";
+    case "SETTLEMENT":
+      return "결산을 확인하고 다음 날로 넘어가세요";
+    default:
+      return "오늘의 준비 상태를 확인하세요";
+  }
+}
+
+function updatePhaseRail(root, phase, { activeOrderCount, dishCount }) {
+  const activeStep = phase === "PLANNING" ? "PLANNING"
+    : phase === "SERVICE" && (activeOrderCount > 0 || dishCount > 0) ? "COOK"
+      : phase === "SERVICE" || phase === "PAUSED" ? "SERVICE"
+        : phase === "SETTLEMENT" || phase === "TERMINAL" ? "SETTLEMENT"
+          : "PLANNING";
+  for (const item of root.querySelectorAll("[data-phase-step]")) {
+    const step = item.dataset.phaseStep;
+    item.dataset.state = step === activeStep ? "active"
+      : ["PLANNING", "SERVICE", "COOK", "SETTLEMENT"].indexOf(step) < ["PLANNING", "SERVICE", "COOK", "SETTLEMENT"].indexOf(activeStep) ? "done"
+        : "pending";
+  }
+}
+
+function updateOrderTickets(root, snapshot, guestCatalog) {
+  const list = root.querySelector("#hud-order-list");
+  const summary = root.querySelector("#hud-order-summary");
+  if (!list || !summary) return;
+  list.textContent = "";
+  const activeOrders = (snapshot.service?.orders ?? []).filter((order) => order.state === "ACTIVE");
+  const planByGuestId = new Map((snapshot.service?.plans ?? []).map((plan) => [plan.guestId, plan]));
+  const guestByArchetype = new Map((guestCatalog ?? []).map((guest) => [guest.guestArchetypeId, guest]));
+  const guestName = (guestId) => guestByArchetype.get(planByGuestId.get(guestId)?.archetypeId)?.displayName ?? "손님";
+  const recipeName = (recipeId) => snapshot.recipes?.definitions?.find((recipe) => recipe.recipeId === recipeId)?.displayName ?? recipeId;
+  const reactingGuests = (snapshot.service?.guests ?? []).filter((guest) => guest.reaction?.kind?.startsWith("FAILURE_"));
+  const appendTicket = (name, detail, status, className = "") => {
+    const item = root.createElement("li");
+    item.className = className;
+    const nameEl = root.createElement("strong");
+    nameEl.textContent = name;
+    const detailEl = root.createElement("span");
+    detailEl.textContent = detail;
+    const statusEl = root.createElement("em");
+    statusEl.textContent = status;
+    item.append(nameEl, detailEl, statusEl);
+    list.append(item);
+  };
+  summary.textContent = activeOrders.length > 0 ? `${activeOrders.length}건 대기` : reactingGuests.length > 0 ? "실패 반응" : "대기 없음";
+  for (const order of activeOrders) {
+    appendTicket(guestName(order.guestId), recipeName(order.recipeId), "조리 대기");
+  }
+  for (const guest of reactingGuests) {
+    const reason = guest.reaction.kind === "FAILURE_STOCKOUT" ? "품절" : "시간 초과";
+    appendTicket(guestName(guest.guestId), reason, "곧 퇴장", "hud-order-failure");
+  }
+}
+
 export function updateCampaignHud(root, {
   day,
   totalDays,
@@ -61,6 +131,7 @@ export function updateCampaignHud(root, {
   reputation,
   paused,
   snapshot = null,
+  guestCatalog = [],
 }) {
   const dayEl = root.querySelector("#hud-day");
   const cashEl = root.querySelector("#hud-cash");
@@ -87,7 +158,9 @@ export function updateCampaignHud(root, {
   const activeOrderCount = (snapshot.service?.orders ?? []).filter(
     (order) => order.state === "ACTIVE",
   ).length;
-  const dishCount = snapshot.inventory?.completedDishes?.length ?? 0;
+  const dishCount = (snapshot.inventory?.completedDishes ?? []).filter(
+    (dish) => dish.state === "CARRIED",
+  ).length;
   const phaseEl = root.querySelector("#hud-phase");
   if (phaseEl) {
     phaseEl.textContent = PHASE_LABELS[phase] ?? phase;
@@ -98,6 +171,9 @@ export function updateCampaignHud(root, {
   setText(root, "#hud-order-count", activeOrderCount);
   setText(root, "#hud-dish-count", dishCount);
   setText(root, "#hud-objective", projectObjective(snapshot, { activeOrderCount, dishCount }));
+  setText(root, "#hud-next-action", projectNextAction(snapshot, { activeOrderCount, dishCount }));
+  updatePhaseRail(root, phase, { activeOrderCount, dishCount });
+  updateOrderTickets(root, snapshot, guestCatalog);
 }
 
 export class SettlementOverlay {
@@ -122,6 +198,7 @@ export class SettlementOverlay {
   }
 
   open(result, { totalDays }) {
+    this.closeButton.textContent = "다음 날로";
     this.body.textContent = "";
     for (const [label, field] of SETTLEMENT_LINES) {
       const dt = this.root.createElement("dt");
@@ -171,6 +248,98 @@ export class SettlementOverlay {
     this.root.dispatchEvent(new EventConstructor("ui:modal-context-change", {
       detail: Object.freeze({ modal: "settlement", open }),
     }));
+  }
+}
+
+const CAMPAIGN_RESULT_COPY = Object.freeze({
+  VICTORY: {
+    title: "승리 · 빚을 모두 갚았습니다",
+    summary: "14일 동안 식당을 지켜 내고 빚 0G, 평판 70 이상을 달성했습니다.",
+  },
+  GOAL_NOT_MET: {
+    title: "목표 미달 · 14일을 버텼습니다",
+    summary: "파산은 피했지만 14일차 결산에서 빚 0G와 평판 70을 함께 채우지 못했습니다.",
+  },
+  BANKRUPTCY: {
+    title: "파산 · 식당 문을 닫았습니다",
+    summary: "연체가 80G를 넘었거나 이틀 연속 연체되어 더 이상 운영할 수 없습니다.",
+  },
+});
+
+const CAMPAIGN_RESULT_LINES = Object.freeze([
+  ["운영 일수", "days", (value) => `${value}/14일`],
+  ["남은 빚", "debtG", (value) => `${value}G`],
+  ["평판", "reputation", (value) => `${value}/100`],
+  ["보유 현금", "cashG", (value) => `${value}G`],
+  ["연체", "arrearsG", (value) => `${value}G`],
+  ["누적 매출", "revenueG", (value) => `${value}G`],
+  ["누적 영업이익", "terminalOperatingProfitG", (value) => `${value}G`],
+]);
+
+/**
+ * 캠페인이 끝났을 때(승리·목표 미달·파산) 보여 주는 최종 결과 창. 이전에는 TERMINAL이 돼도
+ * 마지막 결산 창을 닫으면 방 화면만 남아 결과를 알 수 없었다.
+ */
+export class CampaignResultOverlay {
+  constructor({ root, overlay, title, summary, body, closeButton, newGameButton, onNewGame, onClose = () => undefined }) {
+    for (const [field, value] of Object.entries({ root, overlay, title, summary, body, closeButton, newGameButton })) {
+      if (!value) throw new TypeError(`CampaignResultOverlay ${field} 요소가 필요합니다.`);
+    }
+    this.root = root;
+    this.overlay = overlay;
+    this.title = title;
+    this.summary = summary;
+    this.body = body;
+    this.closeButton = closeButton;
+    this.newGameButton = newGameButton;
+    this.onClose = onClose;
+    this.isOpen = false;
+    this._onCloseClick = () => this.close();
+    this._onNewGameClick = () => onNewGame?.();
+    this._onBackdropClick = (event) => {
+      if (event.target === this.overlay) this.close();
+    };
+    this.closeButton.addEventListener("click", this._onCloseClick);
+    this.newGameButton.addEventListener("click", this._onNewGameClick);
+    this.overlay.addEventListener("click", this._onBackdropClick);
+    this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => this.close() });
+    this.overlay.setAttribute("aria-hidden", "true");
+  }
+
+  open(terminalResult) {
+    if (!terminalResult) return;
+    const copy = CAMPAIGN_RESULT_COPY[terminalResult.type] ?? CAMPAIGN_RESULT_COPY.GOAL_NOT_MET;
+    this.title.textContent = copy.title;
+    this.summary.textContent = copy.summary;
+    this.overlay.dataset.result = terminalResult.type;
+    this.body.textContent = "";
+    for (const [label, field, format] of CAMPAIGN_RESULT_LINES) {
+      const dt = this.root.createElement("dt");
+      dt.textContent = label;
+      const dd = this.root.createElement("dd");
+      dd.textContent = format(terminalResult[field]);
+      if ((field === "debtG" && terminalResult.debtG > 0) ||
+          (field === "arrearsG" && terminalResult.arrearsG > 0) ||
+          (field === "terminalOperatingProfitG" && terminalResult.terminalOperatingProfitG < 0)) {
+        dd.classList.add("status-danger");
+      }
+      this.body.append(dt, dd);
+    }
+    this.overlay.classList.remove("hidden");
+    this.overlay.setAttribute("aria-hidden", "false");
+    this.root.documentElement.dataset.modalOpen = "open";
+    this.isOpen = true;
+    this.focusManager.activate({ initialFocus: this.newGameButton });
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.overlay.classList.add("hidden");
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.root.documentElement.dataset.modalOpen = "closed";
+    this.focusManager.deactivate({ returnFocus: false });
+    this.onClose();
   }
 }
 

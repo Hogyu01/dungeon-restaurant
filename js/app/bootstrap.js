@@ -44,7 +44,7 @@ import { AudioSystem } from "../infrastructure/audio-system.js";
 import { AUDIO_CUE, MUST_CUE_EVENT_BINDINGS } from "../infrastructure/audio-cues.js";
 import { CreditsShell } from "../ui/credits-shell.js";
 import { ErrorScreen } from "../ui/error-screen.js";
-import { SettingsOverlay, SettlementOverlay } from "../ui/management-ui.js";
+import { CampaignResultOverlay, SettingsOverlay, SettlementOverlay } from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
 import { PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
@@ -64,7 +64,7 @@ import { FeatureRegistry } from "./feature-registry.js";
 // assets/feedback-assets.json과 같은 값이다 — fetch 왕복 없이 boot 초기(STORE stage)에 바로
 // VfxSystem을 만들 수 있게 여기 그대로 옮겨 적었다.
 const VFX_SHEET_CONFIG = Object.freeze({
-  vfxSheet: Object.freeze({ width: 768, height: 512, columns: 3, rows: 2, frameWidth: 256, frameHeight: 256, frameCount: 6 }),
+  vfxSheet: Object.freeze({ width: 192, height: 128, columns: 3, rows: 2, frameWidth: 64, frameHeight: 64, frameCount: 6 }),
   vfx: Object.freeze([
     Object.freeze({ id: "vfx.sale_success", fps: 12, anchor: "CENTER" }),
     Object.freeze({ id: "vfx.cooking_success", fps: 10, anchor: "BOTTOM_CENTER" }),
@@ -458,6 +458,7 @@ export class AppBootstrap {
     this.eventSystem = null;
     this.featureRegistry = null;
     this.canonicalContent = null;
+    this.serviceConfiguration = null;
     this.mapLoadReport = null;
     this.mapRegistry = null;
     this.bootResult = null;
@@ -496,6 +497,14 @@ export class AppBootstrap {
     }
 
     this.#bindPrototypeInteractions();
+    const startButton = requireElement(this.root, "#btn-start");
+    const newGameButton = requireElement(this.root, "#btn-new-game");
+    startButton.textContent = this.store.runtimePhase === RUNTIME_PHASE.TERMINAL
+      ? "결과 보기"
+      : this.store.runtimePhase === RUNTIME_PHASE.TITLE
+        ? "시작하기"
+        : "이어하기";
+    newGameButton.classList.toggle("hidden", this.store.runtimePhase === RUNTIME_PHASE.TITLE);
     this.shell.errorScreen.clear({ enableStart: true });
     this.root.documentElement.dataset.buildId = this.buildMetadataInput.buildId;
     this.root.documentElement.dataset.featureFlagsEnabled = String(
@@ -654,13 +663,22 @@ export class AppBootstrap {
         }, "PROTOTYPE_ASSET_READY");
       },
       [BOOT_STAGE.SAVE]: async () => {
+        const win = this.root.defaultView;
+        const requestUrl = new URL(win.location.href);
+        const newCampaignRequested = requestUrl.searchParams.get("newGame") === "1";
+        const consumeNewCampaignRequest = () => {
+          if (!newCampaignRequested) return;
+          requestUrl.searchParams.delete("newGame");
+          win.history.replaceState(null, "", `${requestUrl.pathname}${requestUrl.search}${requestUrl.hash}`);
+        };
         let storage;
         try {
-          storage = this.root.defaultView.localStorage;
+          storage = win.localStorage;
         } catch {
           storage = null;
         }
         if (!storage) {
+          consumeNewCampaignRequest();
           return bootStagePass(
             Object.freeze({ checkpoint: null, recovery: "NEW_CAMPAIGN" }),
             { reason: "STORAGE_UNAVAILABLE" },
@@ -668,6 +686,16 @@ export class AppBootstrap {
           );
         }
         this.storageAdapter = new StorageAdapter({ storage });
+        if (newCampaignRequested) {
+          const cleared = this.storageAdapter.clearCampaign();
+          if (!cleared.ok) throw Object.assign(new Error(cleared.message), { code: cleared.code });
+          consumeNewCampaignRequest();
+          return bootStagePass(
+            Object.freeze({ checkpoint: null, recovery: "NEW_CAMPAIGN" }),
+            { clearedKeys: cleared.clearedKeys },
+            "SAVE_NEW_CAMPAIGN_RESET",
+          );
+        }
         const current = await this.storageAdapter.readCurrent();
         if (current.ok) {
           return bootStagePass(
@@ -740,6 +768,7 @@ export class AppBootstrap {
         // 정적 catalog 참조라 여기서 한 번만 저장해둔다).
         this.ingredientCatalog = ingredientDocument.ingredients;
         this.recipeCatalog = recipeDocument.recipes;
+        this.serviceConfiguration = balanceDocument.service;
 
         const masterSeed = 0x4e484e01;
         const day = 1;
@@ -846,6 +875,9 @@ export class AppBootstrap {
         let initialState = freshState;
         if (checkpoint) {
           const { saleSlots: _embeddedSaleSlots, ...restoredMenu } = checkpoint.menu;
+          const restoreRequiresPlanningRepair = checkpoint.checkpointPhase === "PLANNING_READY" &&
+            (restoredMenu.day !== checkpoint.campaign.day || restoredMenu.locked || restoredMenu.cleanupComplete ||
+              checkpoint.saleSlots.day !== checkpoint.campaign.day);
           initialState = {
             ...freshState,
             formatVersion: checkpoint.formatVersion,
@@ -854,8 +886,14 @@ export class AppBootstrap {
             generationId: checkpoint.idCounters.generationId,
             campaign: checkpoint.campaign,
             recipes: checkpoint.recipes,
-            menu: restoredMenu,
-            saleSlots: checkpoint.saleSlots,
+            // Builds before the Day 2 fix persisted Day 1's locked menu at a new planning
+            // checkpoint. Repair only that impossible planning state while restoring the save.
+            menu: restoreRequiresPlanningRepair
+              ? createMenuState({ day: checkpoint.campaign.day, recipes: checkpoint.recipes })
+              : restoredMenu,
+            saleSlots: restoreRequiresPlanningRepair
+              ? createSaleSlotsState({ day: checkpoint.campaign.day })
+              : checkpoint.saleSlots,
             facilities: checkpoint.facilities,
             progression: checkpoint.progression,
             events: checkpoint.events,
@@ -894,6 +932,7 @@ export class AppBootstrap {
         this.dayLoopController = registerDayLoopController(this.commandBus, {
           guestArchetypes: guestDocument.guestArchetypes,
         });
+        this.guestCatalog = guestDocument.guestArchetypes;
         this.directServiceSystem = registerDirectServiceSystem(this.commandBus, {
           wrongServePenaltyMs: balanceDocument.service.wrongServePenaltyMs,
           reactionDurationMs: balanceDocument.service.reactionFrameMs *
@@ -918,6 +957,7 @@ export class AppBootstrap {
           dayInitializationSystem: this.dayInitializationSystem,
           contractSystem: this.contractSystem,
           dayLoopController: this.dayLoopController,
+          unlockPublisher: this.unlockPublisher,
         });
         this.guestFlowSystem = registerGuestFlowSystem(this.commandBus, {
           seatPoints: this.mapLoadReport.activeMap.navigation.seatPoints,
@@ -972,6 +1012,16 @@ export class AppBootstrap {
         this.commandBus.subscribeEvent("direct-service.sale-committed", (event) => {
           const world = seatWorldPointForGuest(event.payload.guestId);
           this.vfxSystem.spawn({ vfxId: "vfx.sale_success", x: world.x, y: world.y, atMs: event.simulationTimeMs });
+          if (Number.isFinite(event.payload.priceG)) {
+            this.vfxSystem.spawnText({ text: `+${event.payload.priceG}G`, x: world.x, y: world.y - 30, atMs: event.simulationTimeMs });
+          }
+          // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
+          if (event.payload.cookJudgment === "SUCCESS") {
+            this.vfxSystem.spawnText({
+              text: `완벽! 평판 +${event.payload.reputationDelta}`,
+              x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0x9be36a,
+            });
+          }
         });
         this.commandBus.subscribeEvent("*", () => this.#queueCheckpointSave());
         const stoveWorldPoint = () => {
@@ -999,6 +1049,12 @@ export class AppBootstrap {
         this.commandBus.subscribeEvent("order.timed-out", (event) => {
           const world = seatWorldPointForGuest(event.payload.guestId);
           this.vfxSystem.spawn({ vfxId: "vfx.order_failure", x: world.x, y: world.y, atMs: event.simulationTimeMs });
+          if (Number.isFinite(event.payload.reputationDelta) && event.payload.reputationDelta < 0) {
+            this.vfxSystem.spawnText({
+              text: `화났어요… 평판 ${event.payload.reputationDelta}`,
+              x: world.x, y: world.y - 30, atMs: event.simulationTimeMs, color: 0xff7a6a,
+            });
+          }
         });
         const win = this.root.defaultView;
         const AudioContextCtor = win?.AudioContext ?? win?.webkitAudioContext ?? null;
@@ -1109,12 +1165,44 @@ export class AppBootstrap {
               })));
           }, 0);
         });
+        this.commandBus.subscribeEvent("day-loop.settlement-transition-issued", () => {
+          // Settlement phase is entered after service cleanup. Dispatch on the next task so the
+          // command bus is no longer delivering the day-loop transition event.
+          this.root.defaultView.setTimeout(() => {
+            createRuntimeComposition(this).settleDay()
+              .then((result) => {
+                if (result.ok) return;
+                this._runtimeDiagnostics.push(createDiagnostic({
+                  diagnosticId: `settlement:seal-failed:${this.store.revision}`,
+                  severity: DIAGNOSTIC_SEVERITY.DEGRADED_EFFECT,
+                  subsystem: "app.settlement",
+                  code: result.code ?? "SETTLEMENT_SEAL_FAILED",
+                  errorType: "SettlementError",
+                  details: result,
+                }));
+              })
+              .catch((error) => this._runtimeDiagnostics.push(diagnosticFromError(error, {
+                severity: DIAGNOSTIC_SEVERITY.DEGRADED_EFFECT,
+                subsystem: "app.settlement",
+                code: "SETTLEMENT_SEAL_THREW",
+                errorType: "SettlementError",
+              })));
+          }, 0);
+        });
         this.commandBus.subscribeEvent("settlement.day-sealed", () => {
           // 같은 reentrant-dispatch 제약(REENTRANT_DISPATCH_FORBIDDEN) 때문에 다음
           // macrotask로 미룬다 — Task 26의 cleanup 자동화와 동일한 이유다.
           this.root.defaultView.setTimeout(() => {
             this.campaignManager.advanceAfterSettlement()
               .then((outcome) => {
+                if (outcome.ok) this.#announceUnlocks(outcome.publishedUnlocks);
+                if (outcome.ok && outcome.terminal) {
+                  if (this.settlementOverlay?.isOpen) {
+                    requireElement(this.root, "#btn-settlement-close").textContent = "최종 결과 보기";
+                  } else {
+                    this.showCampaignResult?.();
+                  }
+                }
                 if (!outcome.ok) {
                   this._runtimeDiagnostics.push(createDiagnostic({
                     diagnosticId: `campaign-manager:advance-failed:${this.store.revision}`,
@@ -1192,6 +1280,7 @@ export class AppBootstrap {
   #bindPrototypeInteractions() {
     if (this._interactionsBound) return;
     const startButton = requireElement(this.root, "#btn-start");
+    const newGameButton = requireElement(this.root, "#btn-new-game");
     const canvas = requireElement(this.root, "#game-canvas");
     const panelCloseButton = requireElement(this.root, "#btn-panel-close");
     const pauseButton = requireElement(this.root, "#btn-pause");
@@ -1215,8 +1304,30 @@ export class AppBootstrap {
       overlay: requireElement(this.root, "#settlement-overlay"),
       body: requireElement(this.root, "#settlement-body"),
       closeButton: requireElement(this.root, "#btn-settlement-close"),
+      onClose: () => {
+        canvas.focus({ preventScroll: true });
+        // 마지막 결산 창을 닫으면 최종 결과를 보여 준다.
+        this.showCampaignResult();
+      },
+    });
+    this.campaignResultOverlay = new CampaignResultOverlay({
+      root: this.root,
+      overlay: requireElement(this.root, "#campaign-result-overlay"),
+      title: requireElement(this.root, "#campaign-result-title"),
+      summary: requireElement(this.root, "#campaign-result-summary"),
+      body: requireElement(this.root, "#campaign-result-body"),
+      closeButton: requireElement(this.root, "#btn-campaign-result-close"),
+      newGameButton: requireElement(this.root, "#btn-campaign-result-new"),
+      onNewGame: () => this.startNewCampaign?.(),
       onClose: () => canvas.focus({ preventScroll: true }),
     });
+    this.showCampaignResult = () => {
+      if (this.store.runtimePhase !== RUNTIME_PHASE.TERMINAL) return false;
+      const terminalResult = this.store.getSnapshot().campaign.terminalResult;
+      if (!terminalResult || this.settlementOverlay?.isOpen) return false;
+      this.campaignResultOverlay.open(terminalResult);
+      return true;
+    };
     this.settingsOverlay = new SettingsOverlay({
       root: this.root,
       overlay: requireElement(this.root, "#settings-overlay"),
@@ -1246,6 +1357,9 @@ export class AppBootstrap {
         }
         if (this.onboardingGuide.shouldShow()) await this.onboardingGuide.show();
       }
+      // 이전 버전 저장에는 공개되지 않은 해금이 남아 있을 수 있어서, 이어하기 때도 한 번 확인한다.
+      const unlocks = await this.campaignManager.publishDueUnlocks();
+      if (unlocks.ok) this.#announceUnlocks(unlocks.published);
       this.shell.credits.close();
       showScreen(this.root, "screen-room");
       const activeMap = this.mapLoadReport.activeMap;
@@ -1269,6 +1383,8 @@ export class AppBootstrap {
       this.hub.start();
       this.audioSystem?.startBgm();
       canvas.focus({ preventScroll: true });
+      // "결과 보기"로 들어오면 끝난 캠페인의 최종 결과를 바로 보여 준다.
+      this.showCampaignResult?.();
       return Object.freeze({ ok: true, runtimePhase: this.store.runtimePhase });
     };
     this.closePanel = () => this.hub.closePanel();
@@ -1283,7 +1399,16 @@ export class AppBootstrap {
       this.shell.credits.close();
       this.settingsOverlay.open(settingsButton);
     };
+    this.startNewCampaign = () => {
+      const win = this.root.defaultView;
+      if (!win) return;
+      const url = new URL(win.location.href);
+      url.searchParams.delete("qa");
+      url.searchParams.set("newGame", "1");
+      win.location.assign(url.href);
+    };
     startButton.addEventListener("click", this.enterPrototype);
+    newGameButton.addEventListener("click", this.startNewCampaign);
     panelCloseButton.addEventListener("click", this.closePanel);
     pauseButton.addEventListener("click", this.togglePause);
     settingsButton.addEventListener("click", this.openSettings);
@@ -1522,6 +1647,21 @@ export class AppBootstrap {
     }, 0);
   }
 
+  #announceUnlocks(published = []) {
+    if (!Array.isArray(published) || published.length === 0) return;
+    const snapshot = this.store.getSnapshot();
+    const names = published.map(({ kind, targetId }) => {
+      if (kind === "RECIPE") {
+        const recipe = snapshot.recipes.definitions.find((definition) => definition.recipeId === targetId);
+        return `레시피 ${recipe?.displayName ?? targetId}`;
+      }
+      const facility = snapshot.facilities?.definitions?.find((definition) => definition.facilityId === targetId);
+      return `설비 ${facility?.displayName ?? targetId}`;
+    });
+    this.#setActionStatus(`평판이 올라 새로 열렸습니다: ${names.join(", ")}`, "success");
+    this.hub?.render();
+  }
+
   #setActionStatus(message, tone = "neutral") {
     const status = this.root.querySelector("#hud-action-status");
     if (!status) return;
@@ -1550,6 +1690,12 @@ export class AppBootstrap {
             result.ok ? "주문을 접수했습니다. 화로에서 조리하세요." : `주문 접수 실패 (${result.code})`,
             result.ok ? "success" : "danger",
           );
+          if (result.events?.some((event) => event.type === "order.stockout")) {
+            this.#setActionStatus(
+              "준비한 메뉴가 모두 소진되어 이 손님은 품절로 퇴장합니다. 다음 날에는 인분을 더 준비하세요.",
+              "danger",
+            );
+          }
         } else if (command.type === WORLD_INTERACTION_COMMAND_TYPE.TABLE_SERVICE) {
           const tableTarget = this.hub.interactionRouter.authoredTableTargets.find(
             (candidate) => candidate.targetId === command.payload.targetId,
@@ -1561,9 +1707,43 @@ export class AppBootstrap {
           const guestIds = new Set(snapshot.service.guests
             .filter((guest) => seatIds.has(guest.seatId))
             .map((guest) => guest.guestId));
-          const order = snapshot.service.orders.find(
+          const activeOrders = snapshot.service.orders.filter(
             (candidate) => candidate.state === "ACTIVE" && guestIds.has(candidate.guestId),
           );
+          const carriedDish = snapshot.service.carriedDishId
+            ? snapshot.inventory.completedDishes.find((dish) => dish.dishId === snapshot.service.carriedDishId)
+            : null;
+          // 테이블 앞(approach 지점)에 서면 손님 좌석보다 테이블 중심이 더 가까워 항상 TABLE_SERVICE가
+          // 선택된다. 그래서 요리를 들고 있지 않을 때는 이 테이블에서 아직 주문하지 않은 손님의 주문을 받는다.
+          if (!carriedDish) {
+            const orderedGuestIds = new Set(snapshot.service.orders.map((candidate) => candidate.guestId));
+            const waitingGuest = snapshot.service.guests.find((guest) =>
+              guest.state === "SEATED" && guestIds.has(guest.guestId) && !orderedGuestIds.has(guest.guestId));
+            if (waitingGuest) {
+              result = await composition.createOrder({ guestId: waitingGuest.guestId });
+              this.#setActionStatus(
+                result.ok ? "주문을 접수했습니다. 화로에서 조리하세요." : `주문 접수 실패 (${result.code})`,
+                result.ok ? "success" : "danger",
+              );
+              if (result.events?.some((event) => event.type === "order.stockout")) {
+                this.#setActionStatus(
+                  "준비한 메뉴가 모두 소진되어 이 손님은 품절로 퇴장합니다. 다음 날에는 인분을 더 준비하세요.",
+                  "danger",
+                );
+              }
+              this.hub.render();
+              return;
+            }
+            this.#setActionStatus(
+              activeOrders.length > 0
+                ? "주문이 접수돼 있습니다. 화로에서 조리한 뒤 들고 오세요."
+                : "이 테이블에는 주문을 기다리는 손님이 없습니다.",
+              "danger",
+            );
+            return;
+          }
+          const order = activeOrders.find((candidate) => candidate.recipeId === carriedDish.recipeId) ??
+            activeOrders[0];
           if (!order) {
             this.#setActionStatus("이 테이블에는 서빙할 주문이 없습니다.", "danger");
             return;
@@ -1599,10 +1779,12 @@ export class AppBootstrap {
     this.audioSystem?.destroy();
     if (this._interactionsBound) {
       const startButton = this.root.querySelector("#btn-start");
+      const newGameButton = this.root.querySelector("#btn-new-game");
       const panelCloseButton = this.root.querySelector("#btn-panel-close");
       const pauseButton = this.root.querySelector("#btn-pause");
       const settingsButton = this.root.querySelector("#btn-settings");
       startButton?.removeEventListener("click", this.enterPrototype);
+      newGameButton?.removeEventListener("click", this.startNewCampaign);
       panelCloseButton?.removeEventListener("click", this.closePanel);
       pauseButton?.removeEventListener("click", this.togglePause);
       settingsButton?.removeEventListener("click", this.openSettings);

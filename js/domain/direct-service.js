@@ -90,6 +90,8 @@ export const DIRECT_SERVICE_DEFAULTS = Object.freeze({
   wrongServePenaltyMs: 3_000,
   reactionDurationMs: ORDER_REACTION_DURATION_MS,
   saleReputationDelta: 1,
+  // 타이밍을 정확히 맞춘(SUCCESS) 요리를 팔면 평판을 1 더 준다. 손 기술이 평판으로 이어지게.
+  perfectCookReputationBonus: 1,
 });
 
 export const START_COOK_READ_SET = Object.freeze([
@@ -231,10 +233,12 @@ function normalizeConfiguration(configuration = {}) {
     wrongServePenaltyMs: configuration.wrongServePenaltyMs ?? DIRECT_SERVICE_DEFAULTS.wrongServePenaltyMs,
     reactionDurationMs: configuration.reactionDurationMs ?? DIRECT_SERVICE_DEFAULTS.reactionDurationMs,
     saleReputationDelta: configuration.saleReputationDelta ?? DIRECT_SERVICE_DEFAULTS.saleReputationDelta,
+    perfectCookReputationBonus: configuration.perfectCookReputationBonus ?? DIRECT_SERVICE_DEFAULTS.perfectCookReputationBonus,
   };
   if (normalized.wrongServePenaltyMs !== DIRECT_SERVICE_DEFAULTS.wrongServePenaltyMs ||
       normalized.reactionDurationMs !== ORDER_REACTION_DURATION_MS ||
-      !Number.isSafeInteger(normalized.saleReputationDelta)) {
+      !Number.isSafeInteger(normalized.saleReputationDelta) ||
+      !Number.isSafeInteger(normalized.perfectCookReputationBonus)) {
     const error = new TypeError(MESSAGE_BY_CODE.INVALID_DIRECT_SERVICE_CONFIGURATION);
     error.code = "INVALID_DIRECT_SERVICE_CONFIGURATION";
     error.details = normalized;
@@ -985,7 +989,8 @@ export function planMatchingSale(context, payload, configuration = {}) {
   };
   const reputation = applyReputationCauseToDraft(campaign, progression, {
     causeId: ids.plan.causeId,
-    delta: config.saleReputationDelta,
+    delta: config.saleReputationDelta +
+      (timingCook.judgment === COOK_JUDGMENT.SUCCESS ? config.perfectCookReputationBonus : 0),
   });
   if (!reputation.ok) return reputation;
   const saleRecord = {

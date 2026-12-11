@@ -8,7 +8,10 @@ import { CONTRACT_STATUS } from "./contract.js";
  * 밀린 contract resolve→DayLoopController TRANSITION 순서로 이어붙인다.
  */
 export class CampaignManager {
-  constructor({ store, commandBus, campaignOutcomeSystem, dayInitializationSystem, contractSystem, dayLoopController }) {
+  constructor({
+    store, commandBus, campaignOutcomeSystem, dayInitializationSystem, contractSystem, dayLoopController,
+    unlockPublisher = null,
+  }) {
     if (!store || !commandBus) throw new TypeError("CampaignManager에는 store/commandBus가 필요합니다.");
     this.store = store;
     this.commandBus = commandBus;
@@ -16,6 +19,23 @@ export class CampaignManager {
     this.dayInitializationSystem = dayInitializationSystem;
     this.contractSystem = contractSystem;
     this.dayLoopController = dayLoopController;
+    this.unlockPublisher = unlockPublisher;
+  }
+
+  /**
+   * 평판이 기준을 넘으면 ReputationSystem이 pendingUnlocks에 다음 날 공개할 해금을 쌓아 두는데,
+   * 이를 실제 레시피·설비로 공개하는 publish 명령을 아무도 부르지 않아 해금이 영영 열리지 않았다.
+   * Planning에 들어간 직후 기한이 된 해금이 있으면 공개한다.
+   */
+  async publishDueUnlocks() {
+    if (!this.unlockPublisher || this.store.runtimePhase !== "PLANNING") return { ok: true, published: [] };
+    const snapshot = this.store.getSnapshot();
+    const due = snapshot.progression.pendingUnlocks
+      .filter((entry) => entry.availablePlanningDay <= snapshot.campaign.day);
+    if (due.length === 0) return { ok: true, published: [] };
+    const result = await this.unlockPublisher.publishForPlanning(this._commandInput({ day: snapshot.campaign.day }));
+    if (!result.ok) return { ok: false, stage: "unlock-publication", result };
+    return { ok: true, published: due.map((entry) => ({ kind: entry.kind, targetId: entry.targetId })) };
   }
 
   _commandInput(payload) {
@@ -67,7 +87,10 @@ export class CampaignManager {
       if (!result.ok) return { ok: false, stage: "contract-resolution", result, resolved };
     }
 
-    return { ok: true, terminal: false, nextDay, resolvedContracts: resolved };
+    const unlocks = await this.publishDueUnlocks();
+    if (!unlocks.ok) return { ...unlocks, resolved };
+
+    return { ok: true, terminal: false, nextDay, resolvedContracts: resolved, publishedUnlocks: unlocks.published };
   }
 }
 

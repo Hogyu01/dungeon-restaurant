@@ -7,6 +7,7 @@ import {
   validateFacilityState,
 } from "./facility.js";
 import { validateMenuState } from "./menu.js";
+import { applyReputationCauseToDraft } from "./reputation.js";
 import { validateRecipeState } from "./recipe.js";
 import {
   planSaleSlotAssignment,
@@ -39,7 +40,9 @@ export const ORDER_CREATE_WRITE_SET = Object.freeze([
   "idCounters",
 ]);
 export const ORDER_TIMEOUT_READ_SET = Object.freeze(["menu", "recipes"]);
-export const ORDER_TIMEOUT_WRITE_SET = Object.freeze(["service", "saleSlots"]);
+export const ORDER_TIMEOUT_WRITE_SET = Object.freeze(["service", "saleSlots", "campaign", "progression"]);
+/** 손님이 기다리다 화가 나서 나가면 평판이 1 깎인다. 판매는 +1, 완벽 조리면 +2. */
+export const ORDER_TIMEOUT_REPUTATION_DELTA = -1;
 
 export const ACTIVE_ORDER_STATE = Object.freeze({
   ACTIVE: "ACTIVE",
@@ -540,6 +543,8 @@ export function planOrderTimeout({
   recipes,
   runtimePhase,
   issuedAtSimulationMs,
+  campaign = undefined,
+  progression = undefined,
 }, payload, configuration = {}) {
   let config;
   try {
@@ -593,6 +598,21 @@ export function planOrderTimeout({
   guestCandidate.reaction = reaction(ORDER_REACTION_KIND.FAILURE_TIMEOUT, config.reactionDurationMs);
   const nextValidation = validateOrderServiceState(serviceCandidate, released.plan.saleSlots);
   if (!nextValidation.ok) return nextValidation;
+  // 평판 slice가 함께 주어졌을 때만(실제 transaction) 평판을 깎는다. causeId를 orderId에서
+  // 만들기 때문에 같은 주문의 timeout이 두 번 반영될 수 없다.
+  let campaignCandidate;
+  let progressionCandidate;
+  let reputationDelta = 0;
+  if (campaign !== undefined || progression !== undefined) {
+    campaignCandidate = cloneValue(campaign);
+    progressionCandidate = cloneValue(progression);
+    const penalty = applyReputationCauseToDraft(campaignCandidate, progressionCandidate, {
+      causeId: `timeout:${order.orderId}`,
+      delta: ORDER_TIMEOUT_REPUTATION_DELTA,
+    });
+    if (!penalty.ok) return penalty;
+    reputationDelta = penalty.plan.appliedDelta;
+  }
   return success({
     outcome: ORDER_OUTCOME.TIMED_OUT,
     service: serviceCandidate,
@@ -600,6 +620,8 @@ export function planOrderTimeout({
     order: orderCandidate,
     guestId: order.guestId,
     reaction: guestCandidate.reaction,
+    reputationDelta,
+    ...(campaignCandidate === undefined ? {} : { campaign: campaignCandidate, progression: progressionCandidate }),
   });
 }
 
@@ -726,6 +748,8 @@ function createOrderTimeoutAtomicTransaction(configuration) {
         saleSlots: ctx.read("saleSlots"),
         menu: ctx.read("menu"),
         recipes: ctx.read("recipes"),
+        campaign: ctx.read("campaign"),
+        progression: ctx.read("progression"),
         runtimePhase: ctx.phase,
         issuedAtSimulationMs: ctx.command.issuedAtSimulationMs,
       }, ctx.command.payload, config);
@@ -736,12 +760,16 @@ function createOrderTimeoutAtomicTransaction(configuration) {
         saleSlots: draft.read("saleSlots"),
         menu: draft.read("menu"),
         recipes: draft.read("recipes"),
+        campaign: draft.read("campaign"),
+        progression: draft.read("progression"),
         runtimePhase: RUNTIME_PHASE.SERVICE,
         issuedAtSimulationMs: draft.command.issuedAtSimulationMs,
       }, draft.command.payload, config);
       if (!planned.ok) return planned;
       draft.replace("service", planned.plan.service);
       draft.replace("saleSlots", planned.plan.saleSlots);
+      draft.replace("campaign", planned.plan.campaign);
+      draft.replace("progression", planned.plan.progression);
       return validationSuccess();
     },
     postconditions(before, after, ctx) {
@@ -750,12 +778,16 @@ function createOrderTimeoutAtomicTransaction(configuration) {
         saleSlots: before.saleSlots,
         menu: before.menu,
         recipes: before.recipes,
+        campaign: before.campaign,
+        progression: before.progression,
         runtimePhase: before.runtimePhase,
         issuedAtSimulationMs: ctx.command.issuedAtSimulationMs,
       }, ctx.command.payload, config);
       if (!planned.ok) return planned;
       if (!equivalent(after.service, planned.plan.service) ||
-          !equivalent(after.saleSlots, planned.plan.saleSlots)) {
+          !equivalent(after.saleSlots, planned.plan.saleSlots) ||
+          !equivalent(after.campaign, planned.plan.campaign) ||
+          !equivalent(after.progression, planned.plan.progression)) {
         return failure("ORDER_POSTCONDITION_FAILED");
       }
       return validateOrderServiceState(after.service, after.saleSlots);
@@ -766,6 +798,8 @@ function createOrderTimeoutAtomicTransaction(configuration) {
         saleSlots: before.saleSlots,
         menu: before.menu,
         recipes: before.recipes,
+        campaign: before.campaign,
+        progression: before.progression,
         runtimePhase: before.runtimePhase,
         issuedAtSimulationMs: ctx.command.issuedAtSimulationMs,
       }, ctx.command.payload, config);
@@ -778,6 +812,7 @@ function createOrderTimeoutAtomicTransaction(configuration) {
           saleSlotId: planned.plan.order.saleSlotId,
           reactionDurationMs: config.reactionDurationMs,
           releaseReason: SALE_SLOT_RELEASE_REASON.TIMEOUT,
+          reputationDelta: planned.plan.reputationDelta,
         },
       }];
     },

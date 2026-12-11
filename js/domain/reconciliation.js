@@ -41,7 +41,7 @@ const WASTE_TYPES = new Set([COST_MOVEMENT_TYPE.ESCROW_TO_WASTE, COST_MOVEMENT_T
  * 누적해 온 marketAcquisitionG/successfulContractAcquisitionG/cogsG/cookingWasteExpenseG와
  * 일치하는지 대사한다. Requirement 5.10, 5.11.
  */
-export function reconcileInventory(inventoryAccounting, day) {
+export function reconcileInventory(inventoryAccounting, day = null) {
   const totals = {
     marketAcquisitionG: 0,
     successfulContractAcquisitionG: 0,
@@ -49,7 +49,7 @@ export function reconcileInventory(inventoryAccounting, day) {
     cookingWasteExpenseG: 0,
   };
   for (const movement of inventoryAccounting.costMovements) {
-    if (movement.day !== day) continue;
+    if (day !== null && movement.day !== day) continue;
     if (movement.type === COST_MOVEMENT_TYPE.MARKET_ACQUISITION) {
       totals.marketAcquisitionG = checkedAddG(totals.marketAcquisitionG, movement.amountG, "reconcileInventory market");
     } else if (movement.type === COST_MOVEMENT_TYPE.CONTRACT_ACQUISITION) {
@@ -71,10 +71,14 @@ export function reconcileInventory(inventoryAccounting, day) {
 export function verifyDaySettlementReconciliation({ economy, inventoryAccounting, day }) {
   const cash = reconcileCash(economy, day);
   const inventory = reconcileInventory(inventoryAccounting, day);
-  if (inventoryAccounting.marketAcquisitionG !== inventory.plan.marketAcquisitionG ||
-      inventoryAccounting.successfulContractAcquisitionG !== inventory.plan.successfulContractAcquisitionG ||
-      inventoryAccounting.cogsG !== inventory.plan.cogsG ||
-      inventoryAccounting.cookingWasteExpenseG !== inventory.plan.cookingWasteExpenseG) {
+  // inventoryAccounting의 누적치(marketAcquisitionG 등)는 캠페인 시작부터 쌓인 값이고 날짜가 바뀌어도
+  // 0으로 돌아가지 않는다. 그래서 당일 합계와 비교하면 2일차부터는 전날 구매분만큼 항상 어긋나
+  // 결산이 봉인되지 않았다. 누적치는 전체 이동 합계와 대사하고, 결산에는 당일 합계를 쓴다.
+  const cumulative = reconcileInventory(inventoryAccounting);
+  if (inventoryAccounting.marketAcquisitionG !== cumulative.plan.marketAcquisitionG ||
+      inventoryAccounting.successfulContractAcquisitionG !== cumulative.plan.successfulContractAcquisitionG ||
+      inventoryAccounting.cogsG !== cumulative.plan.cogsG ||
+      inventoryAccounting.cookingWasteExpenseG !== cumulative.plan.cookingWasteExpenseG) {
     return failure("INVENTORY_RECONCILIATION_MISMATCH", {
       accumulated: {
         marketAcquisitionG: inventoryAccounting.marketAcquisitionG,
@@ -82,7 +86,7 @@ export function verifyDaySettlementReconciliation({ economy, inventoryAccounting
         cogsG: inventoryAccounting.cogsG,
         cookingWasteExpenseG: inventoryAccounting.cookingWasteExpenseG,
       },
-      recomputed: inventory.plan,
+      recomputed: cumulative.plan,
     });
   }
   return validationSuccess({ cash: cash.plan, inventory: inventory.plan });

@@ -1,0 +1,47 @@
+{
+  "assets": [
+    {
+      "assetId": "sfx.purchase",
+      "outcome": "NOT_RUN",
+      "outputHash": "3464decbb4419439287be4da0c006cdae62744197f921ad0519bb3024698b92c"
+    },
+    {
+      "assetId": "sfx.cook_success",
+      "outcome": "NOT_RUN",
+      "outputHash": "abf14358ae28eaac47afc0a3e0d98e7904356f1c12d7aadca0785c2bdd40f65d"
+    },
+    {
+      "assetId": "sfx.cook_failure",
+      "outcome": "NOT_RUN",
+      "outputHash": "80af5d2d9ae2952c4216ed964b4a365f1b2b047c017d6f8351109f100789d834"
+    },
+    {
+      "assetId": "sfx.order_complete",
+      "outcome": "NOT_RUN",
+      "outputHash": "1b9cd23a2851da4bd8a3d278478a29b909eb0c3a047385cccb2a31822ffaefb0"
+    },
+    {
+      "assetId": "sfx.settlement",
+      "outcome": "NOT_RUN",
+      "outputHash": "dbde62998e2bf621d4d1f8e36695327ac64a2580dc2cfb4e5299552a6fc267d6"
+    },
+    {
+      "assetId": "bgm.tavern",
+      "outcome": "NOT_RUN",
+      "outputHash": "6ffc64e14ff7f755ccb3749d9e6e50d6c47669ddc295b5c10e33d4122419968f"
+    }
+  ],
+  "buildId": "dungeon-restaurant-management-mvp.task-44",
+  "criteria": [
+    "three-loops",
+    "clicks",
+    "clipping",
+    "sfx-distinction",
+    "three-timbres",
+    "phase-bus"
+  ],
+  "reason": "Audio is synthesized by code and checked automatically (format, peak, clicks, loop seam, determinism). Nobody has listened to it yet.",
+  "reviewer": null,
+  "schemaVersion": 1,
+  "status": "PENDING_HUMAN_LISTENING"
+}
