@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import { calculateReputationGuestBonus, calculateScheduledGuestCount } from "../js/domain/demand.js";
+import { calculateReputationGuestBonus, calculateScheduledGuestCount, shapeArrivalForRush } from "../js/domain/demand.js";
 import { calculateSalePriceG, calculateSaleReputationDelta, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direct-service.js";
 import { aggregateRunUpgradeEffects, RUN_UPGRADE_CATALOG } from "../js/domain/run-upgrades.js";
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
@@ -34,9 +34,11 @@ function createRng(seed) {
 
 // 실력 프로필. 걷기와 묶어 조리하는 손 속도는 "한 접시에 드는 초"로 뭉뚱그렸다.
 // 지도상 화로↔테이블이 15~25타일, 이동 150px/s(약 4.7타일/s)라 왕복만 6~10초가 든다.
+// timeoutRate는 밀려서 놓치는 손님이 아니라 실수(엉뚱한 테이블, 깜빡함)로 놓치는 비율이다.
+// 밀려서 놓치는 건 아래 영업 시간 줄 세우기가 직접 계산한다.
 export const SKILL_PROFILES = Object.freeze({
-  casual: { label: "처음 하는 사람", secondsPerDish: 15, perfectRate: 0.3, failureRate: 0.12, timeoutRate: 0.15 },
-  steady: { label: "익숙한 사람", secondsPerDish: 11, perfectRate: 0.6, failureRate: 0.04, timeoutRate: 0.05 },
+  casual: { label: "처음 하는 사람", secondsPerDish: 15, perfectRate: 0.3, failureRate: 0.12, timeoutRate: 0.06 },
+  steady: { label: "익숙한 사람", secondsPerDish: 11, perfectRate: 0.6, failureRate: 0.04, timeoutRate: 0.02 },
   expert: { label: "잘하는 사람", secondsPerDish: 8, perfectRate: 0.85, failureRate: 0.01, timeoutRate: 0.0 },
 });
 
@@ -133,7 +135,8 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked);
     const eventDelta = overrides.eventGuestDelta ?? 0;
     const guests = calculateScheduledGuestCount(eventDelta + calculateReputationGuestBonus(reputation) + effects.guests);
-    const capacity = Math.floor((balance.service.durationMs / 1000) / skill.secondsPerDish);
+    const durationMs = balance.service.durationMs;
+    const patienceMs = balance.service.basePatienceMs + effects.patienceMs;
     const perfectRate = Math.min(0.98, skill.perfectRate + effects.timingMs / 1000);
     const timeoutRate = Math.max(0, skill.timeoutRate - effects.patienceMs / 100_000);
 
@@ -148,14 +151,24 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     let reputationDelta = 0;
     const soldByRecipe = new Map();
     let served = 0;
+    // 실제 게임처럼 손님은 몰리는 시간대에 더 많이 오고(demand.js의 같은 변환), 앉자마자 주문한다.
+    // 플레이어는 한 번에 한 접시만 들 수 있어서 접시를 하나씩 처리한다. 인내심 안에 못 가져가면 손님이 떠난다.
+    const bucketWidth = Math.floor(durationMs / guests);
+    const arrivals = Array.from({ length: guests }, (_unused, index) =>
+      shapeArrivalForRush(index * bucketWidth + Math.floor(rng() * bucketWidth), durationMs, overrides.rush));
+    let handsFreeAtMs = 0;
     for (let guest = 0; guest < guests; guest += 1) {
       // 손님은 메뉴에서 고르는데, 같은 요리가 평판 한도를 넘기면 현명한 플레이어는 다른 요리를 권할 수 없다.
       // 그래서 손님 선택은 메뉴 안에서 고르게 퍼진다고 본다.
       const dish = menu[guest % menu.length];
-      if (served >= capacity || rng() < timeoutRate) {
+      const orderedAtMs = arrivals[guest];
+      const deliveredAtMs = Math.max(handsFreeAtMs, orderedAtMs) + skill.secondsPerDish * 1000;
+      const tooLate = deliveredAtMs > orderedAtMs + patienceMs || deliveredAtMs > durationMs;
+      if (tooLate || rng() < timeoutRate) {
         reputationDelta += ORDER_TIMEOUT_REPUTATION_DELTA;
         continue;
       }
+      handsFreeAtMs = deliveredAtMs;
       const roll = rng();
       costG += dish.costG;
       if (roll < skill.failureRate) continue; // 태운 요리: 재료만 날림

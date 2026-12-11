@@ -9,6 +9,7 @@ import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js"
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
 import { RUNTIME_PHASE } from "../domain/timer-state.js";
+import { timerZeroStableId } from "../domain/timer-system.js";
 import { navigationPointToWorld } from "../world/map-schema.js";
 import { deriveCameraTransform } from "../world/camera.js";
 import {
@@ -1191,6 +1192,7 @@ export class PrototypeHubAdapter {
         paused: snapshot.runtimePhase === RUNTIME_PHASE.PAUSED,
         snapshot,
         guestCatalog: app.guestCatalog,
+        serviceClock: this.#serviceClock(snapshot, app, simulationTimeMs),
       });
     }
     this.scene.render({
@@ -1297,6 +1299,19 @@ export class PrototypeHubAdapter {
    * 남은 인내심 비율(0..1). order.patienceRemainingMs는 주문을 만든 시점 기준 값이라(잘못 서빙하면
    * 줄어든다) createdAtMs 이후 흐른 시간을 빼서 계산한다. 처음 본 값을 전체 길이로 기억한다.
    */
+  #serviceClock(snapshot, app, simulationTimeMs) {
+    const phase = snapshot.runtimePhase;
+    if (phase !== RUNTIME_PHASE.SERVICE && phase !== RUNTIME_PHASE.PAUSED) return null;
+    const token = snapshot.service?.settlementTransitionToken;
+    const endsAtMs = token && typeof app.scheduler?.scheduledTimeOf === "function"
+      ? app.scheduler.scheduledTimeOf(timerZeroStableId(token))
+      : null;
+    if (endsAtMs === null || endsAtMs === undefined) return null;
+    const durationMs = snapshot.service.durationMs;
+    const remainingMs = Math.max(0, Math.min(durationMs, endsAtMs - simulationTimeMs));
+    return { durationMs, remainingMs };
+  }
+
   #patienceRatio(order, simulationTimeMs) {
     if (!order || !Number.isFinite(order.patienceRemainingMs)) return null;
     const remainingMs = order.patienceRemainingMs - Math.max(0, simulationTimeMs - order.createdAtMs);

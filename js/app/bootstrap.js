@@ -1106,6 +1106,7 @@ export class AppBootstrap {
           guestFlowSystem: this.guestFlowSystem,
           guestOutcomeSystem: this.guestOutcomeSystem,
           orderSystem: this.orderSystem,
+          autoOrderOnSeat: true,
           requestAnimationFrame: this.root.defaultView.requestAnimationFrame.bind(this.root.defaultView),
           cancelAnimationFrame: this.root.defaultView.cancelAnimationFrame.bind(this.root.defaultView),
           visibilityTarget: this.root,
@@ -1833,11 +1834,12 @@ export class AppBootstrap {
               this.hub.render();
               return;
             }
+            // 손님은 앉자마자 주문하므로 빈손으로 오면 대개 이 경우다. 실수가 아니라 안내라서 빨간색을 쓰지 않는다.
             this.#setActionStatus(
               activeOrders.length > 0
-                ? "주문이 접수돼 있습니다. 화로에서 조리한 뒤 들고 오세요."
+                ? "이미 주문했어요. 화로에서 조리한 뒤 들고 오세요."
                 : "이 테이블에는 주문을 기다리는 손님이 없습니다.",
-              "danger",
+              activeOrders.length > 0 ? "neutral" : "danger",
             );
             return;
           }

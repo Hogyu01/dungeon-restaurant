@@ -1145,3 +1145,10 @@ a:focus-visible,
     animation: none;
   }
 }
+
+/* 손님이 몰리는 시간대에는 배지 색을 바꿔 서둘러야 한다는 걸 바로 알 수 있게 한다. */
+.phase-badge[data-phase="SERVICE"][data-rush="true"] {
+  border-color: #d9824a;
+  background: #5a2f1c;
+  color: #ffd2a8;
+}

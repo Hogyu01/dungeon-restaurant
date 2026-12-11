@@ -1,3 +1,4 @@
+import { isRushTime } from "../domain/demand.js";
 /**
  * Task 33 — Requirement 12.3 required projections that don't belong to any single zone panel:
  * the always-visible campaign HUD (day/cash/debt/reputation/pause) and the Settlement drill-down
@@ -26,6 +27,17 @@ const PHASE_LABELS = Object.freeze({
   SETTLEMENT: "정산",
   TERMINAL: "완료",
 });
+
+// 영업 중에는 남은 시간을 보여 줘야 마지막 손님을 받을지, 정리할지 판단할 수 있다.
+export function phaseBadgeText(phase, serviceClock) {
+  const label = PHASE_LABELS[phase] ?? phase;
+  if (!serviceClock) return label;
+  const totalSeconds = Math.ceil(serviceClock.remainingMs / 1000);
+  const clock = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+  const elapsedMs = serviceClock.durationMs - serviceClock.remainingMs;
+  const rush = phase === "SERVICE" && isRushTime(elapsedMs, serviceClock.durationMs) ? " · 손님 몰림" : "";
+  return `${label} ${clock}${rush}`;
+}
 
 function setText(root, selector, value) {
   const element = root.querySelector(selector);
@@ -63,10 +75,10 @@ function projectNextAction(snapshot, { activeOrderCount, dishCount }) {
     case "PLANNING":
       return snapshot.menu?.locked ? "길드 게시판에서 영업을 시작하세요" : "길드 게시판에서 재료와 메뉴를 준비하세요";
     case "SERVICE":
-      if (snapshot.service?.carriedDishId) return "배식대에서 같은 주문을 선택해 서빙하세요";
+      if (snapshot.service?.carriedDishId) return "요리를 들고 주문한 손님의 테이블로 가세요";
       if (dishCount > 0) return "배식대에서 완성 요리를 드세요";
       if (activeOrderCount > 0) return "화로에서 대기 주문을 조리하세요";
-      return "손님이 자리에 앉으면 주문을 접수하세요";
+      return "손님은 앉자마자 주문해요. 인내심 막대가 닳기 전에 가져다주세요";
     case "PAUSED":
       return "일시정지를 해제하면 영업을 계속합니다";
     case "SETTLEMENT":
@@ -132,6 +144,7 @@ export function updateCampaignHud(root, {
   paused,
   snapshot = null,
   guestCatalog = [],
+  serviceClock = null,
 }) {
   const dayEl = root.querySelector("#hud-day");
   const cashEl = root.querySelector("#hud-cash");
@@ -163,8 +176,10 @@ export function updateCampaignHud(root, {
   ).length;
   const phaseEl = root.querySelector("#hud-phase");
   if (phaseEl) {
-    phaseEl.textContent = PHASE_LABELS[phase] ?? phase;
+    phaseEl.textContent = phaseBadgeText(phase, serviceClock);
     phaseEl.dataset.phase = phase;
+    phaseEl.dataset.rush = serviceClock && isRushTime(serviceClock.durationMs - serviceClock.remainingMs,
+      serviceClock.durationMs) ? "true" : "false";
   }
   setText(root, "#hud-menu-count", menuCount);
   setText(root, "#hud-guest-count", guestCount);
