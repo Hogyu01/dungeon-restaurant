@@ -5,6 +5,7 @@ import { calculateSalePriceG, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direc
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
 import { SERVICE_RUSH } from "../js/domain/demand.js";
 import { loadContent, runMatrix } from "./balance-sim.mjs";
+import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
 
 const results = [];
 function check(name, fn) {
@@ -127,6 +128,28 @@ check("rush-pressures-slow-hands-more", () => {
   assert(lossCasual > lossExpert, `러시 손해가 잘하는 사람(${Math.round(lossExpert)}G)이 더 큽니다.`);
   const signed = (loss) => `${loss > 0 ? "-" : "+"}${Math.abs(Math.round(loss))}G`;
   return `러시 때문에 처음 하는 사람 ${signed(lossCasual)}, 잘하는 사람 ${signed(lossExpert)}`;
+});
+
+check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
+  // 단계마다 가장 좋은 전략의 승률. 오를수록 내려가야 하고, 마지막 단계는 잘하는 사람만 깨야 한다.
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+  const best = [];
+  for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
+    const ladderRows = runMatrix(content, { seeds, overrides: challengeSimOverrides(content.balance, level) });
+    const top = (skill) => Math.max(...ladderRows.filter((row) => row.skill === skill).map((row) => row.winRate));
+    best.push({ casual: top("casual"), steady: top("steady"), expert: top("expert") });
+  }
+  for (let level = 1; level <= MAX_CHALLENGE_LEVEL; level += 1) {
+    for (const skill of ["casual", "steady", "expert"]) {
+      assert(best[level][skill] <= best[level - 1][skill] + 1e-9,
+        `${level}단계 ${skill} 승률(${best[level][skill]})이 앞 단계보다 높습니다.`);
+    }
+  }
+  const top = best[MAX_CHALLENGE_LEVEL];
+  assert(top.casual === 0 && top.steady <= 0.25, `마지막 단계를 익숙한 사람이 ${Math.round(top.steady * 100)}% 깹니다.`);
+  assert(top.expert >= 0.5, `마지막 단계를 잘하는 사람도 ${Math.round(top.expert * 100)}%만 깹니다.`);
+  assert(best[1].steady >= 0.8, "1단계부터 익숙한 사람이 막힙니다.");
+  return best.map((entry, level) => `${level}단계 ${Math.round(entry.steady * 100)}/${Math.round(entry.expert * 100)}%`).join(", ");
 });
 
 const passed = results.filter((result) => result.ok).length;

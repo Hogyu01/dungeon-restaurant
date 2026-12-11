@@ -1152,3 +1152,38 @@ a:focus-visible,
   background: #5a2f1c;
   color: #ffd2a8;
 }
+
+/* 도전 단계 — 시작 화면 선택, 결과 창 안내 */
+.challenge-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: #f3e3c3;
+}
+
+.challenge-picker select {
+  font: inherit;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #8a6a3f;
+  background: #2b1e14;
+  color: #f3e3c3;
+}
+
+.challenge-rules {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #d9c39c;
+}
+
+.campaign-result-challenge {
+  margin: 10px 0 0;
+  font-size: 0.9rem;
+  color: #ffd27a;
+  text-align: center;
+}
