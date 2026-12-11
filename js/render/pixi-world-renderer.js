@@ -728,8 +728,14 @@ export class PixiWorldRenderer {
   _applyFrame(sprite, frame) {
     const texture = sprite.texture;
     if (!texture || texture === PIXI.Texture.EMPTY) return;
-    texture.frame = new PIXI.Rectangle(frame.x, frame.y, frame.width, frame.height);
-    texture.updateUvs();
+    // orig도 같이 바꿔야 한다. Pixi 8 Texture는 frame 없이 만들면 orig가 처음 frame(시트 전체
+    // 576×256)을 가리키고, frame만 새 Rectangle로 바꾸면 orig가 시트 크기로 남는다. 그러면
+    // Sprite가 64×64 칸을 시트 비율(2.25:1)로 늘려 그려 캐릭터가 납작하고 뚱뚱해진다.
+    const rect = new PIXI.Rectangle(frame.x, frame.y, frame.width, frame.height);
+    texture.frame = rect;
+    texture.orig = rect;
+    texture.noFrame = false;
+    texture.update();
   }
 
   _sortEntitiesByFootY() {
