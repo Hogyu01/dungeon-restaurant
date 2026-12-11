@@ -1,0 +1,72 @@
+{
+  "assets": [
+    {
+      "assetId": "sfx.purchase",
+      "description": "시장에서 재료를 살 때 동전 세 번 짤랑",
+      "durationMs": 420,
+      "license": "PROJECT_OWNED",
+      "outputHash": "3464decbb4419439287be4da0c006cdae62744197f921ad0519bb3024698b92c",
+      "publicPath": "assets/generated/audio/sfx-purchase.wav",
+      "role": "SFX",
+      "sampleRate": 22050,
+      "source": "tools/asset-gen/synth-audio.mjs"
+    },
+    {
+      "assetId": "sfx.cook_success",
+      "description": "요리 성공: 지글 소리 뒤 올라가는 아르페지오",
+      "durationMs": 750,
+      "license": "PROJECT_OWNED",
+      "outputHash": "abf14358ae28eaac47afc0a3e0d98e7904356f1c12d7aadca0785c2bdd40f65d",
+      "publicPath": "assets/generated/audio/sfx-cook-success.wav",
+      "role": "SFX",
+      "sampleRate": 22050,
+      "source": "tools/asset-gen/synth-audio.mjs"
+    },
+    {
+      "assetId": "sfx.cook_failure",
+      "description": "요리 실패: 연기 빠지는 소리와 내려가는 뿌우",
+      "durationMs": 800,
+      "license": "PROJECT_OWNED",
+      "outputHash": "80af5d2d9ae2952c4216ed964b4a365f1b2b047c017d6f8351109f100789d834",
+      "publicPath": "assets/generated/audio/sfx-cook-failure.wav",
+      "role": "SFX",
+      "sampleRate": 22050,
+      "source": "tools/asset-gen/synth-audio.mjs"
+    },
+    {
+      "assetId": "sfx.order_complete",
+      "description": "음식 판매: 동전과 두 번 울리는 종",
+      "durationMs": 800,
+      "license": "PROJECT_OWNED",
+      "outputHash": "1b9cd23a2851da4bd8a3d278478a29b909eb0c3a047385cccb2a31822ffaefb0",
+      "publicPath": "assets/generated/audio/sfx-order-complete.wav",
+      "role": "SFX",
+      "sampleRate": 22050,
+      "source": "tools/asset-gen/synth-audio.mjs"
+    },
+    {
+      "assetId": "sfx.settlement",
+      "description": "하루 정산: 짧은 팡파레",
+      "durationMs": 1700,
+      "license": "PROJECT_OWNED",
+      "outputHash": "dbde62998e2bf621d4d1f8e36695327ac64a2580dc2cfb4e5299552a6fc267d6",
+      "publicPath": "assets/generated/audio/sfx-settlement.wav",
+      "role": "SFX",
+      "sampleRate": 22050,
+      "source": "tools/asset-gen/synth-audio.mjs"
+    },
+    {
+      "assetId": "bgm.tavern",
+      "description": "식당 배경음악: 가 단조 8마디 류트·오카리나 반복곡",
+      "durationMs": 19200,
+      "license": "PROJECT_OWNED",
+      "outputHash": "6ffc64e14ff7f755ccb3749d9e6e50d6c47669ddc295b5c10e33d4122419968f",
+      "publicPath": "assets/generated/audio/bgm-tavern.wav",
+      "role": "BGM_LOOP",
+      "sampleRate": 22050,
+      "source": "tools/asset-gen/synth-audio.mjs"
+    }
+  ],
+  "generator": "tools/asset-gen/synth-audio.mjs",
+  "schemaVersion": 1
+}

@@ -78,6 +78,7 @@ const worldArt = [
   ["decor.hanging_pots", "hanging-pots.png"],
   ["decor.candle", "candle.png"],
   ["light.glow", "glow.png"],
+  ["ui.order_bubble", "order-bubble.png"],
   ["light.vignette", "vignette.png"],
   ["ui.title_scene", "title-scene.png"],
 ];
@@ -215,11 +216,53 @@ async function generateVfx([id, sourcePath, filename]) {
   return { id, kind: "VFX_SHEET", sourcePath, sourceHash: sha256(await readFile(resolve(root, sourcePath))), frame: { width: 64, height: 64, columns: 3, rows: 2 }, ...(await writeCanonical(filename, output)) };
 }
 
+
+async function generateAudio() {
+  const { renderAudioAssets, decodeWav } = await import("./asset-gen/synth-audio.mjs");
+  const audioRoot = resolve(outputRoot, "audio");
+  if (clean) await rm(audioRoot, { recursive: true, force: true });
+  await mkdir(audioRoot, { recursive: true });
+  const generatedAudio = [];
+  for (const asset of renderAudioAssets()) {
+    await writeFile(resolve(audioRoot, asset.filename), asset.bytes);
+    const decoded = decodeWav(asset.bytes);
+    generatedAudio.push({
+      assetId: asset.assetId,
+      role: asset.role,
+      description: asset.description,
+      publicPath: `assets/generated/audio/${asset.filename}`,
+      sampleRate: decoded.sampleRate,
+      durationMs: Math.round(decoded.samples.length / decoded.sampleRate * 1000),
+      outputHash: sha256(asset.bytes),
+      license: "PROJECT_OWNED",
+      source: "tools/asset-gen/synth-audio.mjs",
+    });
+  }
+  await writeFile(resolve(audioRoot, "index.json"), canonicalJson({ schemaVersion: 1, generator: "tools/asset-gen/synth-audio.mjs", assets: generatedAudio }));
+  // 사람이 직접 들어 본 기록이 아니므로 결과는 NOT_RUN, 검토자는 비워 둔다.
+  await mkdir(resolve(root, "reports/evidence"), { recursive: true });
+  await writeFile(resolve(root, "reports/evidence/audio-review.json"), canonicalJson({
+    schemaVersion: 1,
+    buildId: "dungeon-restaurant-management-mvp.task-44",
+    status: "PENDING_HUMAN_LISTENING",
+    reason: "Audio is synthesized by code and checked automatically (format, peak, clicks, loop seam, determinism). Nobody has listened to it yet.",
+    reviewer: null,
+    criteria: ["three-loops", "clicks", "clipping", "sfx-distinction", "three-timbres", "phase-bus"],
+    assets: generatedAudio.map(({ assetId, outputHash }) => ({ assetId, outputHash, outcome: "NOT_RUN" })),
+  }));
+  console.log(`Generated ${generatedAudio.length} synthesized audio assets.`);
+}
+
 if (requestedKind === "audio") {
-  console.log("Audio generation intentionally deferred: generator contract is available, runtime remains DEGRADED/UNAVAILABLE.");
+  await generateAudio();
   process.exit(0);
 }
-if (clean) await rm(outputRoot, { recursive: true, force: true });
+// 효과음은 --kind audio로 따로 만든다. 그림만 다시 뽑을 때 audio 폴더까지 지우면 안 된다.
+if (clean) {
+  const { readdir } = await import("node:fs/promises");
+  const entries = await readdir(outputRoot).catch(() => []);
+  for (const entry of entries) if (entry !== "audio") await rm(resolve(outputRoot, entry), { recursive: true, force: true });
+}
 const generated = [];
 for (const definition of characters) generated.push(await generateCharacter(definition));
 for (const definition of images) generated.push(await generateImage(definition));
