@@ -1187,3 +1187,49 @@ a:focus-visible,
   color: #ffd27a;
   text-align: center;
 }
+
+/* 설정: 조작키 */
+.settings-section-title {
+  margin: 14px 0 6px;
+  font-size: 0.95rem;
+  color: #f0c987;
+}
+
+.key-binding-list {
+  display: grid;
+  gap: 6px;
+}
+
+.key-binding-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.key-binding-button {
+  min-width: 96px;
+}
+
+.key-binding-button[aria-pressed="true"] {
+  border-color: #ffd27a;
+  color: #ffd27a;
+}
+
+.key-binding-fixed,
+.key-binding-status {
+  font-size: 0.8rem;
+  color: #c9b48f;
+}
+
+.key-binding-status {
+  min-height: 1.2em;
+  margin: 8px 0 0;
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}

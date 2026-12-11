@@ -56,12 +56,25 @@ export function resolveInputContext({ modalOpen, panelOpen, canvasActive }) {
   return INPUT_CONTEXT.GLOBAL;
 }
 
-export function keyboardToLogicalInput({ type, key, code = "", repeat = false }) {
+/**
+ * keyMap(조작키 설정)이 있으면 물리 키 자리(code)로 먼저 찾는다. 없으면 예전처럼 글자로 찾는다.
+ * keyMap이 있을 때 code를 모르면(가상 키보드 등) 방향키와 Enter/Space만 글자로 받아 준다.
+ */
+export function keyboardToLogicalInput({ type, key, code = "", repeat = false }, keyMap = null) {
   if (type !== "keydown" && type !== "keyup") {
     throw new TypeError("keyboard logical input type은 keydown 또는 keyup이어야 합니다.");
   }
   const normalizedKey = normalizeKey(key, code);
-  const direction = MOVEMENT_KEYS[normalizedKey];
+  let direction;
+  let isAction;
+  if (keyMap) {
+    direction = keyMap.movementByCode[code] ??
+      (normalizedKey.startsWith("arrow") ? MOVEMENT_KEYS[normalizedKey] : undefined);
+    isAction = keyMap.actionCodes.includes(code) || normalizedKey === "enter" || normalizedKey === "space";
+  } else {
+    direction = MOVEMENT_KEYS[normalizedKey];
+    isAction = ACTION_KEYS.includes(normalizedKey);
+  }
   if (direction) {
     return freezeDeep({
       kind: LOGICAL_INPUT_KIND.MOVEMENT,
@@ -71,7 +84,7 @@ export function keyboardToLogicalInput({ type, key, code = "", repeat = false })
       key: normalizedKey,
     });
   }
-  if (type === "keydown" && ACTION_KEYS.includes(normalizedKey)) {
+  if (type === "keydown" && isAction) {
     return freezeDeep({
       kind: LOGICAL_INPUT_KIND.ACTION,
       source: INPUT_SOURCE.KEYBOARD,
@@ -147,6 +160,7 @@ export class InputRouter {
     this.onClearMovement = onClearMovement;
     this.onGlobalShortcut = onGlobalShortcut;
     this.lastRoute = null;
+    this.keyMap = null;
     this.destroyed = false;
 
     this.handleKeyDown = (event) => this.routeKeyboardEvent(event);
@@ -186,7 +200,7 @@ export class InputRouter {
       key: event.key,
       code: event.code,
       repeat: event.repeat,
-    });
+    }, this.keyMap);
     const context = this.getContext();
 
     if (logical?.kind === LOGICAL_INPUT_KIND.MOVEMENT && !logical.held) {
@@ -259,6 +273,12 @@ export class InputRouter {
     }
     this.lastRoute = freezeDeep({ context, consumedByGameplay: true, logical });
     return this.lastRoute;
+  }
+
+  /** 설정에서 조작키를 바꾸면 불린다. null이면 기본 글자 키로 돌아간다. */
+  setKeyMap(keyMap) {
+    this.keyMap = keyMap ?? null;
+    invokeSynchronous(this.onClearMovement, undefined, "onClearMovement");
   }
 
   snapshot() {

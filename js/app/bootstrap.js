@@ -30,6 +30,7 @@ import {
   applyChallengeToIngredients,
   beginChallengeRun,
   CHALLENGE_LEVELS,
+  challengeStorageKey,
   challengeRules,
   readChallengeProgress,
   recordChallengeResult,
@@ -39,7 +40,23 @@ import {
 import { registerGuestFlowSystem } from "../world/guest-flow.js";
 import { registerGuestOutcomeSystem } from "../world/guest-outcomes.js";
 import { createGuestPassabilityGrid } from "../world/passability-grid.js";
-import { StorageAdapter } from "../infrastructure/storage-adapter.js";
+import {
+  readSelectedSlot,
+  SAVE_SLOT_COUNT,
+  StorageAdapter,
+  summarizeSaveSlot,
+  writeSelectedSlot,
+} from "../infrastructure/storage-adapter.js";
+import {
+  BINDABLE_ACTIONS,
+  buildKeyMap,
+  DEFAULT_KEY_BINDINGS,
+  fixedKeyLabel,
+  keyCodeLabel,
+  readKeyBindings,
+  rebindKey,
+  writeKeyBindings,
+} from "../ui/key-bindings.js";
 import { createRecipeState, RecipeSystem } from "../domain/recipe.js";
 import { createSaleSlotsState } from "../domain/sale-slots.js";
 import { createSalesState } from "../domain/sales.js";
@@ -411,6 +428,15 @@ export function createStartupShell(root = document) {
   });
 }
 
+/** 슬롯 목록 한 줄: "슬롯 2 · 5일차 · 현금 340G", "슬롯 3 · 비어 있음". */
+export function describeSaveSlot(summary) {
+  const head = `슬롯 ${summary.slot}`;
+  if (summary.empty) return `${head} · 비어 있음`;
+  if (summary.unreadable) return `${head} · 읽을 수 없는 저장`;
+  if (summary.finished) return `${head} · 끝난 판(${summary.result === "VICTORY" ? "승리" : "패배"})`;
+  return `${head} · ${summary.day}일차 · 현금 ${summary.cashG}G`;
+}
+
 export class AppBootstrap {
   constructor({
     root = document,
@@ -506,6 +532,30 @@ export class AppBootstrap {
    * 한 번이라도 14일을 이기면 시작 화면에 단계 선택이 나온다. 그 전에는 원래대로
    * 새 게임 버튼만(진행 중일 때) 보인다.
    */
+  /** 시작 화면의 저장 슬롯 목록. 다른 슬롯을 고르면 그 슬롯으로 다시 연다. */
+  renderSlotPicker() {
+    const select = this.root.querySelector("#save-slot-select");
+    if (!select || !this.settingsStorage) return;
+    select.textContent = "";
+    for (let slot = 1; slot <= SAVE_SLOT_COUNT; slot += 1) {
+      const option = this.root.createElement("option");
+      option.value = String(slot);
+      option.textContent = describeSaveSlot(summarizeSaveSlot(this.settingsStorage, slot));
+      select.append(option);
+    }
+    select.value = String(this.saveSlot ?? 1);
+    select.onchange = () => {
+      const win = this.root.defaultView;
+      const url = new URL(win.location.href);
+      url.searchParams.delete("newGame");
+      url.searchParams.delete("challenge");
+      url.searchParams.delete("qa");
+      url.searchParams.set("slot", select.value);
+      win.location.assign(url.href);
+    };
+    this.root.querySelector("#save-slot-picker")?.classList.remove("hidden");
+  }
+
   renderChallengePicker(newGameButton = requireElement(this.root, "#btn-new-game")) {
     const picker = this.root.querySelector("#challenge-picker");
     const select = this.root.querySelector("#challenge-level-select");
@@ -558,6 +608,7 @@ export class AppBootstrap {
         ? "시작하기"
         : "이어하기";
     this.renderChallengePicker(newGameButton);
+    this.renderSlotPicker();
     this.shell.errorScreen.clear({ enableStart: true });
     this.root.documentElement.dataset.buildId = this.buildMetadataInput.buildId;
     this.root.documentElement.dataset.featureFlagsEnabled = String(
@@ -720,6 +771,11 @@ export class AppBootstrap {
         const requestUrl = new URL(win.location.href);
         const newCampaignRequested = requestUrl.searchParams.get("newGame") === "1";
         const requestedChallenge = requestUrl.searchParams.get("challenge");
+        const requestedSlot = requestUrl.searchParams.get("slot");
+        if (requestedSlot !== null) {
+          requestUrl.searchParams.delete("slot");
+          win.history.replaceState(null, "", `${requestUrl.pathname}${requestUrl.search}${requestUrl.hash}`);
+        }
         const consumeNewCampaignRequest = () => {
           if (!newCampaignRequested) return;
           requestUrl.searchParams.delete("newGame");
@@ -740,13 +796,19 @@ export class AppBootstrap {
             "SAVE_STORAGE_UNAVAILABLE",
           );
         }
-        this.storageAdapter = new StorageAdapter({ storage });
+        // 저장 슬롯: URL로 고른 슬롯이 있으면 그걸 기억하고, 없으면 마지막에 쓴 슬롯.
+        if (requestedSlot !== null) writeSelectedSlot(storage, requestedSlot);
+        this.saveSlot = readSelectedSlot(storage);
+        this.settingsStorage = storage;
+        this.storageAdapter = new StorageAdapter({ storage, slot: this.saveSlot });
+        this.hub?.inputRouter?.setKeyMap(buildKeyMap(readKeyBindings(storage)));
         // 도전 단계 기록은 세이브와 따로 남는다. 새 게임이면 요청한 단계(열린 데까지)로 판을 시작한다.
         this.challengeStorage = storage;
-        this.challengeProgress = readChallengeProgress(storage);
+        this.challengeStorageKey = challengeStorageKey(this.saveSlot);
+        this.challengeProgress = readChallengeProgress(storage, this.challengeStorageKey);
         if (newCampaignRequested) {
           this.challengeProgress = beginChallengeRun(this.challengeProgress, requestedChallenge ?? 0);
-          writeChallengeProgress(storage, this.challengeProgress);
+          writeChallengeProgress(storage, this.challengeProgress, this.challengeStorageKey);
         }
         if (newCampaignRequested) {
           const cleared = this.storageAdapter.clearCampaign();
@@ -1493,7 +1555,7 @@ export class AppBootstrap {
         if (recorded.recorded) {
           this.challengeProgress = recorded.progress;
           this.lastChallengeUnlock = recorded.unlockedLevel;
-          writeChallengeProgress(this.challengeStorage, this.challengeProgress);
+          writeChallengeProgress(this.challengeStorage, this.challengeProgress, this.challengeStorageKey);
         }
       }
       const progress = this.challengeProgress;
@@ -1512,6 +1574,18 @@ export class AppBootstrap {
       overlay: requireElement(this.root, "#settings-overlay"),
       closeButton: requireElement(this.root, "#btn-settings-close"),
       audioSystem: this.audioSystem,
+      keyBindings: this.settingsStorage ? {
+        actions: BINDABLE_ACTIONS,
+        defaults: DEFAULT_KEY_BINDINGS,
+        load: () => readKeyBindings(this.settingsStorage),
+        save: (bindings) => {
+          writeKeyBindings(this.settingsStorage, bindings);
+          this.hub?.inputRouter?.setKeyMap(buildKeyMap(readKeyBindings(this.settingsStorage)));
+        },
+        rebind: rebindKey,
+        label: keyCodeLabel,
+        fixedLabel: (action) => fixedKeyLabel(action),
+      } : null,
     });
     this.commandBus.subscribeEvent("settlement.day-sealed", (event) => {
       const sealed = this.store.getSnapshot().campaign.canonicalDayResults

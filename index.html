@@ -24,6 +24,10 @@
       <button id="btn-start" class="btn-primary" type="button">시작하기</button>
       <button id="btn-new-game" class="btn-secondary hidden" type="button">새 게임</button>
     </div>
+    <div id="save-slot-picker" class="challenge-picker hidden">
+      <label for="save-slot-select">저장 슬롯</label>
+      <select id="save-slot-select"></select>
+    </div>
     <div id="challenge-picker" class="challenge-picker hidden">
       <label for="challenge-level-select">도전 단계</label>
       <select id="challenge-level-select"></select>
@@ -146,7 +150,8 @@
     aria-labelledby="settings-title"
   >
     <div class="credits-panel settings-panel">
-      <h2 id="settings-title">오디오 설정</h2>
+      <h2 id="settings-title">설정</h2>
+      <h3 class="settings-section-title">소리</h3>
       <div class="audio-settings-grid">
         <label for="audio-master-volume">전체 음량</label>
         <input id="audio-master-volume" type="range" min="0" max="100" step="1">
@@ -163,7 +168,13 @@
         <output id="audio-bgm-value" for="audio-bgm-volume">100</output>
         <label class="audio-mute"><input id="audio-bgm-muted" type="checkbox"> 음소거</label>
       </div>
-      <button id="btn-settings-close" class="btn-primary" type="button">닫기</button>
+      <h3 class="settings-section-title">조작키</h3>
+      <div id="key-binding-list" class="key-binding-list"></div>
+      <p id="key-binding-status" class="key-binding-status" aria-live="polite"></p>
+      <div class="settings-actions">
+        <button id="btn-key-reset" class="btn-secondary" type="button">기본 키로</button>
+        <button id="btn-settings-close" class="btn-primary" type="button">닫기</button>
+      </div>
     </div>
   </div>
 
