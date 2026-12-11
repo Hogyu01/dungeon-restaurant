@@ -1403,14 +1403,21 @@ export class PrototypeHubAdapter {
       }
       const seat = seatPoints.find((point) => point.seatId === guest.seatId);
       const world = seat ? navigationPointToWorld(seat) : { x: 0, y: 0 };
+      // 앉은 손님은 테이블 쪽(자리의 facing)을 본다. 표시 전용이다.
+      const lastOrder = (snapshot.service?.orders ?? []).filter((order) => order.guestId === guest.guestId).at(-1) ?? null;
       return {
         guestId: guest.guestId,
         archetypeId,
         x: world.x,
         y: world.y,
-        direction: "DOWN",
+        direction: seat?.facing ?? "DOWN",
         moving: false,
         animationElapsedMs: 0,
+        seated: Boolean(seat),
+        tableId: seat?.tableId ?? null,
+        guestState: guest.state,
+        reactionKind: guest.reaction?.kind ?? null,
+        servedRecipeId: guest.reaction?.kind === "SUCCESS" ? lastOrder?.recipeId ?? null : null,
         // 주인장이 가 봐야 하는 손님 머리 위 표시: 앉아서 주문을 받아야 하거나, 요리를 기다리는 중.
         // 들고 있는 요리가 이 손님 주문과 같으면 강조한다.
         waitingOrder: guest.state === ORDER_GUEST_STATE.SEATED || activeOrderByGuestId.has(guest.guestId),
