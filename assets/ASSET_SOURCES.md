@@ -201,3 +201,40 @@ assets/
 | `sfx-order-fail.ogg` | 잘못된 서빙, 품절, 버린 음식 | 0.42초 | 나무 '퉁' |
 | `sfx-day-start.ogg` | 영업 시작 | 1.60초 | 문 종소리와 내려가는 가게 종 |
 | `sfx-settlement.ogg` | 하루 정산 | 1.90초 | 따뜻한 마침 징글 |
+
+| 파일 | 언제 | 소리 |
+|---|---|---|
+| `sfx-purchase.wav` | 시장에서 재료 구매 | 동전 세 번 짤랑 |
+| `sfx-cook-success.wav` | 요리 성공 | 지글 소리 뒤 올라가는 아르페지오 |
+| `sfx-cook-failure.wav` | 요리 실패 | 연기 빠지는 소리와 내려가는 "뿌우" |
+| `sfx-order-complete.wav` | 손님에게 판매 | 동전 소리와 두 번 울리는 종 |
+| `sfx-settlement.wav` | 하루 정산 | 짧은 팡파레 |
+| `bgm-tavern.wav` | 영업 내내 반복 | 가 단조 8마디(19.2초) 류트·오카리나·북 |
+
+## UI 아트 — `assets/ui-art/` (2026-12-11, 프로젝트 자체 제작)
+
+화면 틀·버튼·양피지·배경 무늬·로고를 외부 이미지나 생성형 AI 없이 `tools/draw-ui-art.py`(Python + PIL)가 픽셀 단위로 직접 그린다. 난수 대신 좌표 해시만 써서 다시 돌리면 같은 그림이 나온다(`python3 tools/draw-ui-art.py`). CSS가 `border-image`(9-slice)·`background`로 2배 확대해 쓰며, 게임 로더(`asset-manifest.json`)를 거치지 않는 CSS 전용 그림이라 매니페스트에는 넣지 않았다.
+
+- 라이선스: PROJECT_OWNED (팀 소유, 외부 라이선스 없음)
+- AI 활용 고지: 그리는 코드는 Claude(Anthropic, Claude Code)가 작성했다. 이미지 생성 모델은 쓰지 않았다.
+
+| 파일 | 크기 | 용도 |
+|---|---|---|
+| `frame-wood.png` | 32×32 (10px 9-slice) | 패널·모달·HUD 바의 나무 틀 + 놋쇠 모서리 |
+| `frame-stage.png` | 40×40 (12px 9-slice) | 게임 화면과 타이틀 화면을 두르는 두꺼운 틀 |
+| `button-ember.png`, `button-ember-pressed.png` | 16×16 (5px 9-slice) | 주 버튼(불씨 색) 기본·눌림 |
+| `button-wood.png`, `button-wood-pressed.png`, `button-stone.png` | 16×16 (5px 9-slice) | 보조 버튼 기본·눌림, 돌 버튼(예비) |
+| `parchment.png` | 48×48 (12px 9-slice) | 주문 쪽지, 시작 안내·결산·최종 결과 모달, 업그레이드 카드 |
+| `bg-stone.png`, `bg-planks.png` | 64×48, 64×64 | 페이지 배경 돌벽, 패널 안쪽 나무판 (반복 무늬) |
+| `divider.png`, `pin.png` | 96×7, 7×7 | 섹션 구분 장식 줄, 주문 쪽지 압정 |
+| `logo-ko.png` | 66×23 | 타이틀 로고 "던전 식당" — 한글 네 글자를 13×15 격자에 손으로 찍은 픽셀 글자 |
+| `logo-en.png` | 212×18 | 영어 로고 "DUNGEON RESTAURANT" — 아래 Silkscreen 글꼴(OFL)을 안티에일리어싱 없이 찍은 뒤 같은 외곽선·그라데이션을 입힘 |
+
+## 글꼴 — `assets/fonts/` (2026-12-11, SIL Open Font License 1.1)
+
+라이선스 원문을 글꼴과 같은 폴더에 함께 둔다(OFL은 글꼴과 함께 배포할 때 라이선스 동봉을 요구한다).
+
+| 파일 | 글꼴 | 저작권 | 라이선스 | 쓰는 곳 |
+|---|---|---|---|---|
+| `PixelifySans-Medium.ttf` | Pixelify Sans | Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans) | OFL 1.1 (`PixelifySans-OFL.txt`) | HUD 숫자, 버튼, 라벨의 라틴 문자·숫자. 한글이 없는 글꼴이라 CSS `unicode-range`로 라틴만 맡기고 한글은 시스템 한글 글꼴(맑은 고딕 등)로 넘긴다 |
+| `Silkscreen-Regular.ttf` | Silkscreen | Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen) | OFL 1.1 (`Silkscreen-OFL.txt`) | 런타임에는 안 쓰고 `logo-en.png`을 그릴 때만 쓴다 |

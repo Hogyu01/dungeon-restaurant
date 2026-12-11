@@ -4,13 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>던전 식당</title>
+<link rel="preload" href="assets/fonts/PixelifySans-Medium.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="app">
 
   <header class="shell-bar" aria-label="애플리케이션 도구">
-    <span class="shell-brand">마지막 화로</span>
+    <span class="shell-brand"><i class="shell-brand-flame" aria-hidden="true"></i>마지막 화로</span>
     <div class="shell-actions">
       <button id="btn-settings" class="btn-secondary" type="button">설정</button>
       <button id="btn-credits" class="btn-secondary" type="button">Credits</button>
@@ -18,7 +19,7 @@
   </header>
 
   <section id="screen-start" class="screen">
-    <h1 class="title">던전 식당</h1>
+    <h1 class="title title-logo"><span class="title-text">던전 식당</span></h1>
     <p class="subtitle">실패한 모험가, 던전 앞 식당을 차리다</p>
     <div class="start-actions">
       <button id="btn-start" class="btn-primary" type="button">시작하기</button>
@@ -74,13 +75,17 @@
           </span>
           <button id="btn-pause" class="btn-secondary btn-pause" type="button">일시정지</button>
         </div>
-        <canvas
-          id="game-canvas"
-          width="480"
-          height="480"
-          tabindex="0"
-          aria-label="던전 식당 월드"
-        ></canvas>
+        <div class="stage-viewport" data-stage-host>
+          <div class="stage-frame">
+            <canvas
+              id="game-canvas"
+              width="480"
+              height="480"
+              tabindex="0"
+              aria-label="던전 식당 월드"
+            ></canvas>
+          </div>
+        </div>
       </div>
 
       <aside class="operations-panel" aria-labelledby="operations-title" aria-live="polite">

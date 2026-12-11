@@ -103,11 +103,12 @@ function updatePhaseRail(root, phase, { activeOrderCount, dishCount }) {
   }
 }
 
+// 주문 쪽지는 매 프레임 다시 그리지 않고 키로 재사용한다. 새로 들어온 쪽지에만 `ticket-new`를
+// 붙여 핀 꽂히는 연출이 한 번만 돌고, 기존 쪽지의 애니메이션은 다시 시작되지 않는다.
 function updateOrderTickets(root, snapshot, guestCatalog) {
   const list = root.querySelector("#hud-order-list");
   const summary = root.querySelector("#hud-order-summary");
   if (!list || !summary) return;
-  list.textContent = "";
   const activeOrders = (snapshot.service?.orders ?? []).filter((order) => order.state === "ACTIVE");
   const planByGuestId = new Map((snapshot.service?.plans ?? []).map((plan) => [plan.guestId, plan]));
   const guestByArchetype = new Map((guestCatalog ?? []).map((guest) => [guest.guestArchetypeId, guest]));
@@ -117,26 +118,68 @@ function updateOrderTickets(root, snapshot, guestCatalog) {
   };
   const recipeName = (recipeId) => t(snapshot.recipes?.definitions?.find((recipe) => recipe.recipeId === recipeId)?.displayName ?? recipeId);
   const reactingGuests = (snapshot.service?.guests ?? []).filter((guest) => guest.reaction?.kind?.startsWith("FAILURE_"));
-  const appendTicket = (name, detail, status, className = "") => {
-    const item = root.createElement("li");
-    item.className = className;
-    const nameEl = root.createElement("strong");
-    nameEl.textContent = name;
-    const detailEl = root.createElement("span");
-    detailEl.textContent = detail;
-    const statusEl = root.createElement("em");
-    statusEl.textContent = status;
-    item.append(nameEl, detailEl, statusEl);
-    list.append(item);
-  };
-  summary.textContent = activeOrders.length > 0 ? t("{0}건 대기", activeOrders.length) : reactingGuests.length > 0 ? t("실패 반응") : t("대기 없음");
+  const wanted = [];
   for (const order of activeOrders) {
-    appendTicket(guestName(order.guestId), recipeName(order.recipeId), t("조리 대기"));
+    wanted.push({
+      key: `order:${order.orderId ?? `${order.guestId}:${order.recipeId}`}`,
+      name: guestName(order.guestId),
+      detail: recipeName(order.recipeId),
+      status: t("조리 대기"),
+      className: "",
+    });
   }
   for (const guest of reactingGuests) {
-    const reason = guest.reaction.kind === "FAILURE_STOCKOUT" ? t("품절") : t("시간 초과");
-    appendTicket(guestName(guest.guestId), reason, t("곧 퇴장"), "hud-order-failure");
+    wanted.push({
+      key: `failure:${guest.guestId}`,
+      name: guestName(guest.guestId),
+      detail: guest.reaction.kind === "FAILURE_STOCKOUT" ? t("품절") : t("시간 초과"),
+      status: t("곧 퇴장"),
+      className: "hud-order-failure",
+    });
   }
+  summary.textContent = activeOrders.length > 0 ? t("{0}건 대기", activeOrders.length) : reactingGuests.length > 0 ? t("실패 반응") : t("대기 없음");
+
+  const existing = new Map();
+  for (const child of [...list.children]) {
+    if (child.dataset?.ticketKey) existing.set(child.dataset.ticketKey, child);
+    else child.remove();
+  }
+  const firstRender = list.dataset.ticketsReady !== "true";
+  let cursor = list.firstElementChild;
+  for (const ticket of wanted) {
+    let item = existing.get(ticket.key);
+    if (item) {
+      existing.delete(ticket.key);
+    } else {
+      item = root.createElement("li");
+      item.dataset.ticketKey = ticket.key;
+      item.append(root.createElement("strong"), root.createElement("span"), root.createElement("em"));
+      if (!firstRender) item.classList.add("ticket-new");
+      item.addEventListener?.("animationend", () => item.classList.remove("ticket-new"), { once: true });
+    }
+    const [nameEl, detailEl, statusEl] = item.children;
+    if (nameEl.textContent !== ticket.name) nameEl.textContent = ticket.name;
+    if (detailEl.textContent !== ticket.detail) detailEl.textContent = ticket.detail;
+    if (statusEl.textContent !== ticket.status) statusEl.textContent = ticket.status;
+    item.classList.toggle("hud-order-failure", ticket.className === "hud-order-failure");
+    if (item !== cursor) list.insertBefore(item, cursor);
+    else cursor = cursor.nextElementSibling;
+  }
+  for (const stale of existing.values()) stale.remove();
+  list.dataset.ticketsReady = "true";
+}
+
+// 현금·평판이 바뀌면 숫자를 잠깐 튀게 해 결과를 눈으로 느끼게 한다(규칙은 건드리지 않는 연출).
+function setStatText(element, text, value) {
+  if (!element) return;
+  if (element.textContent !== text) element.textContent = text;
+  const previous = element.dataset.value === undefined ? null : Number(element.dataset.value);
+  element.dataset.value = String(value);
+  if (previous === null || !Number.isFinite(previous) || previous === value) return;
+  const className = value > previous ? "is-bumped" : "is-dropped";
+  element.classList.remove("is-bumped", "is-dropped");
+  void element.offsetWidth;
+  element.classList.add(className);
 }
 
 export function updateCampaignHud(root, {
@@ -157,9 +200,9 @@ export function updateCampaignHud(root, {
   const reputationEl = root.querySelector("#hud-reputation");
   const pauseButton = root.querySelector("#btn-pause");
   if (dayEl) dayEl.textContent = challengeLevel > 0 ? t("Day {0}/{1} · 도전 {2}", day, totalDays, challengeLevel) : `Day ${day}/${totalDays}`;
-  if (cashEl) cashEl.textContent = t("현금 {0}G", cashG);
-  if (debtEl) debtEl.textContent = t("부채 {0}G", debtG);
-  if (reputationEl) reputationEl.textContent = t("평판 {0}/100", reputation);
+  setStatText(cashEl, t("현금 {0}G", cashG), cashG);
+  setStatText(debtEl, t("부채 {0}G", debtG), -debtG);
+  setStatText(reputationEl, t("평판 {0}/100", reputation), reputation);
   if (pauseButton) pauseButton.textContent = paused ? t("재개") : t("일시정지");
 
   if (!snapshot) return;

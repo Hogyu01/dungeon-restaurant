@@ -19,6 +19,35 @@ const HUD_ICON_PATH = Object.freeze({
 });
 export const LOGICAL_SIZE = 480;
 const TILE_SIZE = 32;
+// 화면 배율 규칙(표시 전용). 창이 넓으면 식당 전체가 보이도록 배율을 키우고, 정수 배율에
+// 가까우면 정수로 맞춰 픽셀을 또렷하게 둔다. 정수가 아닌 배율은 한 단계 큰 정수 배율로 그린 뒤
+// 브라우저가 부드럽게 줄이게 해(sharp-bilinear) 픽셀 폭이 들쭉날쭉해 보이지 않게 한다.
+const MIN_CSS_ZOOM = 1;
+const INTEGER_SNAP = 0.15;
+
+/**
+ * 표시 영역(device px)과 월드 크기로 logical viewport·배율을 정한다. 순수 함수라 node 검증에서도 쓴다.
+ * 반환값의 viewport는 camera/InputTransform에 그대로 넘기는 정수 logical 크기다.
+ */
+export function fitViewportToHost({ hostWidthPx, hostHeightPx, devicePixelRatio = 1, worldWidth, worldHeight }) {
+  const dpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  const availWidth = Math.max(1, Math.floor(hostWidthPx * dpr));
+  const availHeight = Math.max(1, Math.floor(hostHeightPx * dpr));
+  const fit = Math.min(availWidth / worldWidth, availHeight / worldHeight);
+  let zoom = Math.max(MIN_CSS_ZOOM * dpr, fit);
+  if (zoom >= 1 && zoom - Math.floor(zoom) < INTEGER_SNAP && Math.floor(zoom) >= MIN_CSS_ZOOM * dpr) zoom = Math.floor(zoom);
+  const width = Math.max(1, Math.min(worldWidth, Math.floor(availWidth / zoom)));
+  const height = Math.max(1, Math.min(worldHeight, Math.floor(availHeight / zoom)));
+  const integerZoom = Math.abs(zoom - Math.round(zoom)) < 1e-6;
+  return Object.freeze({
+    viewport: Object.freeze({ width, height }),
+    zoom,
+    resolution: Math.max(1, Math.ceil(zoom - 1e-6)),
+    cssWidth: (width * zoom) / dpr,
+    cssHeight: (height * zoom) / dpr,
+    integerZoom,
+  });
+}
 // 서로 다른 원본 frame을 타일 높이에 맞춰 정규화한다. 프레임을 먼저 자른 뒤 height를
 // 고정해야 Pixi가 원본 sheet 전체 크기를 기준으로 스케일을 되돌리지 않는다.
 // 64px(native)는 TILE_SIZE(32)의 2배라 화면에서 캐릭터가 타일을 2칸 덮어 과대해 보인다.
@@ -62,6 +91,18 @@ export const REQUIRED_ASSET_IDS = Object.freeze([
   ...WORLD_ART_ASSET_IDS,
 ]);
 
+/** 0→1 사이에서 살짝 넘쳤다가 돌아오는 곡선. 말풍선·글자가 "톡" 튀어나오는 연출에 쓴다. */
+function easeOutBack(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const x = Math.max(0, Math.min(1, t)) - 1;
+  return 1 + c3 * x * x * x + c1 * x * x;
+}
+
+const POP_TICKS = 14;
+const COIN_TICKS = 46;
+const COIN_COUNT = 5;
+
 const ALL_ART_PATHS = Object.freeze([...new Set(Object.values(ART_PATH).flat())]);
 
 /** 타일 좌표 → 0~1 결정적 값. 바닥 변형을 고를 때만 쓴다(표시 전용, 게임 판정과 무관). */
@@ -93,6 +134,7 @@ export class PixiWorldRenderer {
     this._textures = new Map();
     this._entitySprites = new Map();
     this._vfxSprites = new Map();
+    this._coins = [];
     this._carriedDishSprite = null;
     this._floorTiles = [];
     this._propSprites = [];
@@ -101,6 +143,16 @@ export class PixiWorldRenderer {
     this._lightLayer = null;
     this._renderTick = 0;
     this._orderMarkers = new Map();
+    this._viewport = Object.freeze({ width: LOGICAL_SIZE, height: LOGICAL_SIZE });
+    this._resolution = 1;
+    this._worldSize = null;
+    this._resizeObserver = null;
+    this._layoutKey = "";
+  }
+
+  /** camera/InputTransform가 쓰는 현재 logical viewport(정수). 창 크기에 따라 바뀐다. */
+  get viewport() {
+    return this._viewport;
   }
 
   get canvas() {
@@ -205,6 +257,7 @@ export class PixiWorldRenderer {
       ...ALL_ART_PATHS.map((path) => this._loadTexture(path)),
     ]);
     this._buildVignette();
+    this._observeHost();
   }
 
   /** 화면 가장자리 어둡게 — 카메라와 함께 움직이지 않도록 worldHud(화면 좌표)에 둔다. */
@@ -213,16 +266,66 @@ export class PixiWorldRenderer {
     if (!texture) return;
     const vignette = new PIXI.Sprite(texture);
     vignette.label = "vignette";
-    vignette.width = LOGICAL_SIZE;
-    vignette.height = LOGICAL_SIZE;
+    vignette.width = this._viewport.width;
+    vignette.height = this._viewport.height;
+    this._vignette = vignette;
     this._containers.worldHud.addChild(vignette);
   }
 
+  /** 캔버스를 감싼 영역 크기를 지켜보다가 바뀌면 다시 맞춘다. 브라우저가 아니면 아무것도 안 한다. */
+  _observeHost() {
+    const view = this._canvas.ownerDocument?.defaultView;
+    const host = this._layoutHost();
+    if (!host || typeof view?.ResizeObserver !== "function") return;
+    this._resizeObserver = new view.ResizeObserver(() => this.resize());
+    this._resizeObserver.observe(host);
+  }
+
+  _layoutHost() {
+    return this._canvas.closest?.("[data-stage-host]") ?? null;
+  }
+
+  /**
+   * 표시 영역에 맞춰 logical viewport·렌더 해상도·CSS 크기를 다시 정한다. 화면 표시만 바뀌고
+   * 게임 상태는 건드리지 않는다. 영역이 없으면(숨김 화면, node) 기존 크기를 유지한다.
+   */
   resize() {
     if (!this._ready || !this._app?.renderer) return false;
-    this._app.renderer.resize(LOGICAL_SIZE, LOGICAL_SIZE);
-    this._canvas.width = LOGICAL_SIZE;
-    this._canvas.height = LOGICAL_SIZE;
+    const host = this._layoutHost();
+    const view = this._canvas.ownerDocument?.defaultView;
+    const world = this._worldSize ?? { width: LOGICAL_SIZE, height: LOGICAL_SIZE };
+    let fit = null;
+    if (host && view) {
+      const style = view.getComputedStyle(host);
+      const width = host.clientWidth - parseFloat(style.paddingLeft || "0") - parseFloat(style.paddingRight || "0");
+      const height = host.clientHeight - parseFloat(style.paddingTop || "0") - parseFloat(style.paddingBottom || "0");
+      if (width > 0 && height > 0) {
+        fit = fitViewportToHost({
+          hostWidthPx: width,
+          hostHeightPx: height,
+          devicePixelRatio: view.devicePixelRatio,
+          worldWidth: world.width,
+          worldHeight: world.height,
+        });
+      }
+    }
+    const viewport = fit?.viewport ?? this._viewport;
+    const resolution = fit?.resolution ?? this._resolution;
+    const key = `${viewport.width}x${viewport.height}@${resolution}:${fit?.cssWidth ?? ""}x${fit?.cssHeight ?? ""}`;
+    if (key === this._layoutKey) return true;
+    this._layoutKey = key;
+    this._viewport = Object.freeze({ width: viewport.width, height: viewport.height });
+    this._resolution = resolution;
+    this._app.renderer.resize(viewport.width, viewport.height, resolution);
+    if (fit) {
+      this._canvas.style.width = `${fit.cssWidth}px`;
+      this._canvas.style.height = `${fit.cssHeight}px`;
+      this._canvas.dataset.zoom = fit.integerZoom ? "integer" : "fractional";
+    }
+    if (this._vignette) {
+      this._vignette.width = viewport.width;
+      this._vignette.height = viewport.height;
+    }
     return true;
   }
 
@@ -304,6 +407,10 @@ export class PixiWorldRenderer {
     this._lightLayer.label = "lights";
     for (const light of this._lights) this._lightLayer.addChild(light.sprite);
     this._containers.above.addChild(this._lightLayer);
+
+    this._worldSize = { width: mapDefinition.width * (mapDefinition.tileSize ?? TILE_SIZE), height: mapDefinition.height * (mapDefinition.tileSize ?? TILE_SIZE) };
+    this._layoutKey = "";
+    this.resize();
   }
 
   _tileSprite(texturePath, x, y) {
@@ -427,7 +534,7 @@ export class PixiWorldRenderer {
     this._propSprites.push(rug);
   }
 
-  _addLight({ x, y, color, radius, strength }) {
+  _addLight({ x, y, color, radius, strength, pulse = false }) {
     const texture = this._textures.get(ART_PATH.glow);
     if (!texture) return;
     const sprite = new PIXI.Sprite(texture);
@@ -439,7 +546,7 @@ export class PixiWorldRenderer {
     sprite.tint = color;
     sprite.alpha = strength;
     sprite.blendMode = "add";
-    this._lights.push({ sprite, strength, phase: (x * 7.1 + y * 3.3) % (Math.PI * 2) });
+    this._lights.push({ sprite, strength, pulse: Boolean(pulse), phase: (x * 7.1 + y * 3.3) % (Math.PI * 2) });
   }
 
   /** 횃불·촛불이 살짝 일렁이게 한다. 화면 표시만 바꾸고 게임 상태는 건드리지 않는다. */
@@ -448,7 +555,9 @@ export class PixiWorldRenderer {
     const t = this._renderTick / 60;
     for (const light of this._lights) {
       const wobble = Math.sin(t * 7.3 + light.phase) * 0.06 + Math.sin(t * 13.1 + light.phase * 2) * 0.04;
-      light.sprite.alpha = Math.max(0, light.strength * (1 + wobble));
+      // 화로 불빛은 느리게 숨 쉬듯 크게 밝아졌다 어두워진다.
+      const breath = light.pulse ? Math.sin(t * 2.1 + light.phase) * 0.16 + Math.sin(t * 5.3) * 0.05 : 0;
+      light.sprite.alpha = Math.max(0, light.strength * (1 + wobble + breath));
     }
   }
 
@@ -561,6 +670,7 @@ export class PixiWorldRenderer {
         marker.addChild(exclamation, bubble, dish, patience);
         this._containers.overlay.addChild(marker);
         this._orderMarkers.set(guest.guestId, marker);
+        marker._popTick = this._renderTick;
       }
       const [exclamation, bubble, dish, patience] = marker.children;
       const dishPath = guest.orderRecipeId ? RECIPE_TEXTURE_PATH[guest.orderRecipeId] : null;
@@ -570,6 +680,13 @@ export class PixiWorldRenderer {
       bubble.visible = showBubble;
       dish.visible = showBubble;
       patience.visible = showBubble && Number.isFinite(guest.patienceRatio);
+      // 느낌표가 주문 말풍선으로 바뀌는 순간 다시 한 번 튀어나오게 한다.
+      if (marker._showedBubble !== showBubble) {
+        if (marker._showedBubble !== undefined) marker._popTick = this._renderTick;
+        marker._showedBubble = showBubble;
+      }
+      const popAge = this._renderTick - (marker._popTick ?? -POP_TICKS);
+      marker.scale.set(popAge < POP_TICKS ? Math.max(0.05, easeOutBack(popAge / POP_TICKS)) : 1);
       marker.x = Math.round(guest.x);
       marker.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX - 2 + bob;
       if (!showBubble) {
@@ -656,7 +773,7 @@ export class PixiWorldRenderer {
           sprite = new PIXI.Text({
             text: event.text,
             style: {
-              fontFamily: "monospace",
+              fontFamily: "Pixelify Sans, monospace",
               fontSize: 13,
               fontWeight: "bold",
               fill: event.color,
@@ -665,12 +782,15 @@ export class PixiWorldRenderer {
           });
           sprite.label = event.instanceId;
           sprite.anchor.set(0.5, 1);
+          sprite._bornTick = this._renderTick;
           this._containers.vfx.addChild(sprite);
           this._vfxSprites.set(event.instanceId, sprite);
         }
         sprite.x = Math.round(event.x);
         sprite.y = Math.round(event.y);
         sprite.alpha = event.alpha;
+        const textAge = this._renderTick - (sprite._bornTick ?? 0);
+        sprite.scale.set(textAge < POP_TICKS ? 0.5 + 0.5 * easeOutBack(textAge / POP_TICKS) : 1);
         continue;
       }
       if (!sprite) {
@@ -681,6 +801,7 @@ export class PixiWorldRenderer {
         sprite.anchor.set(0.5, event.anchor === "BOTTOM_CENTER" ? 1 : 0.5);
         this._containers.vfx.addChild(sprite);
         this._vfxSprites.set(event.instanceId, sprite);
+        if (event.vfxId === "vfx.sale_success") this._spawnCoins(event.x, event.y);
       }
       sprite.x = Math.round(event.x);
       sprite.y = Math.round(event.y);
@@ -693,16 +814,68 @@ export class PixiWorldRenderer {
         this._vfxSprites.delete(instanceId);
       }
     }
+    this._updateCoins();
+  }
+
+  /**
+   * 판매 순간 금화 몇 개가 튀어 올랐다 떨어지며 사라진다. 순수 화면 연출이라 게임 상태·시간과
+   * 무관하게 렌더 틱으로만 움직이고, 흩어지는 방향은 위치에서 나온 고정값이라 난수를 쓰지 않는다.
+   */
+  _spawnCoins(x, y) {
+    const texture = this._textures.get(HUD_ICON_PATH["hud.gold"]);
+    if (!texture) return;
+    for (let index = 0; index < COIN_COUNT; index += 1) {
+      const sprite = new PIXI.Sprite(texture);
+      sprite.anchor.set(0.5);
+      sprite.width = 9;
+      sprite.height = 9;
+      const spread = (index - (COIN_COUNT - 1) / 2) / ((COIN_COUNT - 1) / 2);
+      this._containers.vfx.addChild(sprite);
+      this._coins.push({
+        sprite,
+        bornTick: this._renderTick + index,
+        x0: x,
+        y0: y - 6,
+        vx: spread * 1.25 + Math.sin(x * 0.37 + index) * 0.25,
+        vy: -3.1 - (index % 2) * 0.6,
+      });
+    }
+  }
+
+  _updateCoins() {
+    if (this._coins.length === 0) return;
+    const alive = [];
+    for (const coin of this._coins) {
+      const age = this._renderTick - coin.bornTick;
+      if (age >= COIN_TICKS) {
+        coin.sprite.destroy();
+        continue;
+      }
+      const tick = Math.max(0, age);
+      coin.sprite.visible = age >= 0;
+      coin.sprite.x = Math.round(coin.x0 + coin.vx * tick);
+      coin.sprite.y = Math.round(coin.y0 + coin.vy * tick + 0.14 * tick * tick);
+      coin.sprite.alpha = tick < COIN_TICKS * 0.6 ? 1 : 1 - (tick - COIN_TICKS * 0.6) / (COIN_TICKS * 0.4);
+      // 동전이 도는 것처럼 가로 폭만 줄였다 늘린다.
+      coin.sprite.scale.x = coin.sprite.scale.y * Math.max(0.2, Math.abs(Math.cos(tick * 0.35)));
+      alive.push(coin);
+    }
+    this._coins = alive;
   }
 
   /** design 11.1 §3.7 — map 교체·campaign restart·bootstrap failure·페이지 종료에서 호출한다. */
   destroy() {
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+    this._vignette = null;
     for (const key of [...this._entitySprites.keys()]) this._removeEntitySprite(key);
     for (const [, sprite] of this._vfxSprites) {
       if (!(sprite instanceof PIXI.Text)) sprite.texture?.destroy(false);
       sprite.destroy();
     }
     this._vfxSprites.clear();
+    for (const coin of this._coins) coin.sprite.destroy();
+    this._coins = [];
     this._carriedDishSprite?.destroy();
     this._carriedDishSprite = null;
     for (const sprite of this._floorTiles) sprite.destroy();
