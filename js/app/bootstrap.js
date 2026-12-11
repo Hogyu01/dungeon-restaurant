@@ -120,6 +120,7 @@ const ONE_DAY_QA_ROUTE = "one-day";
 const TIMER_SYSTEM_QA_ROUTE = "timer-system";
 const PIXI_RENDERER_QA_ROUTE = "pixi-renderer";
 const MANAGEMENT_UI_QA_ROUTE = "management-ui";
+const STORE_SHOWCASE_QA_ROUTE = "store-showcase";
 
 export const BOOT_STAGE = Object.freeze({
   SHELL: "SHELL",
@@ -1760,6 +1761,14 @@ export class AppBootstrap {
       this.hub.activate();
       const { runManagementUiBrowserProbe } = await import("../qa/management-ui-browser-probe.js");
       return runManagementUiBrowserProbe({ root: this.root, app: this });
+    }
+
+    if (qaMode === STORE_SHOWCASE_QA_ROUTE) {
+      // Unlike the probes, the showcase enters through the title screen like a player,
+      // so guests arrive on their own timers.
+      const { runStoreShowcase } = await import("../qa/store-showcase.js");
+      const scene = new URL(this.root.defaultView.location.href).searchParams.get("scene") ?? "service";
+      return runStoreShowcase({ root: this.root, app: this, scene });
     }
 
     if (qaMode === PIXI_RENDERER_QA_ROUTE) {

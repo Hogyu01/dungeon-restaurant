@@ -107,7 +107,7 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     await new Promise((resolve) => root.defaultView.setTimeout(resolve, 30));
     const timing = app.store.getSnapshot().service.timingCook;
     assert(timing?.state === "RUNNING_ESCROW", "조리 타이밍 상태가 시작되지 않았습니다.");
-    await app.simulationLoop.timerSystem.tick(timing.targetAtMs);
+    await app.simulationLoop.fastForwardTo(timing.targetAtMs);
     const cookComplete = root.querySelector('[data-service-action="cook-complete"]');
     assert(cookComplete, "실시간 조리 완료 버튼이 없습니다.");
     cookComplete.click();

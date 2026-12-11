@@ -1,8 +1,12 @@
 {
   "name": "dungeon-restaurant-management-mvp",
+  "productName": "Dungeon Restaurant",
   "version": "0.44.0",
   "private": true,
   "type": "module",
+  "main": "desktop/main.cjs",
+  "description": "A cozy dungeon restaurant management game.",
+  "author": "Dungeon Restaurant team",
   "dependencies": {
     "pixi.js": "8.19.0"
   },
@@ -11,6 +15,14 @@
     "assets:audio": "node tools/generate-assets.mjs --tier A --kind audio --clean",
     "assets:contact-sheet": "node tools/generate-contact-sheet.mjs",
     "assets:release-gate": "node tools/release-gate.mjs",
-    "validate": "node tools/validate-all.mjs"
+    "validate": "node tools/validate-all.mjs",
+    "desktop:start": "electron .",
+    "desktop:smoke": "node tools/desktop-smoke.mjs",
+    "desktop:pack": "node tools/desktop-pack.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "18.4.4",
+    "electron": "33.4.11",
+    "resedit": "2.0.3"
   }
 }

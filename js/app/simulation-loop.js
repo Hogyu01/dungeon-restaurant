@@ -1,4 +1,4 @@
-import { SimulationClock } from "../core/time.js";
+import { SIMULATION_STEP_MS, SimulationClock } from "../core/time.js";
 import { DAY_LOOP_TRIGGER } from "../domain/day-loop.js";
 import { TimerSystem } from "../domain/timer-system.js";
 
@@ -105,9 +105,37 @@ export class SimulationLoop {
     return outcome;
   }
 
+  /**
+   * QA helper: jumps the loop clock forward to a later step boundary and runs everything due
+   * on the way. It queues behind any frame already in flight, so the clock and the scheduler
+   * never disagree. Calling timerSystem.tick() directly moves only the scheduler, and every
+   * later frame then asks it to go back in time.
+   */
+  fastForwardTo(simulationTimeMs) {
+    const run = this._ticking.then(async () => {
+      const current = this.clock.snapshot();
+      const step = SIMULATION_STEP_MS;
+      const target = Math.ceil(simulationTimeMs / step) * step;
+      if (target <= current.simulationTimeMs) return;
+      this.clock = SimulationClock.fromState({
+        ...current,
+        simulationTimeMs: target,
+        logicalStepCount: target / step,
+        accumulatorMs: current.paused ? 0 : current.accumulatorMs,
+      });
+      await this.timerSystem.tick(target);
+    });
+    this._ticking = run.catch(() => undefined);
+    return run;
+  }
+
   _onFrame(rafTimestampMs) {
     this._frameHandle = this._running ? this._raf(this._onFrame) : null;
-    this._ticking = this._ticking.then(() => this._advance(rafTimestampMs));
+    // One failed frame must not stop the loop: a rejected chain would skip every later frame
+    // and freeze the day. The error is still reported once per failed frame.
+    this._ticking = this._ticking
+      .then(() => this._advance(rafTimestampMs))
+      .catch((error) => console.error(error));
   }
 
   async _advance(rafTimestampMs) {
