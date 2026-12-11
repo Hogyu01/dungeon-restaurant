@@ -1017,3 +1017,49 @@ a:focus-visible,
   text-shadow: 0 2px 0 #000000cc;
   margin-bottom: 20px;
 }
+
+/* 하루 시작 3택1 업그레이드 카드 */
+.upgrade-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.upgrade-card {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-height: 150px;
+  padding: 14px;
+  border: 2px solid #5d4a63;
+  border-radius: 10px;
+  background: #2f2933;
+  color: #eadfd0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.upgrade-card:hover,
+.upgrade-card:focus-visible {
+  border-color: #f4d58d;
+  background: #3a3140;
+  outline: none;
+}
+
+.upgrade-card:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.upgrade-card-name {
+  color: #f4d58d;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.upgrade-card-stack {
+  color: #b9aa96;
+  font-size: 0.85rem;
+}

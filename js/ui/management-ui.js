@@ -251,6 +251,105 @@ export class SettlementOverlay {
   }
 }
 
+/**
+ * 하루 결산 뒤 준비 단계 시작에 뜨는 3택1 카드 창. 반드시 한 장을 골라야 닫힌다.
+ * onPick(cardId)는 실제 command 결과({ ok, code, ... })를 돌려준다.
+ */
+export class UpgradeCardOverlay {
+  constructor({ root, overlay, cards, status, onPick, onClose = () => undefined }) {
+    for (const [field, value] of Object.entries({ root, overlay, cards, status })) {
+      if (!value) throw new TypeError(`UpgradeCardOverlay ${field} 요소가 필요합니다.`);
+    }
+    if (typeof onPick !== "function") throw new TypeError("UpgradeCardOverlay에는 onPick 함수가 필요합니다.");
+    this.root = root;
+    this.overlay = overlay;
+    this.cards = cards;
+    this.status = status;
+    this.onPick = onPick;
+    this.onClose = onClose;
+    this.isOpen = false;
+    this.busy = false;
+    // Escape로는 닫히지 않는다. 카드를 골라야 다음으로 넘어간다.
+    this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => undefined });
+    this.overlay.setAttribute("aria-hidden", "true");
+  }
+
+  open(projection) {
+    if (!projection?.pendingPick || projection.offers.length === 0) return false;
+    this.cards.textContent = "";
+    this.status.textContent = "";
+    const buttons = projection.offers.map((offer) => {
+      const button = this.root.createElement("button");
+      button.type = "button";
+      button.className = "upgrade-card";
+      button.dataset.cardId = offer.cardId;
+      const name = this.root.createElement("span");
+      name.className = "upgrade-card-name";
+      name.textContent = offer.displayName;
+      const description = this.root.createElement("span");
+      description.textContent = offer.description;
+      const stack = this.root.createElement("span");
+      stack.className = "upgrade-card-stack";
+      stack.textContent = offer.stacks > 0 ? `보유 ${offer.stacks}장 · 최대 ${offer.maxStacks}장` : `최대 ${offer.maxStacks}장`;
+      button.append(name, description, stack);
+      button.addEventListener("click", () => this.#pick(offer.cardId, buttons));
+      return button;
+    });
+    this.cards.append(...buttons);
+    this.overlay.classList.remove("hidden");
+    this.overlay.setAttribute("aria-hidden", "false");
+    this.root.documentElement.dataset.modalOpen = "open";
+    this.isOpen = true;
+    this.#publishModalContextChange(true);
+    this.focusManager.activate({ initialFocus: buttons[0] });
+    return true;
+  }
+
+  async #pick(cardId, buttons) {
+    if (this.busy) return;
+    this.busy = true;
+    for (const button of buttons) button.disabled = true;
+    let result;
+    try {
+      result = await this.onPick(cardId);
+    } catch (error) {
+      result = { ok: false, code: error?.code ?? "UNKNOWN" };
+    }
+    this.busy = false;
+    if (result?.ok) {
+      this.close();
+      return;
+    }
+    for (const button of buttons) button.disabled = false;
+    const message = result?.diagnostics?.find((entry) => typeof entry?.details?.message === "string")?.details?.message;
+    this.status.textContent = message ?? `카드를 고르지 못했어요. (${result?.code ?? "UNKNOWN"})`;
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.overlay.classList.add("hidden");
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.root.documentElement.dataset.modalOpen = "closed";
+    this.#publishModalContextChange(false);
+    this.focusManager.deactivate({ returnFocus: false });
+    this.onClose();
+  }
+
+  destroy() {
+    this.close();
+    this.focusManager.destroy();
+  }
+
+  #publishModalContextChange(open) {
+    const EventConstructor = this.root.defaultView?.CustomEvent;
+    if (typeof EventConstructor !== "function") return;
+    this.root.dispatchEvent(new EventConstructor("ui:modal-context-change", {
+      detail: Object.freeze({ modal: "upgrade", open }),
+    }));
+  }
+}
+
 const CAMPAIGN_RESULT_COPY = Object.freeze({
   VICTORY: {
     title: "승리 · 빚을 모두 갚았습니다",

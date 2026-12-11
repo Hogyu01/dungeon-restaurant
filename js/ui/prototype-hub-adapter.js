@@ -1,7 +1,10 @@
 import { createRuntimeComposition } from "../app/runtime-composition.js";
 import { freezeDeep } from "../core/result.js";
+import { projectExpectedGuestCount } from "../domain/demand.js";
+import { DIRECT_SERVICE_DEFAULTS } from "../domain/direct-service.js";
 import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
+import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
 import { RUNTIME_PHASE } from "../domain/timer-state.js";
@@ -258,6 +261,31 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       : `구매 가능 현금 ${availableCashG}G`,
   });
   bodyEl.append(cashGuide);
+
+  // 오늘 장사 규칙 요약: 평판·카드가 실제로 무엇을 바꿨는지 보이게 한다.
+  const upgradeEffects = aggregateRunUpgradeEffects(snapshot.extensions);
+  const ownedCards = projectRunUpgrades(snapshot).owned;
+  let expectedGuests = null;
+  try {
+    expectedGuests = projectExpectedGuestCount({
+      campaign: snapshot.campaign,
+      events: snapshot.events,
+      upgradeGuestBonus: upgradeEffects.guestCountBonus,
+    });
+  } catch {
+    expectedGuests = null;
+  }
+  const varietyLimit = DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
+  bodyEl.append(el("p", {
+    className: "panel-service-guide day-rules-guide",
+    textContent: `${expectedGuests === null ? "" : `오늘 손님 약 ${expectedGuests}명 · `}같은 요리는 하루 ${varietyLimit}번까지만 평판이 올라요`,
+  }));
+  if (ownedCards.length > 0) {
+    bodyEl.append(el("p", {
+      className: "panel-service-guide owned-cards-guide",
+      textContent: `보유 카드: ${ownedCards.map((card) => card.stacks > 1 ? `${card.displayName} x${card.stacks}` : card.displayName).join(", ")}`,
+    }));
+  }
   const offerList = el("ul", { className: "panel-list" });
   for (const offer of snapshot.market?.offers ?? []) {
     const soldOut = offer.availableQuantity <= 0;

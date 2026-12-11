@@ -298,6 +298,7 @@ function createRootFixture({
   const root = {
     formatVersion: 1,
     revision: 0,
+    extensions: {},
     runtimePhase: RUNTIME_PHASE.SERVICE,
     checkpointPhase: null,
     generationId: QA_GENERATION_ID,

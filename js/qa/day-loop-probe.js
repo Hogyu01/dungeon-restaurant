@@ -80,6 +80,7 @@ function createHarness({
     initialState = {
       formatVersion: 1,
       revision: 0,
+      extensions: {},
       runtimePhase: RUNTIME_PHASE.TITLE,
       checkpointPhase: null,
       generationId: QA_GENERATION_ID,

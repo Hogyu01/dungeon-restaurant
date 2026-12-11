@@ -78,6 +78,7 @@ function createHarness({ recipes, facilities, balance, guestArchetypes, map, see
   const initialState = {
     formatVersion: 1,
     revision: 0,
+    extensions: {},
     runtimePhase: RUNTIME_PHASE.PLANNING,
     checkpointPhase: "PLANNING_READY",
     generationId: QA_GENERATION_ID,

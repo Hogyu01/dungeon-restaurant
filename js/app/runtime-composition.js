@@ -43,6 +43,11 @@ export function createRuntimeComposition(app) {
       ));
     },
 
+    pickRunUpgrade({ cardId }) {
+      const day = app.store.getSnapshot().campaign.day;
+      return app.runUpgradeSystem.pick(commandInput(app, "runtime:run-upgrade.pick", { day, cardId }));
+    },
+
     purchaseFacility({ facilityId }) {
       const day = app.store.getSnapshot().campaign.day;
       return app.facilitySystem.purchase(commandInput(

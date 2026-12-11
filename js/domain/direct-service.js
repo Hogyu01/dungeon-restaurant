@@ -1,3 +1,4 @@
+import { aggregateRunUpgradeEffects, ZERO_RUN_UPGRADE_EFFECTS } from "./run-upgrades.js";
 import { IdService } from "../core/ids.js";
 import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
@@ -102,10 +103,13 @@ export function calculateSaleReputationDelta({
   priorSameRecipeSalesToday,
   cookJudgment,
   configuration = DIRECT_SERVICE_DEFAULTS,
+  upgradeEffects = ZERO_RUN_UPGRADE_EFFECTS,
 }) {
-  if (priorSameRecipeSalesToday >= configuration.varietyReputationSalesPerRecipe) return 0;
+  const varietyLimit = configuration.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
+  if (priorSameRecipeSalesToday >= varietyLimit) return 0;
+  const perfectBonus = configuration.perfectCookReputationBonus + upgradeEffects.perfectCookReputationBonus;
   return configuration.saleReputationDelta +
-    (cookJudgment === COOK_JUDGMENT.SUCCESS ? configuration.perfectCookReputationBonus : 0);
+    (cookJudgment === COOK_JUDGMENT.SUCCESS ? perfectBonus : 0);
 }
 
 export const START_COOK_READ_SET = Object.freeze([
@@ -115,6 +119,7 @@ export const START_COOK_READ_SET = Object.freeze([
   "saleSlots",
   "facilities",
   "events",
+  "extensions",
 ]);
 export const START_COOK_WRITE_SET = Object.freeze([
   "inventory",
@@ -136,7 +141,7 @@ export const CANCEL_COOK_WRITE_SET = Object.freeze([
   "service",
   "idCounters",
 ]);
-export const COMMIT_SALE_READ_SET = Object.freeze(["menu", "recipes"]);
+export const COMMIT_SALE_READ_SET = Object.freeze(["menu", "recipes", "extensions"]);
 export const COMMIT_SALE_WRITE_SET = Object.freeze([
   "service",
   "saleSlots",
@@ -657,7 +662,7 @@ export function planCookStart(context, payload) {
       facilities: context.facilities,
       events: context.events,
       campaignDay: context.campaign.day,
-    });
+    }) + aggregateRunUpgradeEffects(context.extensions).timingWindowBonusMs;
     timingCook = createTimingCook({
       cookId: ids.plan.cookId,
       escrowId: escrowed.plan.escrow.escrowId,
@@ -1013,6 +1018,7 @@ export function planMatchingSale(context, payload, configuration = {}) {
       priorSameRecipeSalesToday,
       cookJudgment: timingCook.judgment,
       configuration: config,
+      upgradeEffects: aggregateRunUpgradeEffects(context.extensions),
     }),
   });
   if (!reputation.ok) return reputation;
@@ -1313,6 +1319,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: ctx.read("saleSlots"),
         facilities: ctx.read("facilities"),
         events: ctx.read("events"),
+        extensions: ctx.read("extensions"),
         inventory: ctx.read("inventory"),
         inventoryAccounting: ctx.read("inventoryAccounting"),
         service: ctx.read("service"),
@@ -1330,6 +1337,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: draft.read("saleSlots"),
         facilities: draft.read("facilities"),
         events: draft.read("events"),
+        extensions: draft.read("extensions"),
         inventory: draft.read("inventory"),
         inventoryAccounting: draft.read("inventoryAccounting"),
         service: draft.read("service"),
@@ -1348,6 +1356,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: before.saleSlots,
         facilities: before.facilities,
         events: before.events,
+        extensions: before.extensions,
         inventory: before.inventory,
         inventoryAccounting: before.inventoryAccounting,
         service: before.service,
@@ -1366,6 +1375,7 @@ function createStartCookAtomicTransaction() {
         saleSlots: before.saleSlots,
         facilities: before.facilities,
         events: before.events,
+        extensions: before.extensions,
         inventory: before.inventory,
         inventoryAccounting: before.inventoryAccounting,
         service: before.service,
@@ -1478,6 +1488,7 @@ function saleContext(source, command, phase, generationId) {
     progression: source("progression"),
     sales: source("sales"),
     idCounters: source("idCounters"),
+    extensions: source("extensions"),
   };
 }
 
