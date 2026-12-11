@@ -106,8 +106,29 @@ export function createRuntimeComposition(app) {
     },
 
     settleDay() {
-      const day = app.store.getSnapshot().campaign.day;
-      return app.settlementSystem.settleDay(commandInput(app, "runtime:settlement.settle", { day }));
+      const snapshot = app.store.getSnapshot();
+      const day = snapshot.campaign.day;
+      // 하루 고정비는 계약 상태에 이미 들어 있는 balance.economy.fixedCostG를 그대로 쓴다.
+      const fixedCostG = snapshot.contracts?.fixedCostG ?? 0;
+      return app.settlementSystem.settleDay(commandInput(app, "runtime:settlement.settle", { day, fixedCostG }));
+    },
+
+    repayDebt({ amountG }) {
+      const snapshot = app.store.getSnapshot();
+      const day = snapshot.campaign.day;
+      const id = `${snapshot.campaign.campaignId}:debt-repay:${day}:${app.store.revision}`;
+      return app.cashTransactionAPI.repayDebtPrincipal(commandInput(app, "runtime:debt.repay", {
+        transactionId: id, day, amountG, causeId: `${id}:cause`,
+      }));
+    },
+
+    payArrears({ amountG }) {
+      const snapshot = app.store.getSnapshot();
+      const day = snapshot.campaign.day;
+      const id = `${snapshot.campaign.campaignId}:arrears-pay:${day}:${app.store.revision}`;
+      return app.cashTransactionAPI.payArrears(commandInput(app, "runtime:arrears.pay", {
+        transactionId: id, day, amountG, causeId: `${id}:cause`,
+      }));
     },
   });
 }

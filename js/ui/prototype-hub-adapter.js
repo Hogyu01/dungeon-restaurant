@@ -1,5 +1,6 @@
 import { createRuntimeComposition } from "../app/runtime-composition.js";
 import { freezeDeep } from "../core/result.js";
+import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
@@ -184,6 +185,10 @@ const BOARD_ERROR_MESSAGE = Object.freeze({
   SERVICE_START_UNCONFIRMED_MENU_EDITS: "변경한 메뉴를 다시 확정해주세요.",
   SERVICE_START_ENABLED_RECIPE_REQUIRED: "판매 수량이 1개 이상인 메뉴가 필요합니다.",
   SERVICE_START_AVAILABLE_SLOT_REQUIRED: "확정된 판매 메뉴가 없습니다.",
+  ARREARS_DEBT_PRINCIPAL_BLOCKED: "연체를 먼저 갚아야 빚을 갚을 수 있습니다.",
+  DEBT_PAYMENT_EXCEEDS_PRINCIPAL: "남은 빚보다 많이 갚을 수 없습니다.",
+  NO_DEBT_PRINCIPAL: "갚을 빚이 없습니다.",
+  NO_ARREARS: "갚을 연체가 없습니다.",
 });
 
 function boardResultMessage(result, fallback) {
@@ -344,6 +349,48 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     ]));
   }
   bodyEl.append(facilityList);
+
+  // --- 빚·연체 상환 ---
+  // 승리 조건이 "14일차 결산에서 빚 0G"인데, 상환 명령은 있어도 화면에서 부를 방법이 없어
+  // 어떻게 해도 승리할 수 없었다. 준비 단계에서 가용 현금으로 원금·연체를 갚는다.
+  section("빚 · 연체 상환");
+  const economyView = projectEconomy(snapshot.economy, snapshot.runtimePhase);
+  const debtList = el("ul", { className: "panel-list" });
+  const paymentRow = ({ label, control, action, actionKey, doneText }) => {
+    const maximumG = control.maximumG;
+    const amountInput = el("input", {
+      type: "number", min: "1", max: String(Math.max(1, maximumG)), value: String(Math.max(1, maximumG)),
+      className: "panel-qty-input", disabled: !control.enabled,
+    });
+    const payButton = el("button", { type: "button", textContent: "갚기", disabled: !control.enabled });
+    payButton.dataset.boardAction = actionKey;
+    payButton.addEventListener("click", async () => {
+      payButton.disabled = true;
+      const amountG = Math.max(1, Math.min(maximumG, Math.floor(Number(amountInput.value) || 0)));
+      const result = await action({ amountG });
+      rerender(boardResultMessage(result, doneText(amountG)));
+    });
+    debtList.append(el("li", {}, [el("span", { textContent: label }), amountInput, payButton]));
+  };
+  if (snapshot.economy.arrearsG > 0) {
+    paymentRow({
+      label: `연체 ${snapshot.economy.arrearsG}G · 이틀 연속 연체되거나 80G를 넘기면 파산합니다`,
+      control: economyView.controls.arrearsPayment,
+      action: (input) => composition.payArrears(input),
+      actionKey: "arrears-pay",
+      doneText: (amountG) => `연체 ${amountG}G를 갚았습니다.`,
+    });
+  }
+  paymentRow({
+    label: snapshot.economy.debtG > 0
+      ? `빚 ${snapshot.economy.debtG}G · 14일차 결산까지 0G로 만들어야 승리합니다${snapshot.economy.arrearsG > 0 ? " · 연체를 먼저 갚아야 합니다" : ""}`
+      : "빚을 모두 갚았습니다.",
+    control: economyView.controls.debtPrincipalPayment,
+    action: (input) => composition.repayDebt(input),
+    actionKey: "debt-repay",
+    doneText: (amountG) => `빚 ${amountG}G를 갚았습니다.`,
+  });
+  bodyEl.append(debtList);
 
   // --- 메뉴: Recipe별 체크박스 + 수량 ---
   section("메뉴 — 오늘 판매할 Recipe");
