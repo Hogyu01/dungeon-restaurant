@@ -19,8 +19,12 @@ const shots = [
   { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service", waitMs: 90000 },
   { name: "03-hearth", query: "newGame=1&qa=store-showcase&scene=hearth", waitMs: 90000 },
   { name: "04-guild-board", query: "newGame=1&qa=store-showcase&scene=board", waitMs: 20000 },
+  { name: "05-incident", query: "newGame=1&qa=store-showcase&scene=incident", waitMs: 20000 },
+  { name: "06-treasure", query: "newGame=1&qa=store-showcase&scene=treasure", waitMs: 20000 },
+  { name: "07-result", query: "newGame=1&qa=store-showcase&scene=result", waitMs: 20000 },
 ];
-const locales = ["en", "ko"];
+// CAPTURE_LOCALES=ko limits a run to one language.
+const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");
 
 for (const locale of locales) {
   for (const shot of shots) {

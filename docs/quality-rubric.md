@@ -1,0 +1,70 @@
+# Quality rubric: Travellers Rest x Slay the Spire
+
+Target: the cozy tavern feel and pixel density of Travellers Rest, plus the run
+structure, choices and readability of Slay the Spire, at the quality those games
+ship at. Every round compares the same scenes side by side (our store showcase
+captures vs. the reference games' public Steam screenshots), scores each pillar,
+fixes the lowest ones and captures again.
+
+Reference images are viewed for comparison only. They are never copied into the
+game, the repo or the store page.
+
+## How a round works
+
+1. `CAPTURE_LOCALES=ko node tools/capture-store-screens.mjs` (title, service,
+   hearth, guild board, incident, treasure, result).
+2. Open the reference store pages and look at the matching scenes.
+3. Score each pillar 1 to 5 with the anchors below and write the gaps.
+4. Fix the three lowest (ties go to the one players see first).
+5. `npm run validate`, `npm run desktop:smoke -- --qa`, recapture, rescore.
+
+Score anchors: 1 broken or missing, 2 present but clearly below the reference,
+3 decent indie quality, 4 close to the reference, 5 matches it.
+
+## Pillars
+
+| # | Pillar | Source | What 5 looks like |
+|---|---|---|---|
+| 1 | World density | TR | Every screen area has purposeful props, no large empty floor, no copy-paste rows |
+| 2 | Character scale and animation | TR | Characters read at a glance (about 6 to 7 percent of screen height), walk and work cycles, distinct guest silhouettes |
+| 3 | Palette and lighting | TR | One palette, warm light pools, clear foreground vs. floor contrast |
+| 4 | Visible tavern growth | TR | Upgrades and decor change what the room looks like |
+| 5 | Gather and craft chain | TR | Buying, contracts and cooking feel connected and tactile |
+| 6 | Guest life and reactions | TR | A full room, varied reactions, guests that feel like regulars |
+| 7 | Run structure and map | StS | A visible route you plan ahead, with risk vs. safety choices |
+| 8 | Choices and synergy | StS | Picks that change how you play, with combos you chase |
+| 9 | Information readability | StS | Numbers, icons and keywords readable in one glance, no text walls |
+| 10 | Reward presentation | StS | Rewards have art, rarity colour and a moment of anticipation |
+| 11 | Balance and curve | StS | Early days teach, later days test, several viable strategies |
+| 12 | UI layout and framing | both | Panels use the screen well, nothing tiny on 1080p, fully localised |
+| 13 | Juice and feedback | both | Every action answers with motion and sound |
+| 14 | Sound and music | both | Mood per phase, clean mix (feel is reviewed by the project owner) |
+| 15 | Content volume | StS | Enough relics, events and ingredients that runs differ |
+| 16 | Onboarding and flow | both | First day teaches without a manual, no dead time |
+
+## Round 1 (2026-12-11, build feat/quality-r1)
+
+| # | Score | Gap seen in the captures |
+|---|---|---|
+| 1 | 2 | Hall is mostly bare floor; two identical rugs with three tables each; kitchen corner sparse |
+| 2 | 2 | Characters are tiny at 1080p; one guest on screen; title scene sprites look smeared |
+| 3 | 3 | Warm and cohesive, but a flat vignette instead of light pools |
+| 4 | 2 | Facility upgrades are text rows with a disabled Buy button; the room never changes |
+| 5 | 3 | Market, contracts and hearth exist and connect |
+| 6 | 2 | Few guests at once, reactions are small bubbles only |
+| 7 | 2 | No route map; only a one-off daily crossroads popup |
+| 8 | 3 | Relics, card families and set bonuses exist |
+| 9 | 2 | Pixel font draws G like 6 (debt 2800G reads 28006); contract offers are three-line text walls; numbers and units run together |
+| 10 | 2 | Relic picks are plain parchment cards with no icon, no rarity colour; modals are small on 1080p |
+| 11 | 3 | Simulation curve is sane after the roguelite pass; L0 is too easy for steady players |
+| 12 | 3 | Good frames, but "Credits" and "DAY OPERATIONS" stay English in Korean; lower half of the side panel is empty |
+| 13 | 3 | Bubble pop, coins, hearth glow, ticket pins |
+| 14 | 3 | Generated music and SFX, waiting on the owner's listening pass |
+| 15 | 2 | 10 relics and about 10 ingredients |
+| 16 | 3 | Objective panel and onboarding modal work |
+
+Average 2.44. Lowest group chosen for this round:
+
+1. World density, character scale and guest life (1, 2, 6)
+2. Readability and reward presentation (9, 10, 12)
+3. Run structure: a visible route map (7)
