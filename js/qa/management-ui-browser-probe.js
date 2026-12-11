@@ -30,7 +30,7 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
     app.hub.openPanel(board);
     const headings = [...root.querySelectorAll("#panel-body .panel-section-title")].map((node) => node.textContent);
-    for (const required of ["시장", "계약", "시설", "메뉴", "영업"]) {
+    for (const required of ["시장", "의뢰", "시설", "메뉴", "영업"]) {
       assert(headings.some((heading) => heading.includes(required)), `${required} section이 없습니다.`);
     }
     assert(root.querySelectorAll("#panel-body button").length > 0, "경영 command button이 없습니다.");
@@ -190,7 +190,8 @@ export async function runManagementUiBrowserProbe({ root, app }) {
       assert(app.selectedChallengeLevel() === 2, "새 게임 단계가 선택값과 다릅니다.");
 
       app.challengeLevel = 3;
-      await new Promise((resolve) => root.defaultView.requestAnimationFrame(() => root.defaultView.requestAnimationFrame(resolve)));
+      // QA 경로에서는 프레임 루프가 멈춰 있을 수 있어 한 번 직접 그린다.
+      app.hub.render();
       const hudDay = root.querySelector("#hud-day").textContent;
       assert(hudDay.endsWith("· 도전 3"), `HUD 날짜가 "${hudDay}"입니다.`);
       return { hudDay, options: select.options.length };
@@ -199,6 +200,7 @@ export async function runManagementUiBrowserProbe({ root, app }) {
       app.challengeProgress = savedProgress;
       app.challengeLevel = savedLevel;
       app.renderChallengePicker();
+      app.hub.render();
     }
   });
 
