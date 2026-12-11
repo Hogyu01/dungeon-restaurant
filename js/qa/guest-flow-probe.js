@@ -1,5 +1,6 @@
 import { CommandBus } from "../core/command-bus.js";
 import { createCampaignId, createIdServiceState } from "../core/ids.js";
+import { isRushTime, SERVICE_RUSH, shapeArrivalForRush } from "../domain/demand.js";
 import { freezeDeep } from "../core/result.js";
 import { createRngRegistryState } from "../core/rng.js";
 import { Scheduler } from "../core/scheduler.js";
@@ -43,7 +44,7 @@ function createLots(recipes, quantity = 80) {
   }));
 }
 
-function createHarness({ recipes, facilities, balance, guestArchetypes, map, seed = 0x30 }) {
+function createHarness({ recipes, facilities, balance, guestArchetypes, map, seed = 0x30, autoOrderOnSeat = false }) {
   const campaignId = createCampaignId(seed, 0);
   const recipeState = createRecipeState({ recipes, ingredientIds: allIngredientIds(recipes) });
   const lots = createLots(recipes);
@@ -89,7 +90,9 @@ function createHarness({ recipes, facilities, balance, guestArchetypes, map, see
     guestPassabilityGrid: createGuestPassabilityGrid(map),
   });
   const scheduler = new Scheduler();
-  const timerSystem = new TimerSystem({ store, commandBus: bus, scheduler, dayLoopController, guestFlowSystem });
+  const timerSystem = new TimerSystem({
+    store, commandBus: bus, scheduler, dayLoopController, guestFlowSystem, orderSystem, autoOrderOnSeat,
+  });
   return { store, bus, menuSystem, dayLoopController, orderSystem, guestFlowSystem, scheduler, timerSystem, map };
 }
 
@@ -162,6 +165,47 @@ async function realSeatedGuestCanOrder(harness) {
   const created = await harness.orderSystem.createOrder(commandInput(harness, `order:${harness.store.revision}`, { guestId }));
   assert(created.ok, `SEATED 손님이 실제 order.create를 통과하지 못했습니다: ${created.code}`);
   return { guestId };
+}
+
+async function autoOrderOnSeat(harness) {
+  await startService(harness);
+  const first = [...harness.store.getSnapshot().service.plans].sort((a, b) => a.arrivalAtMs - b.arrivalAtMs)[0];
+  const guestId = first.guestId;
+  await harness.timerSystem.tick(first.arrivalAtMs);
+  const seatArrivalItem = harness.scheduler.snapshot().queue.find(
+    (item) => item.stableId === seatArrivalStableId(guestId),
+  );
+  assert(seatArrivalItem, "seat-arrival이 예약되지 않았습니다.");
+  await harness.timerSystem.tick(seatArrivalItem.simulationTimeMs);
+  const guest = harness.store.getSnapshot().service.guests.find((g) => g.guestId === guestId);
+  assert(guest.state === ORDER_GUEST_STATE.ORDERING, `자동 주문 뒤 상태가 ORDERING이 아닙니다: ${guest.state}`);
+  const order = harness.store.getSnapshot().service.orders.find((entry) => entry.guestId === guestId);
+  assert(order, "자리에 앉았는데 주문이 자동으로 생기지 않았습니다.");
+  const again = await harness.orderSystem.createOrder(commandInput(harness, `order:${harness.store.revision}`, { guestId }));
+  assert(!again.ok, "이미 주문한 손님이 한 번 더 주문됐습니다.");
+  return { guestId, duplicateCode: again.code };
+}
+
+function rushShapesArrivals() {
+  const durationMs = 180_000;
+  let previous = -1;
+  for (let ms = 0; ms < durationMs; ms += 997) {
+    const shaped = shapeArrivalForRush(ms, durationMs);
+    assert(shaped >= previous, `도착 시각 변환이 단조롭지 않습니다: ${ms}ms`);
+    assert(shaped >= 0 && shaped < durationMs, `도착 시각이 영업 시간 밖입니다: ${shaped}`);
+    previous = shaped;
+  }
+  assert(shapeArrivalForRush(0, durationMs) === 0, "0ms가 0ms로 가지 않습니다.");
+  const samples = 1000;
+  let inRush = 0;
+  for (let index = 0; index < samples; index += 1) {
+    const raw = Math.floor(((index + 0.5) * durationMs) / samples);
+    if (isRushTime(shapeArrivalForRush(raw, durationMs), durationMs)) inRush += 1;
+  }
+  const shareBp = Math.round((inRush * 10_000) / samples);
+  const target = SERVICE_RUSH.guestShareBp;
+  assert(Math.abs(shareBp - target) <= 200, `러시 구간 손님 비율이 ${shareBp}bp입니다(목표 ${target}bp).`);
+  return { shareBp };
 }
 
 async function overflowGoesToPendingQueue(harness) {
@@ -276,6 +320,20 @@ export async function runGuestFlowProbe({ recipes, facilities, balance, guestArc
     "같은 timestamp에 도착한 12명이 plan 순서대로 서로 다른 Seat_ID ascending 좌석을 점유한다",
     "Task 30 simultaneous arrival/seat ownership",
     () => twelveSimultaneousArrivalsUseStableUniqueSeats(createHarness(base)),
+  ));
+
+  results.push(await runCase(
+    "seated-guest-orders-automatically",
+    "실제 게임 구성에서는 손님이 자리에 앉는 순간 주문하고, 같은 손님은 두 번 주문하지 않는다",
+    "stage 4 service rush",
+    () => autoOrderOnSeat(createHarness({ ...base, autoOrderOnSeat: true })),
+  ));
+
+  results.push(await runCase(
+    "rush-window-holds-most-guests",
+    "도착 시각 변환은 단조롭고 영업 시간 안에 머물며, 러시 구간(영업 40~70%)에 손님 45%가 몰린다",
+    "stage 4 service rush",
+    () => rushShapesArrivals(),
   ));
 
   results.push(await runCase(

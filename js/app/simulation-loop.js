@@ -20,6 +20,7 @@ export class SimulationLoop {
     guestFlowSystem,
     guestOutcomeSystem,
     orderSystem,
+    autoOrderOnSeat = false,
     requestAnimationFrame: raf,
     cancelAnimationFrame: caf,
     visibilityTarget = null,
@@ -44,6 +45,7 @@ export class SimulationLoop {
       guestFlowSystem,
       guestOutcomeSystem,
       orderSystem,
+      autoOrderOnSeat,
     });
     this.clock = new SimulationClock({ simulationTimeMs: scheduler.simulationTimeMs });
     this._raf = raf;

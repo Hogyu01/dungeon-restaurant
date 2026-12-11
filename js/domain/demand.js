@@ -226,6 +226,49 @@ export function calculateScheduledGuestCount(activeEventGuestDelta = 0, configur
  * 평판이 오를수록 손님이 늘어난다. 시작 평판 30에서는 0명, 8점마다 1명씩 늘어 평판 70에서 +5명.
  * 전에는 손님 수가 평판과 무관해서, 평판을 올려도 장사가 커지지 않았다.
  */
+/**
+ * 점심 러시. 영업 시간의 40%~70% 구간에 손님 45%가 몰려 온다(평소의 1.5배 밀도). 고르게 오면 손님이 한 명씩
+ * 차례로 와서 인내심이 거의 의미가 없었다. 몰려 오면 어떤 주문부터 만들지 골라야 한다.
+ * 비율은 bp(1/10000). 결정적 RNG 호출 횟수는 그대로라 같은 시드면 같은 하루가 나온다.
+ */
+export const SERVICE_RUSH = Object.freeze({
+  startBp: 4_000,
+  endBp: 7_000,
+  guestShareBp: 4_500,
+});
+
+/** 0..1 구간에 고르게 뽑힌 도착 시각(raw)을 러시 모양으로 휘어 준다. 단조 증가라 순서가 유지된다. */
+export function shapeArrivalForRush(rawMs, durationMs, rush = SERVICE_RUSH) {
+  if (!Number.isSafeInteger(rawMs) || !Number.isSafeInteger(durationMs) || durationMs < 1 ||
+      rawMs < 0 || rawMs >= durationMs) {
+    throw new RangeError("러시 도착 시각 입력이 올바르지 않습니다.");
+  }
+  const windowBp = rush.endBp - rush.startBp;
+  const calmBp = 10_000 - windowBp;
+  const calmShareBp = 10_000 - rush.guestShareBp;
+  // q: raw가 하루에서 차지하는 위치(1e8 = 100%).
+  const q = Math.floor((rawMs * 100_000_000) / durationMs);
+  const beforeShare = Math.floor((calmShareBp * rush.startBp * 10_000) / calmBp);
+  const rushShare = rush.guestShareBp * 10_000;
+  let shaped;
+  if (q < beforeShare) {
+    shaped = Math.floor((q * calmBp) / calmShareBp);
+  } else if (q < beforeShare + rushShare) {
+    shaped = rush.startBp * 10_000 + Math.floor(((q - beforeShare) * windowBp) / rush.guestShareBp);
+  } else {
+    shaped = rush.endBp * 10_000 + Math.floor(((q - beforeShare - rushShare) * calmBp) / calmShareBp);
+  }
+  const shapedMs = Math.floor((shaped * durationMs) / 100_000_000);
+  return Math.min(durationMs - 1, Math.max(0, shapedMs));
+}
+
+/** 영업 경과 시간이 러시 구간 안인지. UI 안내용. */
+export function isRushTime(elapsedMs, durationMs, rush = SERVICE_RUSH) {
+  if (!Number.isFinite(elapsedMs) || !Number.isFinite(durationMs) || durationMs <= 0) return false;
+  const bp = (elapsedMs * 10_000) / durationMs;
+  return bp >= rush.startBp && bp < rush.endBp;
+}
+
 export const REPUTATION_GUEST_BONUS = Object.freeze({
   baselineReputation: 30,
   reputationPerGuest: 8,
@@ -584,7 +627,10 @@ export function planScheduledGuestGeneration({
       const bucketStart = Math.floor(planSequence * serviceDurationMs / guestCount);
       const bucketEndExclusive = Math.floor((planSequence + 1) * serviceDurationMs / guestCount);
       const bucketWidth = bucketEndExclusive - bucketStart;
-      const arrivalAtMs = bucketStart + registry.nextInt(DEMAND_RNG_STREAM, bucketWidth);
+      const arrivalAtMs = shapeArrivalForRush(
+        bucketStart + registry.nextInt(DEMAND_RNG_STREAM, bucketWidth),
+        serviceDurationMs,
+      );
 
       const archetypeIndex = weightedPickIndex(
         registry,

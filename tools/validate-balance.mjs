@@ -3,6 +3,7 @@
 // 숫자를 바꿨다가 "한 요리만 팔면 이긴다"로 돌아가면 여기서 걸린다.
 import { calculateSalePriceG, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direct-service.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
+import { SERVICE_RUSH } from "../js/domain/demand.js";
 import { loadContent, runMatrix } from "./balance-sim.mjs";
 
 const results = [];
@@ -110,6 +111,22 @@ check("casual-player-can-win-but-not-always", () => {
   assert(best >= 0.5, `처음 하는 사람이 가장 좋은 전략으로도 ${Math.round(best * 100)}%만 이깁니다.`);
   assert(worst < 1, "처음 하는 사람이 어떤 전략으로도 다 이깁니다.");
   return `최고 ${Math.round(best * 100)}%, 최저 ${Math.round(worst * 100)}%`;
+});
+
+check("rush-pressures-slow-hands-more", () => {
+  // 러시를 꺼서(40~70% 구간에 손님 30% = 고르게) 비교한다. 러시는 손이 느릴수록 손해가 커야 한다.
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const flat = runMatrix(content, { seeds, overrides: { rush: { ...SERVICE_RUSH, guestShareBp: 3_000 } } });
+  const cashOf = (list, skill) => {
+    const picked = list.filter((row) => row.skill === skill && row.menuStrategy === "topTwo");
+    return picked.reduce((sum, row) => sum + row.finalCashG, 0) / picked.length;
+  };
+  const lossCasual = cashOf(flat, "casual") - cashOf(rows, "casual");
+  const lossExpert = cashOf(flat, "expert") - cashOf(rows, "expert");
+  assert(lossCasual > 0, "러시가 처음 하는 사람에게 아무 부담이 없습니다.");
+  assert(lossCasual > lossExpert, `러시 손해가 잘하는 사람(${Math.round(lossExpert)}G)이 더 큽니다.`);
+  const signed = (loss) => `${loss > 0 ? "-" : "+"}${Math.abs(Math.round(loss))}G`;
+  return `러시 때문에 처음 하는 사람 ${signed(lossCasual)}, 잘하는 사람 ${signed(lossExpert)}`;
 });
 
 const passed = results.filter((result) => result.ok).length;

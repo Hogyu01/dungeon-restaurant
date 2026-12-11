@@ -356,6 +356,12 @@ export class Scheduler {
     return freezeDeep(cloneValue(this._state));
   }
 
+  /** HUD가 매 프레임 남은 시간을 읽을 때 전체 상태를 복제하지 않도록 한 항목의 예약 시각만 돌려준다. */
+  scheduledTimeOf(stableId) {
+    const item = this._state.queue.find((queued) => queued.stableId === stableId);
+    return item ? item.simulationTimeMs : null;
+  }
+
   getTrace() {
     return freezeDeep(cloneValue(this._trace));
   }

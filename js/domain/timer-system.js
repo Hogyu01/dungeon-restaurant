@@ -69,7 +69,7 @@ function transitionCommandInput(store, idPrefix, issuedAtSimulationMs, payload) 
 export class TimerSystem {
   constructor({
     store, commandBus, scheduler, directServiceSystem, menuSystem, serviceCleanupSystem, dayLoopController,
-    guestFlowSystem, guestOutcomeSystem, orderSystem,
+    guestFlowSystem, guestOutcomeSystem, orderSystem, autoOrderOnSeat = false,
   }) {
     if (!store || typeof store.getSnapshot !== "function") {
       throw new TypeError("TimerSystem에는 GameStore가 필요합니다.");
@@ -90,6 +90,9 @@ export class TimerSystem {
     this.guestFlowSystem = guestFlowSystem ?? null;
     this.guestOutcomeSystem = guestOutcomeSystem ?? null;
     this.orderSystem = orderSystem ?? null;
+    // 손님이 자리에 앉는 순간 스스로 주문한다. 켜 두면 앉은 손님을 내버려 둬도 인내심이
+    // 줄어서, 주문을 늦게 받아 인내심을 피하는 방법이 사라진다. QA probe는 직접 주문을 받으므로 기본은 끔.
+    this.autoOrderOnSeat = autoOrderOnSeat === true;
     this._pauseSequence = 0;
     this._predict = this._predict.bind(this);
   }
@@ -250,6 +253,16 @@ export class TimerSystem {
           payload: { guestId },
         });
         dispatched.push({ item, result });
+        if (result.ok && this.autoOrderOnSeat && this.orderSystem) {
+          const orderResult = await this.orderSystem.createOrder({
+            commandId: `timer-system:auto-order:${this.store.revision}`,
+            expectedRevision: this.store.revision,
+            generationId: this.store.generationId,
+            issuedAtSimulationMs: item.simulationTimeMs,
+            payload: { guestId },
+          });
+          dispatched.push({ item, result: orderResult });
+        }
       } else if (item.stableId.startsWith("guest-reaction:")) {
         const guestId = item.stableId.slice("guest-reaction:".length);
         const result = await this.guestOutcomeSystem.reactionComplete({
