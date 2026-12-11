@@ -55,6 +55,16 @@ check("daily-fixed-cost-grows", () => {
   return `1일차 ${day1}G, 14일차 ${day14}G`;
 });
 
+check("quality-grade-adds-price", () => {
+  const common = calculateSalePriceG({ menuPriceG: 50, priorSameRecipeSalesToday: 0, dishQuality: 40 });
+  const fine = calculateSalePriceG({ menuPriceG: 50, priorSameRecipeSalesToday: 0, dishQuality: 60 });
+  const rare = calculateSalePriceG({ menuPriceG: 50, priorSameRecipeSalesToday: 0, dishQuality: 85 });
+  assert(common === 50 && fine === 55 && rare === 60, `등급별 값이 ${common}/${fine}/${rare}G입니다.`);
+  const rareRepeat = calculateSalePriceG({ menuPriceG: 50, priorSameRecipeSalesToday: 3, dishQuality: 85 });
+  assert(rareRepeat === 36, `희귀 요리 반복 판매 값이 ${rareRepeat}G입니다.`);
+  return `일반 50G, 고급 55G, 희귀 60G`;
+});
+
 const rows = runMatrix(content, { seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
 const byKey = new Map();
 for (const row of rows) {

@@ -66,6 +66,7 @@ import {
   validateServiceTimerState,
 } from "./timer-state.js";
 import { validateProgressionState } from "./unlocks.js";
+import { qualityGradeInfo } from "./quality-grade.js";
 
 export const DIRECT_SERVICE_COMMAND = Object.freeze({
   START_COOK: "direct-service.cook.start",
@@ -100,16 +101,21 @@ export const DIRECT_SERVICE_DEFAULTS = Object.freeze({
   repeatSalePriceBp: 6_000,
 });
 
-/** 오늘 같은 요리를 이미 몇 번 팔았는지에 따라 이번 판매로 받는 돈을 정한다. */
+/**
+ * 이번 판매로 받는 돈. 같은 요리를 오늘 한도보다 많이 팔았으면 깎이고(repeatSalePriceBp),
+ * 요리 품질 등급이 고급·희귀면 값이 더 붙는다. dishQuality를 모르면 등급 보너스는 없다.
+ */
 export function calculateSalePriceG({
   menuPriceG,
   priorSameRecipeSalesToday,
+  dishQuality = undefined,
   configuration = DIRECT_SERVICE_DEFAULTS,
   upgradeEffects = ZERO_RUN_UPGRADE_EFFECTS,
 }) {
   const varietyLimit = configuration.varietyReputationSalesPerRecipe + (upgradeEffects.varietyLimitBonus ?? 0);
-  if (priorSameRecipeSalesToday < varietyLimit) return menuPriceG;
-  return Math.max(1, Math.floor((menuPriceG * configuration.repeatSalePriceBp) / 10_000));
+  const repeatBp = priorSameRecipeSalesToday < varietyLimit ? 10_000 : configuration.repeatSalePriceBp;
+  const qualityBp = 10_000 + (dishQuality === undefined ? 0 : qualityGradeInfo(dishQuality).priceBonusBp);
+  return Math.max(1, Math.floor((menuPriceG * repeatBp * qualityBp) / 100_000_000));
 }
 
 /** 오늘 같은 요리를 이미 몇 번 팔았는지에 따라 이번 판매의 평판 변화를 정한다. */
@@ -991,6 +997,7 @@ export function planMatchingSale(context, payload, configuration = {}) {
   const salePriceG = calculateSalePriceG({
     menuPriceG: menuEntry.plan.entry.priceG,
     priorSameRecipeSalesToday,
+    dishQuality: carried.plan.dish.quality,
     configuration: config,
     upgradeEffects,
   });

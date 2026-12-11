@@ -350,6 +350,124 @@ export class UpgradeCardOverlay {
   }
 }
 
+/**
+ * 모험가 의뢰가 끝난 날 아침에 봇짐을 풀어 보여 주는 창. 등급은 들어오는 순간에야 알 수 있으니
+ * 잠깐 뜸을 들인 뒤 하나씩 보여 준다. 확인을 눌러야 다음(업그레이드 카드)으로 넘어간다.
+ */
+export class ContractRevealOverlay {
+  constructor({ root, overlay, title, status, list, confirmButton, onClose = () => undefined, revealDelayMs = 1_500, itemDelayMs = 300 }) {
+    for (const [field, value] of Object.entries({ root, overlay, title, status, list, confirmButton })) {
+      if (!value) throw new TypeError(`ContractRevealOverlay ${field} 요소가 필요합니다.`);
+    }
+    this.root = root;
+    this.overlay = overlay;
+    this.title = title;
+    this.status = status;
+    this.list = list;
+    this.confirmButton = confirmButton;
+    this.onClose = onClose;
+    this.revealDelayMs = revealDelayMs;
+    this.itemDelayMs = itemDelayMs;
+    this.isOpen = false;
+    this.timers = [];
+    this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => undefined });
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.handleConfirm = () => this.close();
+    this.confirmButton.addEventListener("click", this.handleConfirm);
+  }
+
+  /** reveals: [{ outcome: "SUCCESS"|"FAILURE", riskLabel, prepaidLostG, lines: [{ name, iconPath, quantity, gradeLabel, gradeColor, quality }] }] */
+  open(reveals) {
+    if (!Array.isArray(reveals) || reveals.length === 0) return false;
+    this.#clearTimers();
+    this.list.textContent = "";
+    const anySuccess = reveals.some((reveal) => reveal.outcome === "SUCCESS");
+    this.title.textContent = anySuccess ? "모험가가 돌아왔어요" : "모험가가 빈손으로 돌아왔어요";
+    this.status.textContent = "봇짐을 풀어 보여줍니다...";
+    this.status.classList.add("reveal-waiting");
+    this.confirmButton.disabled = true;
+    this.overlay.classList.remove("hidden");
+    this.overlay.setAttribute("aria-hidden", "false");
+    this.root.documentElement.dataset.modalOpen = "open";
+    this.isOpen = true;
+    this.#publishModalContextChange(true);
+    this.focusManager.activate({ initialFocus: this.confirmButton });
+
+    const items = [];
+    for (const reveal of reveals) {
+      if (reveal.outcome !== "SUCCESS") {
+        const item = this.root.createElement("li");
+        item.className = "reveal-item reveal-failure";
+        item.textContent = `${reveal.riskLabel} 의뢰는 실패했어요. 선금 ${reveal.prepaidLostG}G는 돌아오지 않아요.`;
+        items.push(item);
+        continue;
+      }
+      for (const line of reveal.lines) {
+        const item = this.root.createElement("li");
+        item.className = "reveal-item";
+        const icon = this.root.createElement("img");
+        icon.className = "reveal-icon";
+        icon.alt = "";
+        if (line.iconPath) icon.src = line.iconPath;
+        const name = this.root.createElement("span");
+        name.className = "reveal-name";
+        name.textContent = `${line.name} x${line.quantity}`;
+        const grade = this.root.createElement("span");
+        grade.className = "reveal-grade";
+        grade.style.color = line.gradeColor;
+        grade.style.borderColor = line.gradeColor;
+        grade.textContent = `${line.gradeLabel} · 품질 ${line.quality}`;
+        item.append(icon, name, grade);
+        items.push(item);
+      }
+    }
+    this.timers.push(this.root.defaultView.setTimeout(() => {
+      this.status.classList.remove("reveal-waiting");
+      this.status.textContent = anySuccess ? "창고에 넣어 뒀어요. 고급·희귀 재료로 만든 요리는 값을 더 받아요." : "";
+      items.forEach((item, index) => {
+        this.timers.push(this.root.defaultView.setTimeout(() => {
+          item.classList.add("reveal-item-in");
+          this.list.append(item);
+          if (index === items.length - 1) this.confirmButton.disabled = false;
+        }, index * this.itemDelayMs));
+      });
+      if (items.length === 0) this.confirmButton.disabled = false;
+    }, this.revealDelayMs));
+    return true;
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.#clearTimers();
+    this.isOpen = false;
+    this.overlay.classList.add("hidden");
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.root.documentElement.dataset.modalOpen = "closed";
+    this.#publishModalContextChange(false);
+    this.focusManager.deactivate({ returnFocus: false });
+    this.onClose();
+  }
+
+  destroy() {
+    this.close();
+    this.confirmButton.removeEventListener("click", this.handleConfirm);
+    this.focusManager.destroy();
+  }
+
+  #clearTimers() {
+    for (const timer of this.timers) this.root.defaultView?.clearTimeout(timer);
+    this.timers = [];
+  }
+
+  #publishModalContextChange(open) {
+    const EventConstructor = this.root.defaultView?.CustomEvent;
+    if (typeof EventConstructor !== "function") return;
+    this.root.dispatchEvent(new EventConstructor("ui:modal-context-change", {
+      detail: Object.freeze({ modal: "contract-reveal", open }),
+    }));
+  }
+}
+
 const CAMPAIGN_RESULT_COPY = Object.freeze({
   VICTORY: {
     title: "승리 · 빚을 모두 갚았습니다",
