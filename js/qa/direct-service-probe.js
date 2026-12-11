@@ -5,6 +5,7 @@ import { GameStore } from "../core/store.js";
 import {
   registerDirectServiceSystem,
   validateDirectServiceState,
+  calculateSalePriceG,
   calculateSaleReputationDelta,
 } from "../domain/direct-service.js";
 import { calculateReputationGuestBonus } from "../domain/demand.js";
@@ -896,6 +897,59 @@ function directServiceProperty14(configuration) {
   return { samples: PROPERTY_SAMPLE_COUNT, counts };
 }
 
+/** 같은 요리를 오늘 이미 한도만큼 팔았으면 이번 판매는 깎인 값만 받는다(장부·매출·판매 기록이 같은 값). */
+async function repeatSaleDiscount(configuration) {
+  const fixture = createRootFixture(configuration);
+  const priorSales = [0, 1, 2].map((index) => ({
+    saleId: `qa.direct.prior.sale.${index}`,
+    transactionId: `qa.direct.prior.sale.${index}`,
+    cogsMovementId: `qa.direct.prior.cogs.${index}`,
+    causeId: `qa.direct.prior.cause.${index}`,
+    day: fixture.root.sales.day,
+    orderId: `qa.direct.prior.order.${index}`,
+    guestId: `qa.direct.prior.guest.${index}`,
+    recipeId: fixture.aliases.primaryRecipeId,
+    dishId: `qa.direct.prior.dish.${index}`,
+    saleSlotId: `qa.direct.prior.slot.${index}`,
+    priceG: 10,
+    bookCostG: 0,
+    quality: 50,
+    cookJudgment: COOK_JUDGMENT.NORMAL,
+    reputationDelta: 1,
+    committedAtMs: 0,
+  }));
+  fixture.root.sales = {
+    ...fixture.root.sales,
+    sales: priorSales,
+    processedSaleIds: priorSales.map((sale) => sale.saleId),
+    soldQuantity: priorSales.length,
+    revenueG: 30,
+  };
+  const harness = createHarness(configuration, fixture, fixture.root);
+  harness.primaryRecipe = fixture.primaryRecipe;
+  await startPrimaryCook(harness, "sale.repeat");
+  await completePrimaryCook(harness, "sale.repeat", COOK_JUDGMENT.NORMAL);
+  const before = harness.store.getSnapshot();
+  const menuEntry = before.menu.confirmedEntries.find(
+    (entry) => entry.recipeId === harness.aliases.primaryRecipeId,
+  );
+  const result = await harness.directService.serve(commandInput(
+    harness,
+    "qa.direct.sale.repeat.serve",
+    { targetOrderId: harness.aliases.primaryOrder0 },
+    5_000,
+  ));
+  assert(result.ok, `반복 판매 실패: ${result.code}`);
+  const after = harness.store.getSnapshot();
+  const expectedG = calculateSalePriceG({ menuPriceG: menuEntry.priceG, priorSameRecipeSalesToday: 3 });
+  const sale = after.sales.sales.at(-1);
+  assert(expectedG < menuEntry.priceG, "반복 판매 값이 메뉴 값보다 낮지 않습니다.");
+  assert(after.economy.cashG === before.economy.cashG + expectedG, "반복 판매 Cash inflow가 깎인 값과 다릅니다.");
+  assert(sale.priceG === expectedG && after.sales.revenueG === 30 + expectedG, "판매 기록과 매출이 깎인 값과 다릅니다.");
+  assert(sale.reputationDelta === 0, "한도를 넘긴 판매인데 평판이 올랐습니다.");
+  return { menuPriceG: menuEntry.priceG, chargedG: expectedG };
+}
+
 /** 같은 요리를 하루 3번 넘게 팔면 평판이 더 안 오르고, 평판이 오르면 손님이 는다. */
 function varietyAndGuestScaling() {
   const normal = [0, 1, 2, 3, 4].map((prior) =>
@@ -940,6 +994,12 @@ export async function runDirectServiceProbe({ recipes, facilities, balance }) {
       "matching order sale의 order/dish/SOLD/cash/Revenue/COGS/reputation 단일 commit",
       "Requirements 5.2, 5.3, 9.9, 9.10, 11.9, 11.10, 11.11, 11.13",
       () => matchingSaleAtomicCommit(configuration),
+    ],
+    [
+      "repeat-sale-discount",
+      "같은 요리를 한도 넘게 팔면 깎인 값이 cash·Revenue·sale record에 같이 들어간다",
+      "Balance repeat-sale rule",
+      () => repeatSaleDiscount(configuration),
     ],
     [
       "wrong-serve-preservation-timeout",
