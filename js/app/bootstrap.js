@@ -44,7 +44,7 @@ import { AudioSystem } from "../infrastructure/audio-system.js";
 import { AUDIO_CUE, MUST_CUE_EVENT_BINDINGS } from "../infrastructure/audio-cues.js";
 import { CreditsShell } from "../ui/credits-shell.js";
 import { ErrorScreen } from "../ui/error-screen.js";
-import { SettingsOverlay, SettlementOverlay } from "../ui/management-ui.js";
+import { CampaignResultOverlay, SettingsOverlay, SettlementOverlay } from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
 import { PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
@@ -957,6 +957,7 @@ export class AppBootstrap {
           dayInitializationSystem: this.dayInitializationSystem,
           contractSystem: this.contractSystem,
           dayLoopController: this.dayLoopController,
+          unlockPublisher: this.unlockPublisher,
         });
         this.guestFlowSystem = registerGuestFlowSystem(this.commandBus, {
           seatPoints: this.mapLoadReport.activeMap.navigation.seatPoints,
@@ -1178,6 +1179,14 @@ export class AppBootstrap {
           this.root.defaultView.setTimeout(() => {
             this.campaignManager.advanceAfterSettlement()
               .then((outcome) => {
+                if (outcome.ok) this.#announceUnlocks(outcome.publishedUnlocks);
+                if (outcome.ok && outcome.terminal) {
+                  if (this.settlementOverlay?.isOpen) {
+                    requireElement(this.root, "#btn-settlement-close").textContent = "최종 결과 보기";
+                  } else {
+                    this.showCampaignResult?.();
+                  }
+                }
                 if (!outcome.ok) {
                   this._runtimeDiagnostics.push(createDiagnostic({
                     diagnosticId: `campaign-manager:advance-failed:${this.store.revision}`,
@@ -1279,8 +1288,30 @@ export class AppBootstrap {
       overlay: requireElement(this.root, "#settlement-overlay"),
       body: requireElement(this.root, "#settlement-body"),
       closeButton: requireElement(this.root, "#btn-settlement-close"),
+      onClose: () => {
+        canvas.focus({ preventScroll: true });
+        // 마지막 결산 창을 닫으면 최종 결과를 보여 준다.
+        this.showCampaignResult();
+      },
+    });
+    this.campaignResultOverlay = new CampaignResultOverlay({
+      root: this.root,
+      overlay: requireElement(this.root, "#campaign-result-overlay"),
+      title: requireElement(this.root, "#campaign-result-title"),
+      summary: requireElement(this.root, "#campaign-result-summary"),
+      body: requireElement(this.root, "#campaign-result-body"),
+      closeButton: requireElement(this.root, "#btn-campaign-result-close"),
+      newGameButton: requireElement(this.root, "#btn-campaign-result-new"),
+      onNewGame: () => this.startNewCampaign?.(),
       onClose: () => canvas.focus({ preventScroll: true }),
     });
+    this.showCampaignResult = () => {
+      if (this.store.runtimePhase !== RUNTIME_PHASE.TERMINAL) return false;
+      const terminalResult = this.store.getSnapshot().campaign.terminalResult;
+      if (!terminalResult || this.settlementOverlay?.isOpen) return false;
+      this.campaignResultOverlay.open(terminalResult);
+      return true;
+    };
     this.settingsOverlay = new SettingsOverlay({
       root: this.root,
       overlay: requireElement(this.root, "#settings-overlay"),
@@ -1310,6 +1341,9 @@ export class AppBootstrap {
         }
         if (this.onboardingGuide.shouldShow()) await this.onboardingGuide.show();
       }
+      // 이전 버전 저장에는 공개되지 않은 해금이 남아 있을 수 있어서, 이어하기 때도 한 번 확인한다.
+      const unlocks = await this.campaignManager.publishDueUnlocks();
+      if (unlocks.ok) this.#announceUnlocks(unlocks.published);
       this.shell.credits.close();
       showScreen(this.root, "screen-room");
       const activeMap = this.mapLoadReport.activeMap;
@@ -1333,6 +1367,8 @@ export class AppBootstrap {
       this.hub.start();
       this.audioSystem?.startBgm();
       canvas.focus({ preventScroll: true });
+      // "결과 보기"로 들어오면 끝난 캠페인의 최종 결과를 바로 보여 준다.
+      this.showCampaignResult?.();
       return Object.freeze({ ok: true, runtimePhase: this.store.runtimePhase });
     };
     this.closePanel = () => this.hub.closePanel();
@@ -1595,6 +1631,21 @@ export class AppBootstrap {
     }, 0);
   }
 
+  #announceUnlocks(published = []) {
+    if (!Array.isArray(published) || published.length === 0) return;
+    const snapshot = this.store.getSnapshot();
+    const names = published.map(({ kind, targetId }) => {
+      if (kind === "RECIPE") {
+        const recipe = snapshot.recipes.definitions.find((definition) => definition.recipeId === targetId);
+        return `레시피 ${recipe?.displayName ?? targetId}`;
+      }
+      const facility = snapshot.facilities?.definitions?.find((definition) => definition.facilityId === targetId);
+      return `설비 ${facility?.displayName ?? targetId}`;
+    });
+    this.#setActionStatus(`평판이 올라 새로 열렸습니다: ${names.join(", ")}`, "success");
+    this.hub?.render();
+  }
+
   #setActionStatus(message, tone = "neutral") {
     const status = this.root.querySelector("#hud-action-status");
     if (!status) return;
@@ -1640,9 +1691,43 @@ export class AppBootstrap {
           const guestIds = new Set(snapshot.service.guests
             .filter((guest) => seatIds.has(guest.seatId))
             .map((guest) => guest.guestId));
-          const order = snapshot.service.orders.find(
+          const activeOrders = snapshot.service.orders.filter(
             (candidate) => candidate.state === "ACTIVE" && guestIds.has(candidate.guestId),
           );
+          const carriedDish = snapshot.service.carriedDishId
+            ? snapshot.inventory.completedDishes.find((dish) => dish.dishId === snapshot.service.carriedDishId)
+            : null;
+          // 테이블 앞(approach 지점)에 서면 손님 좌석보다 테이블 중심이 더 가까워 항상 TABLE_SERVICE가
+          // 선택된다. 그래서 요리를 들고 있지 않을 때는 이 테이블에서 아직 주문하지 않은 손님의 주문을 받는다.
+          if (!carriedDish) {
+            const orderedGuestIds = new Set(snapshot.service.orders.map((candidate) => candidate.guestId));
+            const waitingGuest = snapshot.service.guests.find((guest) =>
+              guest.state === "SEATED" && guestIds.has(guest.guestId) && !orderedGuestIds.has(guest.guestId));
+            if (waitingGuest) {
+              result = await composition.createOrder({ guestId: waitingGuest.guestId });
+              this.#setActionStatus(
+                result.ok ? "주문을 접수했습니다. 화로에서 조리하세요." : `주문 접수 실패 (${result.code})`,
+                result.ok ? "success" : "danger",
+              );
+              if (result.events?.some((event) => event.type === "order.stockout")) {
+                this.#setActionStatus(
+                  "준비한 메뉴가 모두 소진되어 이 손님은 품절로 퇴장합니다. 다음 날에는 인분을 더 준비하세요.",
+                  "danger",
+                );
+              }
+              this.hub.render();
+              return;
+            }
+            this.#setActionStatus(
+              activeOrders.length > 0
+                ? "주문이 접수돼 있습니다. 화로에서 조리한 뒤 들고 오세요."
+                : "이 테이블에는 주문을 기다리는 손님이 없습니다.",
+              "danger",
+            );
+            return;
+          }
+          const order = activeOrders.find((candidate) => candidate.recipeId === carriedDish.recipeId) ??
+            activeOrders[0];
           if (!order) {
             this.#setActionStatus("이 테이블에는 서빙할 주문이 없습니다.", "danger");
             return;
