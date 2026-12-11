@@ -275,8 +275,21 @@ export class SettlementOverlay {
  * 하루 결산 뒤 준비 단계 시작에 뜨는 3택1 카드 창. 반드시 한 장을 골라야 닫힌다.
  * onPick(cardId)는 실제 command 결과({ ok, code, ... })를 돌려준다.
  */
+const RARITY_LABEL = Object.freeze({ common: t("일반"), rare: t("희귀"), legendary: t("전설") });
+const TAG_LABEL = Object.freeze({ hall: t("홀"), kitchen: t("주방"), ledger: t("장부") });
+
+/** 카드 아래 한 줄: 희귀도·계열, 그리고 보유/최대 장수. */
+export function upgradeCardMeta(offer) {
+  const tags = (offer.tags ?? []).map((tag) => TAG_LABEL[tag] ?? tag).join("·");
+  const kind = [RARITY_LABEL[offer.rarity] ?? "", tags].filter(Boolean).join(" · ");
+  const stack = offer.rarity && offer.rarity !== "common"
+    ? t("유물 · 한 판에 1장")
+    : offer.stacks > 0 ? t("보유 {0}장 · 최대 {1}장", offer.stacks, offer.maxStacks) : t("최대 {0}장", offer.maxStacks);
+  return kind ? `${kind} — ${stack}` : stack;
+}
+
 export class UpgradeCardOverlay {
-  constructor({ root, overlay, cards, status, onPick, onClose = () => undefined }) {
+  constructor({ root, overlay, cards, status, onPick, onClose = () => undefined, title = null, subtitle = null }) {
     for (const [field, value] of Object.entries({ root, overlay, cards, status })) {
       if (!value) throw new TypeError(`UpgradeCardOverlay ${field} 요소가 필요합니다.`);
     }
@@ -287,6 +300,8 @@ export class UpgradeCardOverlay {
     this.status = status;
     this.onPick = onPick;
     this.onClose = onClose;
+    this.title = title;
+    this.subtitle = subtitle;
     this.isOpen = false;
     this.busy = false;
     // Escape로는 닫히지 않는다. 카드를 골라야 다음으로 넘어간다.
@@ -298,11 +313,18 @@ export class UpgradeCardOverlay {
     if (!projection?.pendingPick || projection.offers.length === 0) return false;
     this.cards.textContent = "";
     this.status.textContent = "";
+    if (this.title) this.title.textContent = projection.treasureDay ? t("보물 상자") : t("오늘의 업그레이드");
+    if (this.subtitle) {
+      this.subtitle.textContent = projection.treasureDay
+        ? t("유물을 하나 고를 수 있어요. 같은 계열(홀·주방·장부)을 모으면 세트 보너스가 붙어요.")
+        : t("한 장을 골라요. 고른 카드는 남은 날 동안 계속 쌓여요.");
+    }
     const buttons = projection.offers.map((offer) => {
       const button = this.root.createElement("button");
       button.type = "button";
       button.className = "upgrade-card";
       button.dataset.cardId = offer.cardId;
+      button.dataset.rarity = offer.rarity ?? "common";
       const name = this.root.createElement("span");
       name.className = "upgrade-card-name";
       name.textContent = t(offer.displayName);
@@ -310,7 +332,7 @@ export class UpgradeCardOverlay {
       description.textContent = t(offer.description);
       const stack = this.root.createElement("span");
       stack.className = "upgrade-card-stack";
-      stack.textContent = offer.stacks > 0 ? t("보유 {0}장 · 최대 {1}장", offer.stacks, offer.maxStacks) : t("최대 {0}장", offer.maxStacks);
+      stack.textContent = upgradeCardMeta(offer);
       button.append(name, description, stack);
       button.addEventListener("click", () => this.#pick(offer.cardId, buttons));
       return button;
@@ -366,6 +388,93 @@ export class UpgradeCardOverlay {
     if (typeof EventConstructor !== "function") return;
     this.root.dispatchEvent(new EventConstructor("ui:modal-context-change", {
       detail: Object.freeze({ modal: "upgrade", open }),
+    }));
+  }
+}
+
+/**
+ * 갈림길 사건: 카드를 고른 뒤 하루 한 번, 둘 중 하나를 고른다. 효과는 오늘 하루만, 평판은 바로.
+ * 반드시 하나를 골라야 닫힌다(Escape로 닫히지 않음). onPick(optionId)는 실제 command 결과를 돌려준다.
+ */
+export class IncidentOverlay {
+  constructor({ root, overlay, title, description, options, status, onPick, onClose = () => undefined }) {
+    for (const [field, value] of Object.entries({ root, overlay, title, description, options, status })) {
+      if (!value) throw new TypeError(`IncidentOverlay ${field} 요소가 필요합니다.`);
+    }
+    if (typeof onPick !== "function") throw new TypeError("IncidentOverlay에는 onPick 함수가 필요합니다.");
+    Object.assign(this, { root, overlay, title, description, options, status, onPick, onClose });
+    this.isOpen = false;
+    this.busy = false;
+    this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => undefined });
+    this.overlay.setAttribute("aria-hidden", "true");
+  }
+
+  open(projection) {
+    if (!projection?.pendingPick || !projection.incident) return false;
+    const incident = projection.incident;
+    this.title.textContent = t(incident.displayName);
+    this.description.textContent = t(incident.description);
+    this.status.textContent = "";
+    this.options.textContent = "";
+    const buttons = incident.options.map((option) => {
+      const button = this.root.createElement("button");
+      button.type = "button";
+      button.className = "upgrade-card";
+      button.dataset.optionId = option.optionId;
+      const name = this.root.createElement("span");
+      name.className = "upgrade-card-name";
+      name.textContent = t(option.label);
+      const effect = this.root.createElement("span");
+      effect.textContent = t(option.description);
+      button.append(name, effect);
+      button.addEventListener("click", () => this.#pick(incident.incidentId, option.optionId, buttons));
+      return button;
+    });
+    this.options.append(...buttons);
+    this.overlay.classList.remove("hidden");
+    this.overlay.setAttribute("aria-hidden", "false");
+    this.root.documentElement.dataset.modalOpen = "open";
+    this.isOpen = true;
+    this.#publish(true);
+    this.focusManager.activate({ initialFocus: buttons[0] });
+    return true;
+  }
+
+  async #pick(incidentId, optionId, buttons) {
+    if (this.busy) return;
+    this.busy = true;
+    for (const button of buttons) button.disabled = true;
+    let result;
+    try {
+      result = await this.onPick({ incidentId, optionId });
+    } catch (error) {
+      result = { ok: false, code: error?.code ?? "UNKNOWN" };
+    }
+    this.busy = false;
+    if (result?.ok) {
+      this.close();
+      return;
+    }
+    for (const button of buttons) button.disabled = false;
+    this.status.textContent = t("선택하지 못했어요. ({0})", result?.code ?? "UNKNOWN");
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.overlay.classList.add("hidden");
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.root.documentElement.dataset.modalOpen = "closed";
+    this.#publish(false);
+    this.focusManager.deactivate({ returnFocus: false });
+    this.onClose();
+  }
+
+  #publish(open) {
+    const EventConstructor = this.root.defaultView?.CustomEvent;
+    if (typeof EventConstructor !== "function") return;
+    this.root.dispatchEvent(new EventConstructor("ui:modal-context-change", {
+      detail: Object.freeze({ modal: "incident", open }),
     }));
   }
 }
@@ -528,9 +637,35 @@ export function challengeResultNote(terminalResult, challenge) {
   return null;
 }
 
+/**
+ * 런 요약: 점수 내역과 명성. summary = { scoreResult, renownTotal, newlyReached, nextStep, seedText }.
+ * 결과 창 아래에 정의 목록(dt/dd) 한 묶음과 안내 문장들로 그린다.
+ */
+export function runSummaryRows(summary) {
+  if (!summary?.scoreResult) return [];
+  const { scoreResult } = summary;
+  // 결과 창이 길어지지 않게 점수는 한 줄로: 도전 배율이 있으면 기본 점수와 배율을 같이 보인다.
+  const scoreText = scoreResult.multiplierPercent !== 100
+    ? t("{0}점 (기본 {1} × {2}%)", scoreResult.score, scoreResult.baseScore, scoreResult.multiplierPercent)
+    : t("{0}점", scoreResult.score);
+  return [
+    [t("점수"), scoreText],
+    [t("얻은 명성"), t("+{0} (누적 {1})", scoreResult.renown, summary.renownTotal ?? scoreResult.renown)],
+  ];
+}
+
+export function runSummaryNotes(summary) {
+  if (!summary) return [];
+  const notes = [];
+  for (const step of summary.newlyReached ?? []) notes.push(t("새로 열렸어요: {0}", t(step.title)));
+  if (summary.nextStep) notes.push(t("다음 해금: {0} (명성 {1} 남음)", t(summary.nextStep.title), summary.nextStep.remaining));
+  if (summary.seedText) notes.push(t("시드 {0}", summary.seedText));
+  return notes;
+}
+
 export class CampaignResultOverlay {
   constructor({ root, overlay, title, summary, body, closeButton, newGameButton, onNewGame, nextLevelButton = null,
-    challengeNote = null, onClose = () => undefined }) {
+    challengeNote = null, runSummary = null, onClose = () => undefined }) {
     for (const [field, value] of Object.entries({ root, overlay, title, summary, body, closeButton, newGameButton })) {
       if (!value) throw new TypeError(`CampaignResultOverlay ${field} 요소가 필요합니다.`);
     }
@@ -543,6 +678,7 @@ export class CampaignResultOverlay {
     this.newGameButton = newGameButton;
     this.nextLevelButton = nextLevelButton;
     this.challengeNote = challengeNote;
+    this.runSummary = runSummary;
     this.onClose = onClose;
     this.isOpen = false;
     this.challenge = null;
@@ -565,7 +701,7 @@ export class CampaignResultOverlay {
     this.overlay.setAttribute("aria-hidden", "true");
   }
 
-  open(terminalResult, challenge = null) {
+  open(terminalResult, challenge = null, runSummary = null) {
     if (!terminalResult) return;
     const copy = CAMPAIGN_RESULT_COPY[terminalResult.type] ?? CAMPAIGN_RESULT_COPY.GOAL_NOT_MET;
     this.challenge = challenge;
@@ -584,6 +720,29 @@ export class CampaignResultOverlay {
         dd.classList.add("status-danger");
       }
       this.body.append(dt, dd);
+    }
+    if (this.runSummary) {
+      this.runSummary.textContent = "";
+      const rows = runSummaryRows(runSummary);
+      if (rows.length > 0) {
+        const list = this.root.createElement("dl");
+        list.className = "settlement-body";
+        for (const [label, value] of rows) {
+          const dt = this.root.createElement("dt");
+          dt.textContent = label;
+          const dd = this.root.createElement("dd");
+          dd.textContent = value;
+          list.append(dt, dd);
+        }
+        this.runSummary.append(list);
+      }
+      for (const text of runSummaryNotes(runSummary)) {
+        const line = this.root.createElement("p");
+        line.className = "campaign-result-challenge";
+        line.textContent = text;
+        this.runSummary.append(line);
+      }
+      this.runSummary.classList.toggle("hidden", rows.length === 0);
     }
     const note = challengeResultNote(terminalResult, challenge);
     if (this.challengeNote) {

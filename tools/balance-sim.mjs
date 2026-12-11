@@ -12,7 +12,18 @@ import path from "node:path";
 
 import { calculateReputationGuestBonus, calculateScheduledGuestCount, shapeArrivalForRush } from "../js/domain/demand.js";
 import { calculateSalePriceG, calculateSaleReputationDelta, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direct-service.js";
-import { aggregateRunUpgradeEffects, RUN_UPGRADE_CATALOG } from "../js/domain/run-upgrades.js";
+import {
+  aggregateRunUpgradeEffects,
+  getRunUpgradeCard,
+  offerRunUpgrades,
+  ZERO_RUN_UPGRADE_EFFECTS,
+} from "../js/domain/run-upgrades.js";
+import {
+  getIncident,
+  getPerk,
+  offerIncident,
+  rogueliteRecordForNewRun,
+} from "../js/domain/roguelite.js";
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { ORDER_TIMEOUT_REPUTATION_DELTA } from "../js/domain/orders.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
@@ -53,34 +64,54 @@ function bestMargin(unlocked) {
   return [...unlocked].sort((a, b) => b.marginG - a.marginG)[0];
 }
 
-// 카드 고르는 방식. 실제 게임처럼 매일 3장이 나오고 그중 하나를 고른다.
+// 카드 고르는 방식. 실제 게임처럼 매일 3장이 나오고(보물 상자 날은 유물) 그중 하나를 고른다.
+// 유물은 늘 일반 카드보다 먼저 고르고, 유물끼리는 아래 순서를 따른다.
 const CARD_PRIORITY = Object.freeze({
   greedyGuests: ["card.signboard", "card.regular_menu", "card.chef_pride", "card.warm_tea", "card.seasoned_pan"],
   reputation: ["card.chef_pride", "card.regular_menu", "card.signboard", "card.seasoned_pan", "card.warm_tea"],
 });
+const RELIC_PRIORITY = Object.freeze([
+  "relic.kings_ledger", "relic.golden_ladle", "relic.adventurer_banner", "relic.dragon_ember",
+  "relic.price_board", "relic.brass_bell", "relic.spice_rack", "relic.lucky_coin", "relic.hourglass", "relic.tavern_songbook",
+]);
 
-function effectsOf(picks) {
-  const effects = aggregateRunUpgradeEffects({
-    runUpgrades: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
-  });
-  return {
-    guests: effects.guestCountBonus,
-    patienceMs: effects.patienceBonusMs,
-    timingMs: effects.timingWindowBonusMs,
-    variety: effects.varietyLimitBonus,
-    perfect: effects.perfectCookReputationBonus,
-  };
+function cardRank(cardPriority, cardId) {
+  const relicIndex = RELIC_PRIORITY.indexOf(cardId);
+  if (relicIndex >= 0) return relicIndex - 100;
+  const commonIndex = CARD_PRIORITY[cardPriority].indexOf(cardId);
+  return commonIndex >= 0 ? commonIndex : 99;
 }
 
-function offerCards(rng, picks) {
-  const available = RUN_UPGRADE_CATALOG.filter((card) =>
-    picks.filter((id) => id === card.cardId).length < card.maxStacks);
-  const shuffled = [...available];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(rng() * (index + 1));
-    [shuffled[index], shuffled[swap]] = [shuffled[swap], shuffled[index]];
+// 갈림길 사건 고르는 방식. 카드 성향과 짝을 맞춘다: 손님 욕심 = 손님·값, 평판 = 평판을 아낀다.
+const INCIDENT_WEIGHTS = Object.freeze({
+  greedyGuests: { reputationDelta: 4, guestCountBonus: 9, salePriceBonusBp: 0.08, dishQualityBonus: 0.5,
+    perfectCookPriceBonusBp: 0.04, patienceBonusMs: 0.0012, varietyLimitBonus: 5, saleReputationBonus: 6, timingWindowBonusMs: 0.05 },
+  reputation: { reputationDelta: 12, guestCountBonus: 5, salePriceBonusBp: 0.04, dishQualityBonus: 0.3,
+    perfectCookPriceBonusBp: 0.02, patienceBonusMs: 0.002, varietyLimitBonus: 6, saleReputationBonus: 10, timingWindowBonusMs: 0.05 },
+});
+
+// 로그라이트 전 규칙: 고른 카드 효과만 더한다(세트 보너스 없음).
+function plainCardEffects(picks) {
+  const total = { ...ZERO_RUN_UPGRADE_EFFECTS };
+  for (const cardId of picks) {
+    const card = getRunUpgradeCard(cardId);
+    for (const effect of card.effects ?? [card.effect]) total[RUN_EFFECT_FIELD_BY_TYPE[effect.type]] += effect.value;
   }
-  return shuffled.slice(0, 3);
+  return total;
+}
+const RUN_EFFECT_FIELD_BY_TYPE = Object.freeze({
+  GUEST_COUNT_BONUS: "guestCountBonus",
+  PATIENCE_BONUS_MS: "patienceBonusMs",
+  TIMING_WINDOW_BONUS_MS: "timingWindowBonusMs",
+  VARIETY_LIMIT_BONUS: "varietyLimitBonus",
+  PERFECT_COOK_REPUTATION_BONUS: "perfectCookReputationBonus",
+});
+
+export function chooseIncidentOption(incident, policy) {
+  const weights = INCIDENT_WEIGHTS[policy] ?? INCIDENT_WEIGHTS.greedyGuests;
+  const value = (option) => option.reputationDelta * weights.reputationDelta +
+    Object.entries(option.effects).reduce((sum, [field, amount]) => sum + amount * (weights[field] ?? 0), 0);
+  return [...incident.options].sort((a, b) => value(b) - value(a))[0];
 }
 
 export function simulateCampaign({ content, skill, menuStrategy, cardPriority, seed = 1, overrides = {} }) {
@@ -112,11 +143,24 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     fixedCostG: overrides.fixedCostG ?? balance.economy.fixedCostG,
     fixedCostGrowthG: overrides.fixedCostGrowthG ?? balance.economy.fixedCostGrowthG,
   };
-  let cashG = overrides.startCashG ?? balance.campaign.startCashG;
+  // 로그라이트: 판 시드(campaignId)로 카드·유물·사건이 정해진다. legacy는 메타 해금 상태(명성, 특전).
+  // overrides.roguelite === false면 유물·사건·특전 없이 예전 규칙만 돈다(전후 비교용).
+  const roguelite = overrides.roguelite !== false;
+  const campaignId = `sim-campaign:${seed}`;
+  const fullRecord = roguelite
+    ? rogueliteRecordForNewRun({ seed, legacy: overrides.legacy ?? { renown: 0, selectedPerkId: null } })
+    : { relicPool: [], startRelicIds: [], perkId: null, incidents: [] };
+  // 부분 비교용: relics === false면 유물 풀을 비우고, incidents === false면 갈림길 사건을 건너뛴다.
+  const trimmed = overrides.relics === false ? { ...fullRecord, relicPool: [], startRelicIds: [] } : fullRecord;
+  // 유물 하나의 값어치를 재려고 들고 시작하게 할 수 있다(overrides.startRelicIds).
+  const record = overrides.startRelicIds ? { ...trimmed, startRelicIds: [...trimmed.startRelicIds, ...overrides.startRelicIds] } : trimmed;
+  const perk = record.perkId ? getPerk(record.perkId) : null;
+  let cashG = (overrides.startCashG ?? balance.campaign.startCashG) + (perk?.startCashDeltaG ?? 0);
   let debtG = overrides.startDebtG ?? balance.campaign.startDebtG;
-  let reputation = balance.campaign.startReputation;
+  let reputation = balance.campaign.startReputation + (perk?.startReputationDelta ?? 0);
   const target = balance.campaign.targetReputation;
   const picks = [];
+  const incidents = [];
   const log = [];
   let debtClearedDay = null;
   let reputationReachedDay = null;
@@ -125,18 +169,43 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
 
   for (let day = 1; day <= days; day += 1) {
     if (day >= 2) {
-      const offers = offerCards(rng, picks);
-      const order = CARD_PRIORITY[cardPriority];
-      const chosen = [...offers].sort((a, b) => order.indexOf(a.cardId) - order.indexOf(b.cardId))[0];
-      if (chosen) picks.push(chosen.cardId);
+      const offers = offerRunUpgrades({
+        campaignId,
+        day,
+        state: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
+        relicPool: record.relicPool,
+        ownedRelicIds: record.startRelicIds,
+      });
+      const chosen = [...offers].sort((a, b) => cardRank(cardPriority, a) - cardRank(cardPriority, b))[0];
+      if (chosen) picks.push(chosen);
     }
-    const effects = effectsOf(picks);
+    const incidentId = roguelite && overrides.incidents !== false ? offerIncident({ campaignId, day }) : null;
+    if (incidentId) {
+      const incident = getIncident(incidentId);
+      // 사건 하나의 선택지 값어치를 재려고 고정할 수 있다(overrides.incidentChoices[incidentId] = optionId).
+      const forced = overrides.incidentChoices?.[incidentId];
+      const option = incident.options.find((candidate) => candidate.optionId === forced) ??
+        chooseIncidentOption(incident, cardPriority);
+      incidents.push({ day, incidentId, optionId: option.optionId });
+      reputation = Math.max(0, Math.min(100, reputation + option.reputationDelta));
+    }
+    const upgradeEffects = roguelite
+      ? aggregateRunUpgradeEffects({
+        runUpgrades: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
+        roguelite: { ...record, incidents },
+      }, { day })
+      : plainCardEffects(picks);
+    const effects = {
+      guests: upgradeEffects.guestCountBonus,
+      patienceMs: upgradeEffects.patienceBonusMs,
+      timingMs: Math.max(0, upgradeEffects.timingWindowBonusMs),
+    };
     const unlocked = dishes.filter((dish) => reputation >= dish.threshold);
     const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked);
     const eventDelta = overrides.eventGuestDelta ?? 0;
     const guests = calculateScheduledGuestCount(eventDelta + calculateReputationGuestBonus(reputation) + effects.guests);
     const durationMs = balance.service.durationMs;
-    const patienceMs = (overrides.basePatienceMs ?? balance.service.basePatienceMs) + effects.patienceMs;
+    const patienceMs = Math.max(20_000, (overrides.basePatienceMs ?? balance.service.basePatienceMs) + effects.patienceMs);
     const perfectRate = Math.min(0.98, skill.perfectRate + effects.timingMs / 1000);
     const timeoutRate = Math.max(0, skill.timeoutRate - effects.patienceMs / 100_000);
 
@@ -178,7 +247,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         priorSameRecipeSalesToday: prior,
         cookJudgment: judgment,
         configuration: DIRECT_SERVICE_DEFAULTS,
-        upgradeEffects: { varietyLimitBonus: effects.variety, perfectCookReputationBonus: effects.perfect },
+        upgradeEffects,
       });
       soldByRecipe.set(dish.recipeId, prior + 1);
       revenueG += calculateSalePriceG({
@@ -186,9 +255,10 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         priorSameRecipeSalesToday: prior,
         dishQuality: overrides.ignoreQuality ? undefined
           : Math.min(100, dishQualityToday.get(dish.recipeId) + (judgment === COOK_JUDGMENT.SUCCESS ? 10 : 0)),
+        cookJudgment: judgment,
         configuration: overrides.repeatPriceBp === undefined ? DIRECT_SERVICE_DEFAULTS
           : { ...DIRECT_SERVICE_DEFAULTS, repeatSalePriceBp: overrides.repeatPriceBp },
-        upgradeEffects: { varietyLimitBonus: effects.variety },
+        upgradeEffects,
       });
       served += 1;
     }
@@ -215,7 +285,11 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     if (bankrupt) break;
   }
   const victory = !bankrupt && debtG === 0 && reputation >= target;
-  return { victory, bankrupt, debtClearedDay, reputationReachedDay, finalReputation: reputation, finalCashG: cashG, finalDebtG: debtG, picks, log };
+  const soldTotal = log.reduce((sum, entry) => sum + entry.served, 0);
+  return {
+    victory, bankrupt, debtClearedDay, reputationReachedDay, finalReputation: reputation, finalCashG: cashG, finalDebtG: debtG,
+    days: log.length, soldTotal, picks, incidents, log,
+  };
 }
 
 export async function loadContent() {

@@ -33,6 +33,12 @@
       <select id="challenge-level-select"></select>
       <p id="challenge-level-rules" class="challenge-rules"></p>
     </div>
+    <div id="legacy-picker" class="challenge-picker hidden">
+      <p id="legacy-renown" class="challenge-rules"></p>
+      <label for="legacy-perk-select" id="legacy-perk-label">시작 특전</label>
+      <select id="legacy-perk-select"></select>
+      <p id="legacy-perk-note" class="challenge-rules"></p>
+    </div>
   </section>
 
   <section
@@ -246,6 +252,24 @@
   </div>
 
   <div
+    id="incident-overlay"
+    class="credits-overlay hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="incident-title"
+  >
+    <div class="credits-panel">
+      <p class="incident-kicker">오늘의 갈림길</p>
+      <h2 id="incident-title">갈림길</h2>
+      <p id="incident-description"></p>
+      <div id="incident-options" class="upgrade-cards"></div>
+      <p class="incident-hint">고른 효과는 오늘 하루만 적용돼요.</p>
+      <p id="incident-status" class="panel-action-result" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div
     id="campaign-result-overlay"
     class="credits-overlay hidden"
     role="dialog"
@@ -257,6 +281,7 @@
       <h2 id="campaign-result-title">최종 결과</h2>
       <p id="campaign-result-summary"></p>
       <dl id="campaign-result-body" class="settlement-body"></dl>
+      <div id="campaign-result-run" class="campaign-result-run hidden"></div>
       <p id="campaign-result-challenge" class="campaign-result-challenge hidden"></p>
       <div class="campaign-result-actions">
         <button id="btn-campaign-result-next" class="btn-primary hidden" type="button"></button>

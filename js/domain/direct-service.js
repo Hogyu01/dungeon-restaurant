@@ -109,13 +109,25 @@ export function calculateSalePriceG({
   menuPriceG,
   priorSameRecipeSalesToday,
   dishQuality = undefined,
+  cookJudgment = undefined,
   configuration = DIRECT_SERVICE_DEFAULTS,
   upgradeEffects = ZERO_RUN_UPGRADE_EFFECTS,
 }) {
   const varietyLimit = configuration.varietyReputationSalesPerRecipe + (upgradeEffects.varietyLimitBonus ?? 0);
-  const repeatBp = priorSameRecipeSalesToday < varietyLimit ? 10_000 : configuration.repeatSalePriceBp;
-  const qualityBp = 10_000 + (dishQuality === undefined ? 0 : qualityGradeInfo(dishQuality).priceBonusBp);
-  return Math.max(1, Math.floor((menuPriceG * repeatBp * qualityBp) / 100_000_000));
+  // 카드·유물·사건 보너스(만분율). 질린 요리 값은 최대 제값까지만 올라간다.
+  const repeatBp = priorSameRecipeSalesToday < varietyLimit
+    ? 10_000
+    : Math.min(10_000, configuration.repeatSalePriceBp + (upgradeEffects.repeatSalePriceBonusBp ?? 0));
+  const adjustedQuality = dishQuality === undefined
+    ? undefined
+    : Math.max(0, Math.min(100, dishQuality + (upgradeEffects.dishQualityBonus ?? 0)));
+  const qualityBp = 10_000 + (adjustedQuality === undefined ? 0 : qualityGradeInfo(adjustedQuality).priceBonusBp);
+  const bonusBp = Math.max(1_000, 10_000 + (upgradeEffects.salePriceBonusBp ?? 0) +
+    (cookJudgment === COOK_JUDGMENT.SUCCESS ? (upgradeEffects.perfectCookPriceBonusBp ?? 0) : 0));
+  const base = Math.floor((menuPriceG * repeatBp * qualityBp) / 100_000_000);
+  // 보너스가 없으면 예전 계산과 같은 값(소수점 버림 순서까지).
+  if (bonusBp === 10_000) return Math.max(1, base);
+  return Math.max(1, Math.floor((menuPriceG * repeatBp * qualityBp * bonusBp) / 1_000_000_000_000));
 }
 
 /** 오늘 같은 요리를 이미 몇 번 팔았는지에 따라 이번 판매의 평판 변화를 정한다. */
@@ -128,7 +140,7 @@ export function calculateSaleReputationDelta({
   const varietyLimit = configuration.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
   if (priorSameRecipeSalesToday >= varietyLimit) return 0;
   const perfectBonus = configuration.perfectCookReputationBonus + upgradeEffects.perfectCookReputationBonus;
-  return configuration.saleReputationDelta +
+  return configuration.saleReputationDelta + (upgradeEffects.saleReputationBonus ?? 0) +
     (cookJudgment === COOK_JUDGMENT.SUCCESS ? perfectBonus : 0);
 }
 
@@ -685,7 +697,7 @@ export function planCookStart(context, payload) {
       facilities: context.facilities,
       events: context.events,
       campaignDay: context.campaign.day,
-    }) + aggregateRunUpgradeEffects(context.extensions).timingWindowBonusMs;
+    }) + Math.max(0, aggregateRunUpgradeEffects(context.extensions, { day: context.campaign.day }).timingWindowBonusMs);
     timingCook = createTimingCook({
       cookId: ids.plan.cookId,
       escrowId: escrowed.plan.escrow.escrowId,
@@ -991,13 +1003,14 @@ export function planMatchingSale(context, payload, configuration = {}) {
   }
   const ids = allocateIds(context, ["saleId:tx", "cogsMovementId:tx", "causeId:cause"]);
   if (!ids.ok) return ids;
-  const upgradeEffects = aggregateRunUpgradeEffects(context.extensions);
+  const upgradeEffects = aggregateRunUpgradeEffects(context.extensions, { day: context.campaign.day });
   const priorSameRecipeSalesToday = context.sales.sales
     .filter((sale) => sale.recipeId === target.plan.order.recipeId).length;
   const salePriceG = calculateSalePriceG({
     menuPriceG: menuEntry.plan.entry.priceG,
     priorSameRecipeSalesToday,
     dishQuality: carried.plan.dish.quality,
+    cookJudgment: timingCook.judgment,
     configuration: config,
     upgradeEffects,
   });

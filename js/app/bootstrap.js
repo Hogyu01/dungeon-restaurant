@@ -37,6 +37,25 @@ import {
   unlockedChallengeLevel,
   writeChallengeProgress,
 } from "../domain/challenge.js";
+import {
+  applyPerkToBalance,
+  computeRunScore,
+  deriveRunSeed,
+  formatSeed,
+  getPerk,
+  legacyStorageKey,
+  nextLegacyStep,
+  parseSeedParam,
+  readLegacyProgress,
+  readRogueliteState,
+  recordLegacyRun,
+  rememberSeedOverride,
+  rogueliteRecordForNewRun,
+  seedOverrideFor,
+  selectLegacyPerk,
+  unlockedPerkIds,
+  writeLegacyProgress,
+} from "../domain/roguelite.js";
 import { registerGuestFlowSystem } from "../world/guest-flow.js";
 import { registerGuestOutcomeSystem } from "../world/guest-outcomes.js";
 import { createGuestPassabilityGrid } from "../world/passability-grid.js";
@@ -77,6 +96,7 @@ import {
   SettingsOverlay,
   SettlementOverlay,
   UpgradeCardOverlay,
+  IncidentOverlay,
   ContractRevealOverlay,
 } from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
@@ -501,6 +521,7 @@ export class AppBootstrap {
     this.simulationLoop = null;
     this.reputationSystem = null;
     this.runUpgradeSystem = null;
+    this.rogueliteSystem = null;
     this.unlockPublisher = null;
     this.eventSystem = null;
     this.featureRegistry = null;
@@ -586,6 +607,58 @@ export class AppBootstrap {
     this.root.querySelector("#save-slot-picker")?.classList.remove("hidden");
   }
 
+  /** 시작 화면: 누적 명성, 다음 해금, 시작 특전 고르기(열린 특전이 있을 때만). */
+  renderLegacyPicker() {
+    const picker = this.root.querySelector("#legacy-picker");
+    const renownEl = this.root.querySelector("#legacy-renown");
+    const select = this.root.querySelector("#legacy-perk-select");
+    const label = this.root.querySelector("#legacy-perk-label");
+    const note = this.root.querySelector("#legacy-perk-note");
+    const progress = this.legacyProgress;
+    if (!picker || !renownEl || !select || !progress) return;
+    const showRenown = progress.runs > 0 || progress.renown > 0;
+    picker.classList.toggle("hidden", !showRenown);
+    if (!showRenown) return;
+    const next = nextLegacyStep(progress.renown);
+    renownEl.textContent = next
+      ? t("명성 {0} · 다음 해금: {1} (명성 {2} 남음)", progress.renown, t(next.title), next.renown - progress.renown)
+      : t("명성 {0} · 모든 해금을 열었어요", progress.renown);
+    const perks = unlockedPerkIds(progress.renown);
+    for (const element of [select, label, note]) element?.classList.toggle("hidden", perks.length === 0);
+    if (perks.length === 0) return;
+    select.textContent = "";
+    for (const perkId of [null, ...perks]) {
+      const option = this.root.createElement("option");
+      option.value = perkId ?? "";
+      const perk = perkId ? getPerk(perkId) : null;
+      option.textContent = perk ? `${t(perk.displayName)} — ${t(perk.description)}` : t("특전 없음");
+      select.append(option);
+    }
+    select.value = progress.selectedPerkId ?? "";
+    const describe = () => {
+      if (note) {
+        note.textContent = this.store?.runtimePhase === RUNTIME_PHASE.TITLE
+          ? t("이번 판에 적용돼요.")
+          : t("다음 새 게임부터 적용돼요.");
+      }
+    };
+    select.onchange = () => {
+      this.legacyProgress = selectLegacyPerk(this.legacyProgress, select.value || null);
+      writeLegacyProgress(this.settingsStorage, this.legacyProgress, this.legacyStorageKey);
+      // 아직 시작하지 않은 새 판이면 다시 불러와서 고른 특전으로 판을 만든다(저장 전이라 잃는 것이 없다).
+      if (this.store?.runtimePhase === RUNTIME_PHASE.TITLE) {
+        const win = this.root.defaultView;
+        const url = new URL(win.location.href);
+        url.searchParams.delete("newGame");
+        url.searchParams.delete("qa");
+        win.location.assign(url.href);
+        return;
+      }
+      describe();
+    };
+    describe();
+  }
+
   renderChallengePicker(newGameButton = requireElement(this.root, "#btn-new-game")) {
     const picker = this.root.querySelector("#challenge-picker");
     const select = this.root.querySelector("#challenge-level-select");
@@ -640,6 +713,7 @@ export class AppBootstrap {
         ? t("시작하기")
         : t("이어하기");
     this.renderChallengePicker(newGameButton);
+    this.renderLegacyPicker();
     this.renderSlotPicker();
     this.shell.errorScreen.clear({ enableStart: true });
     this.root.documentElement.dataset.buildId = this.buildMetadataInput.buildId;
@@ -803,7 +877,9 @@ export class AppBootstrap {
         const requestUrl = new URL(win.location.href);
         const newCampaignRequested = requestUrl.searchParams.get("newGame") === "1";
         const requestedChallenge = requestUrl.searchParams.get("challenge");
+        const requestedSeed = parseSeedParam(requestUrl.searchParams.get("seed") ?? "");
         const requestedSlot = requestUrl.searchParams.get("slot");
+        this.qaRouteRequested = requestUrl.searchParams.has("qa");
         if (requestedSlot !== null) {
           requestUrl.searchParams.delete("slot");
           win.history.replaceState(null, "", `${requestUrl.pathname}${requestUrl.search}${requestUrl.hash}`);
@@ -812,6 +888,7 @@ export class AppBootstrap {
           if (!newCampaignRequested) return;
           requestUrl.searchParams.delete("newGame");
           requestUrl.searchParams.delete("challenge");
+          requestUrl.searchParams.delete("seed");
           win.history.replaceState(null, "", `${requestUrl.pathname}${requestUrl.search}${requestUrl.hash}`);
         };
         let storage;
@@ -841,6 +918,16 @@ export class AppBootstrap {
         if (newCampaignRequested) {
           this.challengeProgress = beginChallengeRun(this.challengeProgress, requestedChallenge ?? 0);
           writeChallengeProgress(storage, this.challengeProgress, this.challengeStorageKey);
+        }
+        // 명성 기록도 판을 넘어 남는다. ?seed=로 새 게임을 시작하면 그 판 번호에만 그 시드를 쓴다.
+        this.legacyStorageKey = legacyStorageKey(this.saveSlot);
+        this.legacyProgress = readLegacyProgress(storage, this.legacyStorageKey);
+        if (newCampaignRequested && requestedSeed !== null) {
+          this.legacyProgress = rememberSeedOverride(this.legacyProgress, {
+            runId: this.challengeProgress.activeRunId,
+            seed: requestedSeed,
+          });
+          writeLegacyProgress(storage, this.legacyProgress, this.legacyStorageKey);
         }
         if (newCampaignRequested) {
           const cleared = this.storageAdapter.clearCampaign();
@@ -897,6 +984,7 @@ export class AppBootstrap {
           eventModule,
           settlementModule,
           runUpgradeModule,
+          rogueliteModule,
         ] = await Promise.all([
           import("../core/ids.js"),
           import("../core/rng.js"),
@@ -908,6 +996,7 @@ export class AppBootstrap {
           import("../domain/events.js"),
           import("../domain/settlement.js"),
           import("../domain/run-upgrades.js"),
+          import("../domain/roguelite.js"),
         ]);
         const canonicalDocuments = new Map(
           data.accepted.map((entry) => [entry.filename, entry.data]),
@@ -924,7 +1013,17 @@ export class AppBootstrap {
         }
         // 도전 단계는 원본 데이터가 아니라 이번 판에 쓰는 복사본에만 적용한다.
         this.challengeLevel = this.challengeProgress?.activeLevel ?? 0;
-        const balanceDocument = applyChallengeToBalance(canonicalBalanceDocument, this.challengeLevel);
+        // 시작 특전은 새 판에만 붙는다(이어하기는 저장된 상태를 그대로 쓴다).
+        const runRecordTemplate = rogueliteRecordForNewRun({ seed: 0, legacy: this.legacyProgress });
+        const savedCheckpoint = context[BOOT_STAGE.SAVE]?.checkpoint ?? null;
+        const activePerkId = savedCheckpoint
+          ? readRogueliteState(savedCheckpoint.extensions).perkId ?? null
+          : runRecordTemplate.perkId;
+        const balanceDocument = applyPerkToBalance(
+          applyChallengeToBalance(canonicalBalanceDocument, this.challengeLevel),
+          activePerkId,
+        );
+        this.startDebtG = balanceDocument.campaign.startDebtG;
         const ingredientDocument = Object.freeze({
           ...canonicalIngredientDocument,
           ingredients: applyChallengeToIngredients(canonicalIngredientDocument.ingredients, this.challengeLevel),
@@ -935,7 +1034,14 @@ export class AppBootstrap {
         this.recipeCatalog = recipeDocument.recipes;
         this.serviceConfiguration = balanceDocument.service;
 
-        const masterSeed = 0x4e484e01;
+        // 판마다 다른 시드: 슬롯의 첫 판과 QA 경로는 예전 고정 시드, 그다음부터는 판 번호로 정한다.
+        const runId = this.challengeProgress?.activeRunId ?? 0;
+        const masterSeed = deriveRunSeed({
+          slot: this.saveSlot ?? 1,
+          runCounter: runId,
+          override: seedOverrideFor(this.legacyProgress, runId),
+          qa: this.qaRouteRequested === true,
+        });
         const day = 1;
         const generationId = 0;
         const campaignId = idModule.createCampaignId(masterSeed, 0);
@@ -1023,7 +1129,7 @@ export class AppBootstrap {
             generationId,
           }),
           featureFlags: buildAndFlags.featureFlags,
-          extensions: {},
+          extensions: { roguelite: { ...runRecordTemplate, seed: masterSeed } },
           boot: {
             buildId: buildAndFlags.buildMetadata.buildId,
             contentVersion: buildAndFlags.buildMetadata.contentVersion,
@@ -1106,6 +1212,7 @@ export class AppBootstrap {
         this.orderSystem = registerOrderSystem(this.commandBus);
         this.reputationSystem = reputationModule.registerReputationSystem(this.commandBus);
         this.runUpgradeSystem = runUpgradeModule.registerRunUpgradeSystem(this.commandBus);
+        this.rogueliteSystem = rogueliteModule.registerRogueliteSystem(this.commandBus);
         this.unlockPublisher = unlocksModule.registerUnlockPublisher(this.commandBus);
         this.eventSystem = eventModule.registerEventSystem(this.commandBus, eventDocument.events);
         this.settlementSystem = settlementModule.registerSettlementSystem(this.commandBus);
@@ -1493,8 +1600,25 @@ export class AppBootstrap {
       cards: requireElement(this.root, "#upgrade-cards"),
       status: requireElement(this.root, "#upgrade-status"),
       onPick: (cardId) => createRuntimeComposition(this).pickRunUpgrade({ cardId }),
+      title: this.root.querySelector("#upgrade-title"),
+      subtitle: this.root.querySelector("#upgrade-subtitle"),
       onClose: () => {
         canvas.focus({ preventScroll: true });
+        // 카드 다음은 오늘의 갈림길 사건.
+        this.offerIncidentIfPending?.();
+      },
+    });
+    this.incidentOverlay = new IncidentOverlay({
+      root: this.root,
+      overlay: requireElement(this.root, "#incident-overlay"),
+      title: requireElement(this.root, "#incident-title"),
+      description: requireElement(this.root, "#incident-description"),
+      options: requireElement(this.root, "#incident-options"),
+      status: requireElement(this.root, "#incident-status"),
+      onPick: ({ incidentId, optionId }) => createRuntimeComposition(this).pickIncident({ incidentId, optionId }),
+      onClose: () => {
+        canvas.focus({ preventScroll: true });
+        this.hub?.render?.();
       },
     });
     this.contractRevealOverlay = new ContractRevealOverlay({
@@ -1545,7 +1669,8 @@ export class AppBootstrap {
         }));
     };
     this.offerNextDayOverlays = () => {
-      if (this.contractRevealOverlay.isOpen || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen) return false;
+      if (this.contractRevealOverlay.isOpen || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen ||
+          this.incidentOverlay?.isOpen) return false;
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
       const reveals = this.pendingContractReveals();
       if (reveals.length > 0) {
@@ -1563,7 +1688,15 @@ export class AppBootstrap {
       if (!this.runUpgradeSystem || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen ||
           this.contractRevealOverlay?.isOpen) return false;
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
-      return this.upgradeCardOverlay.open(this.runUpgradeSystem.project(this.store.getSnapshot()));
+      if (this.incidentOverlay?.isOpen) return false;
+      if (this.upgradeCardOverlay.open(this.runUpgradeSystem.project(this.store.getSnapshot()))) return true;
+      return this.offerIncidentIfPending();
+    };
+    this.offerIncidentIfPending = () => {
+      if (!this.rogueliteSystem || this.incidentOverlay.isOpen || this.upgradeCardOverlay.isOpen ||
+          this.settlementOverlay?.isOpen || this.contractRevealOverlay?.isOpen) return false;
+      if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
+      return this.incidentOverlay.open(this.rogueliteSystem.projectIncident(this.store.getSnapshot()));
     };
     this.campaignResultOverlay = new CampaignResultOverlay({
       root: this.root,
@@ -1576,12 +1709,14 @@ export class AppBootstrap {
       onNewGame: (level) => this.startNewCampaign?.(level ?? this.challengeProgress?.activeLevel ?? 0),
       nextLevelButton: this.root.querySelector("#btn-campaign-result-next"),
       challengeNote: this.root.querySelector("#campaign-result-challenge"),
+      runSummary: this.root.querySelector("#campaign-result-run"),
       onClose: () => canvas.focus({ preventScroll: true }),
     });
     this.showCampaignResult = () => {
       if (this.store.runtimePhase !== RUNTIME_PHASE.TERMINAL) return false;
       const terminalResult = this.store.getSnapshot().campaign.terminalResult;
       if (!terminalResult || this.settlementOverlay?.isOpen) return false;
+      const runSummary = this.recordRunLegacy(terminalResult);
       if (this.challengeStorage && this.challengeProgress) {
         const recorded = recordChallengeResult(this.challengeProgress, terminalResult);
         if (recorded.recorded) {
@@ -1598,8 +1733,45 @@ export class AppBootstrap {
         nextLevel,
         nextRule: nextLevel === null ? null : t(CHALLENGE_LEVELS[nextLevel].rule),
         newlyUnlocked: this.lastChallengeUnlock ?? null,
-      });
+      }, runSummary);
       return true;
+    };
+    // 판이 끝나면 점수를 매기고 명성을 한 번만 더한다(결과 창을 다시 열어도 같은 판은 다시 세지 않음).
+    this.recordRunLegacy = (terminalResult) => {
+      const snapshot = this.store.getSnapshot();
+      const soldTotal = (snapshot.campaign.canonicalDayResults ?? [])
+        .reduce((sum, result) => sum + (Number.isSafeInteger(result.soldQuantity) ? result.soldQuantity : 0), 0);
+      const scoreResult = computeRunScore({
+        terminalResult,
+        startDebtG: this.startDebtG ?? 0,
+        soldTotal,
+        challengeLevel: this.challengeLevel ?? 0,
+      });
+      const before = this.legacyProgress?.renown ?? 0;
+      let newlyReached = this.lastLegacyUnlocks ?? [];
+      if (this.legacyProgress && this.challengeProgress) {
+        const recorded = recordLegacyRun(this.legacyProgress, {
+          runId: this.challengeProgress.activeRunId,
+          scoreResult,
+          victory: terminalResult.type === "VICTORY",
+          seed: snapshot.campaign.masterSeed ?? null,
+        });
+        if (recorded.recorded) {
+          this.legacyProgress = recorded.progress;
+          newlyReached = recorded.newlyReached;
+          this.lastLegacyUnlocks = newlyReached;
+          writeLegacyProgress(this.settingsStorage, this.legacyProgress, this.legacyStorageKey);
+        }
+      }
+      const renownTotal = this.legacyProgress?.renown ?? before;
+      const next = nextLegacyStep(renownTotal);
+      return {
+        scoreResult,
+        renownTotal,
+        newlyReached,
+        nextStep: next ? { title: next.title, remaining: next.renown - renownTotal } : null,
+        seedText: formatSeed(snapshot.campaign.masterSeed),
+      };
     };
     this.settingsOverlay = new SettingsOverlay({
       root: this.root,

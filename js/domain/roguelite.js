@@ -1,0 +1,708 @@
+import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
+import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
+import { applyReputationCauseToDraft } from "./reputation.js";
+
+/**
+ * 로그라이트 층 — 판마다 다른 시드, 하루 한 번 고르는 갈림길 사건, 판을 넘어 남는 명성과 해금,
+ * 판이 끝났을 때의 점수. 설계는 docs/roguelite-plan.md.
+ *
+ * 판 안의 상태는 extensions.roguelite 하나에만 둔다(저장 slice와 형식은 그대로).
+ *   { version, seed, perkId, relicPool, startRelicIds, incidents: [{ day, incidentId, optionId }] }
+ * 이 기록이 없는 예전 저장은 유물 풀·특전이 비어 있는 판으로 본다.
+ *
+ * 제시(오늘 어떤 사건이 오는지)는 campaignId와 날짜에서 해시로 다시 계산한다. 게임 RNG stream은
+ * 건드리지 않으므로 기존 결정론 검사와 리플레이에 영향이 없다. Math.random은 쓰지 않는다.
+ *
+ * 판을 넘어 남는 기록(명성)은 도전 단계 기록처럼 저장 슬롯과 따로 localStorage에 둔다.
+ */
+
+export const ROGUELITE_NAMESPACE = "roguelite";
+export const ROGUELITE_VERSION = 1;
+export const LEGACY_FIXED_SEED = 0x4e484e01;
+/** 보물 상자 날: 3택1이 유물로 바뀌고, 갈림길 사건은 쉰다. */
+export const TREASURE_DAYS = Object.freeze([4, 8, 12]);
+export const FIRST_INCIDENT_DAY = 2;
+export const LAST_INCIDENT_DAY = 14;
+
+export const ROGUELITE_COMMAND = Object.freeze({
+  PICK_INCIDENT: "roguelite.incident.pick",
+});
+export const INCIDENT_PICK_READ_SET = Object.freeze(["campaign", "progression", "extensions"]);
+export const INCIDENT_PICK_WRITE_SET = Object.freeze(["campaign", "progression", "extensions"]);
+
+/** 카드·유물·사건이 모두 같은 이름의 효과 필드를 쓴다. 합계는 run-upgrades.js가 낸다. */
+export const RUN_EFFECT_FIELDS = Object.freeze([
+  "guestCountBonus",
+  "patienceBonusMs",
+  "timingWindowBonusMs",
+  "varietyLimitBonus",
+  "perfectCookReputationBonus",
+  "salePriceBonusBp",
+  "dishQualityBonus",
+  "perfectCookPriceBonusBp",
+  "repeatSalePriceBonusBp",
+  "saleReputationBonus",
+]);
+
+// --- 해시 -------------------------------------------------------------------
+/** FNV-1a 32bit. 카드 제시와 같은 함수(run-upgrades.js)라 같은 입력이면 같은 값이 나온다. */
+export function hash32(text) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+/** 해시 시드로 배열 복사본을 섞는다(Fisher-Yates + LCG). */
+export function seededShuffle(values, seedText) {
+  const out = [...values];
+  let seed = hash32(seedText);
+  for (let index = out.length - 1; index > 0; index -= 1) {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    const swapIndex = seed % (index + 1);
+    [out[index], out[swapIndex]] = [out[swapIndex], out[index]];
+  }
+  return out;
+}
+
+// --- 런 시드 ----------------------------------------------------------------
+/** ?seed= 값(16진 8자리 이하)을 uint32로. 잘못된 값이면 null. */
+export function parseSeedParam(value) {
+  if (typeof value !== "string" || !/^[0-9a-fA-F]{1,8}$/.test(value.trim())) return null;
+  return Number.parseInt(value.trim(), 16) >>> 0;
+}
+
+export function formatSeed(seed) {
+  return Number.isInteger(seed) ? (seed >>> 0).toString(16).toUpperCase().padStart(8, "0") : "-";
+}
+
+/**
+ * 새 판의 시드. 슬롯의 첫 판과 QA 경로는 예전 고정 시드를 쓴다(다듬어진 첫 판, 기존 QA 유지).
+ * 그다음 판부터는 슬롯과 판 번호로 정한다. ?seed=로 직접 고르면 그 값을 쓴다.
+ */
+export function deriveRunSeed({ slot = 1, runCounter = 0, override = null, qa = false } = {}) {
+  if (Number.isInteger(override) && override >= 0 && override <= 0xffff_ffff) return override >>> 0;
+  if (qa || !Number.isInteger(runCounter) || runCounter <= 0) return LEGACY_FIXED_SEED;
+  return hash32(`dungeon-restaurant:run:${slot}:${runCounter}`);
+}
+
+// --- 갈림길 사건 ------------------------------------------------------------
+/**
+ * 하루 하나, 둘 중 하나를 고른다. effects는 오늘 하루만, reputationDelta는 고르는 즉시.
+ * 숫자는 tools/balance-sim으로 맞췄다: 어느 쪽도 늘 정답이 아니게(기대 현금 차 ±150G 안).
+ */
+export const INCIDENT_CATALOG = freezeDeep([
+  {
+    incidentId: "incident.wandering_merchant",
+    displayName: "떠돌이 상인",
+    description: "낯선 상인이 이국 향신료를 외상으로 주겠다고 합니다.",
+    options: [
+      { optionId: "credit", label: "외상으로 산다", description: "평판 -2, 오늘 요리 품질 +12", reputationDelta: -2, effects: { dishQualityBonus: 12 } },
+      { optionId: "decline", label: "돌려보낸다", description: "변화 없음", reputationDelta: 0, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.alley_festival",
+    displayName: "골목 축제",
+    description: "골목에 축제가 열려 사람이 몰립니다.",
+    options: [
+      { optionId: "stall", label: "노점까지 연다", description: "손님 +3, 인내심 -5초", reputationDelta: 0, effects: { guestCountBonus: 3, patienceBonusMs: -5_000 } },
+      { optionId: "shop", label: "가게만 지킨다", description: "변화 없음", reputationDelta: 0, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.monster_raid",
+    displayName: "몬스터 습격 소문",
+    description: "던전 입구에서 몬스터가 올라온다는 소문이 돕니다.",
+    options: [
+      { optionId: "close_early", label: "문을 일찍 닫는다", description: "손님 -3", reputationDelta: 0, effects: { guestCountBonus: -3 } },
+      { optionId: "mercenaries", label: "용병을 부른다", description: "평판 -3 (용병들이 소란을 피움)", reputationDelta: -3, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.health_inspector",
+    displayName: "위생 감독관",
+    description: "길드 위생 감독관이 불시에 찾아왔습니다.",
+    options: [
+      { optionId: "open_kitchen", label: "주방을 보여 준다", description: "판매마다 평판 +1, 인내심 -5초", reputationDelta: 0, effects: { saleReputationBonus: 1, patienceBonusMs: -5_000 } },
+      { optionId: "back_door", label: "뒷문으로 돌려보낸다", description: "평판 -2", reputationDelta: -2, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.ingredient_shortage",
+    displayName: "재료 품귀",
+    description: "보급로가 막혀 좋은 재료가 귀합니다.",
+    options: [
+      { optionId: "short_menu", label: "메뉴를 줄인다", description: "같은 요리 제값 한도 +1, 손님 -2", reputationDelta: 0, effects: { varietyLimitBonus: 1, guestCountBonus: -2 } },
+      { optionId: "make_do", label: "있는 재료로 낸다", description: "오늘 요리 품질 -15", reputationDelta: 0, effects: { dishQualityBonus: -15 } },
+    ],
+  },
+  {
+    incidentId: "incident.wandering_bard",
+    displayName: "음유시인",
+    description: "음유시인이 하룻밤 무대를 빌려 달라고 합니다.",
+    options: [
+      { optionId: "stage", label: "무대를 내준다", description: "손님 +2, 평판 -1 (시끄럽다는 불평)", reputationDelta: -1, effects: { guestCountBonus: 2 } },
+      { optionId: "decline", label: "조용히 돌려보낸다", description: "변화 없음", reputationDelta: 0, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.guild_gourmet",
+    displayName: "길드 미식가",
+    description: "이름난 미식가가 오늘 저녁 들른다는 전갈이 왔습니다.",
+    options: [
+      { optionId: "tasting", label: "특선 코스를 낸다", description: "완벽 조리 요리 값 +12%, 손님 -1", reputationDelta: 0, effects: { perfectCookPriceBonusBp: 1_200, guestCountBonus: -1 } },
+      { optionId: "usual", label: "평소대로 대접한다", description: "평판 +1", reputationDelta: 1, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.heavy_rain",
+    displayName: "장대비",
+    description: "아침부터 장대비가 쏟아집니다.",
+    options: [
+      { optionId: "awning", label: "처마를 넓힌다", description: "손님 -2, 인내심 +4초", reputationDelta: 0, effects: { guestCountBonus: -2, patienceBonusMs: 4_000 } },
+      { optionId: "open_anyway", label: "그냥 연다", description: "손님 -1, 인내심 -3초 (젖은 손님은 급해요)", reputationDelta: 0, effects: { guestCountBonus: -1, patienceBonusMs: -3_000 } },
+    ],
+  },
+  {
+    incidentId: "incident.apprentice_cook",
+    displayName: "견습 요리사",
+    description: "견습 요리사가 하루만 일을 배우게 해 달라고 합니다.",
+    options: [
+      { optionId: "hire", label: "하루 맡긴다", description: "타이밍 구간 +0.1초, 판매가 -3%", reputationDelta: 0, effects: { timingWindowBonusMs: 100, salePriceBonusBp: -300 } },
+      { optionId: "decline", label: "사양한다", description: "변화 없음", reputationDelta: 0, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.rival_opening",
+    displayName: "경쟁 식당 개업",
+    description: "길 건너에 새 식당이 문을 열었습니다.",
+    options: [
+      { optionId: "discount", label: "가격을 깎는다", description: "판매가 -6%, 손님 +1", reputationDelta: 0, effects: { salePriceBonusBp: -600, guestCountBonus: 1 } },
+      { optionId: "hold", label: "손님을 믿고 버틴다", description: "손님 -2", reputationDelta: 0, effects: { guestCountBonus: -2 } },
+    ],
+  },
+]);
+
+const INCIDENT_BY_ID = new Map(INCIDENT_CATALOG.map((incident) => [incident.incidentId, incident]));
+
+export function getIncident(incidentId) {
+  return INCIDENT_BY_ID.get(incidentId) ?? null;
+}
+
+export function isIncidentDay(day) {
+  return Number.isSafeInteger(day) && day >= FIRST_INCIDENT_DAY && day <= LAST_INCIDENT_DAY && !TREASURE_DAYS.includes(day);
+}
+
+/** 사건 날 목록(2~14일 중 보물 상자 날 제외). */
+export const INCIDENT_DAYS = Object.freeze(
+  Array.from({ length: LAST_INCIDENT_DAY - FIRST_INCIDENT_DAY + 1 }, (_unused, index) => index + FIRST_INCIDENT_DAY)
+    .filter((day) => !TREASURE_DAYS.includes(day)),
+);
+
+/** 이 날 오는 사건. 판마다 섞은 순서대로 한 번씩 나온다(사건 날 10일 = 사건 10종). */
+export function offerIncident({ campaignId, day }) {
+  if (!isIncidentDay(day) || typeof campaignId !== "string") return null;
+  const order = seededShuffle(INCIDENT_CATALOG.map((incident) => incident.incidentId), `${campaignId}:incident-order`);
+  const index = INCIDENT_DAYS.indexOf(day);
+  return order[index % order.length];
+}
+
+// --- 판 기록 ----------------------------------------------------------------
+function isPlainRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function equivalent(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+export const EMPTY_ROGUELITE_STATE = freezeDeep({
+  version: ROGUELITE_VERSION,
+  seed: null,
+  perkId: null,
+  relicPool: [],
+  startRelicIds: [],
+  incidents: [],
+});
+
+/** 새 판의 기록. 판 도중 해금이 늘어도 이번 판의 풀은 그대로다. */
+export function createRogueliteRecord({ seed = null, perkId = null, relicPool = [], startRelicIds = [] } = {}) {
+  return {
+    version: ROGUELITE_VERSION,
+    seed: Number.isInteger(seed) ? seed >>> 0 : null,
+    perkId: typeof perkId === "string" ? perkId : null,
+    relicPool: [...relicPool],
+    startRelicIds: [...startRelicIds],
+    incidents: [],
+  };
+}
+
+/** extensions에 기록이 없으면(예전 저장) 빈 기록으로 본다. */
+export function readRogueliteState(extensions) {
+  const state = isPlainRecord(extensions) ? extensions[ROGUELITE_NAMESPACE] : undefined;
+  return state === undefined ? EMPTY_ROGUELITE_STATE : state;
+}
+
+const ID_LIST_FIELDS = ["relicPool", "startRelicIds"];
+
+export function validateRogueliteState(state, { knownRelicIds = null } = {}) {
+  if (!isPlainRecord(state) || state.version !== ROGUELITE_VERSION) return validationFailure("INVALID_ROGUELITE_STATE");
+  if (state.seed !== null && !(Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= 0xffff_ffff)) {
+    return validationFailure("INVALID_ROGUELITE_SEED");
+  }
+  if (state.perkId !== null && !PERK_BY_ID.has(state.perkId)) return validationFailure("INVALID_ROGUELITE_PERK");
+  for (const field of ID_LIST_FIELDS) {
+    const list = state[field];
+    if (!Array.isArray(list) || new Set(list).size !== list.length || list.some((id) => !isStableIdentifier(id)) ||
+        (knownRelicIds && list.some((id) => !knownRelicIds.has(id)))) {
+      return validationFailure("INVALID_ROGUELITE_RELIC_LIST", [], { field });
+    }
+  }
+  if (!Array.isArray(state.incidents)) return validationFailure("INVALID_ROGUELITE_INCIDENTS");
+  let previousDay = 0;
+  for (const [index, entry] of state.incidents.entries()) {
+    const incident = isPlainRecord(entry) ? INCIDENT_BY_ID.get(entry.incidentId) : null;
+    if (!incident || !isIncidentDay(entry.day) || entry.day <= previousDay ||
+        !incident.options.some((option) => option.optionId === entry.optionId)) {
+      return validationFailure("INVALID_ROGUELITE_INCIDENTS", [], { index });
+    }
+    previousDay = entry.day;
+  }
+  return validationSuccess();
+}
+
+/** 오늘 고른 사건 선택의 오늘 효과. 다른 날의 선택은 효과가 없다. */
+export function incidentEffectsForDay(extensions, day) {
+  const state = readRogueliteState(extensions);
+  if (!Number.isSafeInteger(day) || !Array.isArray(state.incidents)) return {};
+  const entry = state.incidents.find((candidate) => candidate?.day === day);
+  if (!entry) return {};
+  const option = INCIDENT_BY_ID.get(entry.incidentId)?.options.find((candidate) => candidate.optionId === entry.optionId);
+  return option ? option.effects : {};
+}
+
+// --- 사건 고르기 command ----------------------------------------------------
+const MESSAGE_BY_CODE = Object.freeze({
+  INVALID_INCIDENT_PAYLOAD: "사건 선택 요청이 올바르지 않습니다.",
+  INCIDENT_DAY_MISMATCH: "오늘 날짜의 사건만 고를 수 있습니다.",
+  INCIDENT_NOT_TODAY: "오늘은 고를 사건이 없습니다.",
+  INCIDENT_ALREADY_PICKED: "오늘 사건은 이미 골랐습니다.",
+  INCIDENT_OPTION_UNKNOWN: "사건의 선택지 중에서만 고를 수 있습니다.",
+  INCIDENT_POSTCONDITION_FAILED: "사건 선택 결과가 계획과 다릅니다.",
+});
+
+function failure(code, details = undefined) {
+  return validationFailure(code, [], {
+    message: MESSAGE_BY_CODE[code] ?? "사건 처리에 실패했습니다.",
+    ...(details && typeof details === "object" ? details : {}),
+  });
+}
+
+function validatePickPayload(payload) {
+  return isPlainRecord(payload) && Number.isSafeInteger(payload.day) && isStableIdentifier(payload.incidentId) &&
+    isStableIdentifier(payload.optionId)
+    ? validationSuccess()
+    : failure("INVALID_INCIDENT_PAYLOAD");
+}
+
+export function planIncidentPick({ campaign, progression, extensions }, payload) {
+  const payloadValidation = validatePickPayload(payload);
+  if (!payloadValidation.ok) return payloadValidation;
+  if (payload.day !== campaign.day) return failure("INCIDENT_DAY_MISMATCH", { payloadDay: payload.day, campaignDay: campaign.day });
+  const offered = offerIncident({ campaignId: campaign.campaignId, day: campaign.day });
+  if (!offered || offered !== payload.incidentId) return failure("INCIDENT_NOT_TODAY", { incidentId: payload.incidentId });
+  const state = readRogueliteState(extensions);
+  const stateValidation = validateRogueliteState(state);
+  if (!stateValidation.ok) return stateValidation;
+  if (state.incidents.some((entry) => entry.day === campaign.day)) return failure("INCIDENT_ALREADY_PICKED");
+  const option = INCIDENT_BY_ID.get(offered).options.find((candidate) => candidate.optionId === payload.optionId);
+  if (!option) return failure("INCIDENT_OPTION_UNKNOWN", { optionId: payload.optionId });
+
+  const nextExtensions = isPlainRecord(extensions) ? cloneValue(extensions) : {};
+  nextExtensions[ROGUELITE_NAMESPACE] = {
+    ...cloneValue(state),
+    incidents: [...cloneValue(state.incidents), { day: campaign.day, incidentId: offered, optionId: option.optionId }],
+  };
+  const nextCampaign = cloneValue(campaign);
+  const nextProgression = cloneValue(progression);
+  let appliedReputationDelta = 0;
+  if (option.reputationDelta !== 0) {
+    const applied = applyReputationCauseToDraft(nextCampaign, nextProgression, {
+      causeId: `roguelite:incident:${campaign.day}`,
+      delta: option.reputationDelta,
+    });
+    if (!applied.ok) return applied;
+    appliedReputationDelta = applied.plan.appliedDelta;
+  }
+  return Object.freeze({
+    ok: true,
+    plan: freezeDeep({
+      extensions: nextExtensions,
+      campaign: nextCampaign,
+      progression: nextProgression,
+      day: campaign.day,
+      incidentId: offered,
+      optionId: option.optionId,
+      appliedReputationDelta,
+    }),
+  });
+}
+
+export function createIncidentPickAtomicTransaction() {
+  const plan = (source, payload) => planIncidentPick({
+    campaign: source.campaign,
+    progression: source.progression,
+    extensions: source.extensions,
+  }, payload);
+  return defineAtomicTransaction({
+    name: ROGUELITE_COMMAND.PICK_INCIDENT,
+    readSet: INCIDENT_PICK_READ_SET,
+    writeSet: INCIDENT_PICK_WRITE_SET,
+    allowedPhases: ["PLANNING"],
+    validatePayload(ctx) {
+      return validatePickPayload(ctx.command.payload);
+    },
+    preflight(ctx) {
+      return plan({
+        campaign: ctx.read("campaign"),
+        progression: ctx.read("progression"),
+        extensions: ctx.read("extensions"),
+      }, ctx.command.payload);
+    },
+    mutate(draft) {
+      const planned = plan({
+        campaign: draft.read("campaign"),
+        progression: draft.read("progression"),
+        extensions: draft.read("extensions"),
+      }, draft.command.payload);
+      if (!planned.ok) return planned;
+      draft.replace("extensions", planned.plan.extensions);
+      if (planned.plan.appliedReputationDelta !== 0 || !equivalent(planned.plan.campaign, draft.read("campaign"))) {
+        draft.replace("campaign", planned.plan.campaign);
+        draft.replace("progression", planned.plan.progression);
+      }
+      return validationSuccess();
+    },
+    postconditions(before, after, ctx) {
+      const planned = plan(before, ctx.command.payload);
+      if (!planned.ok) return planned;
+      return equivalent(after.extensions, planned.plan.extensions) &&
+        Object.is(after.campaign.reputation, planned.plan.campaign.reputation)
+        ? validationSuccess({ incidentId: planned.plan.incidentId, optionId: planned.plan.optionId })
+        : failure("INCIDENT_POSTCONDITION_FAILED");
+    },
+    events(before, _after, ctx) {
+      const planned = plan(before, ctx.command.payload);
+      if (!planned.ok) return [];
+      return [{
+        causeId: `roguelite:incident:${planned.plan.day}`,
+        type: "roguelite.incident-picked",
+        payload: {
+          day: planned.plan.day,
+          incidentId: planned.plan.incidentId,
+          optionId: planned.plan.optionId,
+          reputationDelta: planned.plan.appliedReputationDelta,
+        },
+      }];
+    },
+  });
+}
+
+/** UI용: 오늘 고를 사건이 있는지, 이미 골랐다면 무엇을 골랐는지. */
+export function projectIncident(snapshot) {
+  const campaign = snapshot?.campaign;
+  const state = readRogueliteState(snapshot?.extensions);
+  const valid = validateRogueliteState(state).ok;
+  const incidentId = campaign && campaign.terminalResult == null
+    ? offerIncident({ campaignId: campaign.campaignId, day: campaign.day })
+    : null;
+  const incident = incidentId ? INCIDENT_BY_ID.get(incidentId) : null;
+  const picked = valid ? state.incidents.find((entry) => entry.day === campaign?.day) ?? null : null;
+  const pickedOption = picked && incident ? incident.options.find((option) => option.optionId === picked.optionId) ?? null : null;
+  return freezeDeep({
+    pendingPick: Boolean(incident) && valid && !picked && snapshot.runtimePhase === "PLANNING",
+    incident: incident ? cloneValue(incident) : null,
+    pickedOption: pickedOption ? cloneValue(pickedOption) : null,
+    seed: valid ? state.seed : null,
+    perkId: valid ? state.perkId : null,
+  });
+}
+
+function commandEnvelope(input) {
+  return {
+    commandId: input?.commandId,
+    expectedRevision: input?.expectedRevision,
+    generationId: input?.generationId,
+    issuedAtSimulationMs: input?.issuedAtSimulationMs,
+    causeId: `roguelite:incident:${input?.payload?.day}`,
+    type: ROGUELITE_COMMAND.PICK_INCIDENT,
+    payload: input?.payload,
+    readSet: [...INCIDENT_PICK_READ_SET],
+    writeSet: [...INCIDENT_PICK_WRITE_SET],
+  };
+}
+
+export class RogueliteSystem {
+  constructor(commandBus, { register = true } = {}) {
+    if (!commandBus || typeof commandBus.register !== "function" || typeof commandBus.dispatch !== "function") {
+      throw new TypeError("RogueliteSystem에는 CommandBus가 필요합니다.");
+    }
+    this.commandBus = commandBus;
+    this.registered = false;
+    if (register) this.register();
+  }
+
+  register() {
+    if (this.registered) return this;
+    this.commandBus.register(ROGUELITE_COMMAND.PICK_INCIDENT, createIncidentPickAtomicTransaction());
+    this.registered = true;
+    return this;
+  }
+
+  pickIncident(input) {
+    return this.commandBus.dispatch(commandEnvelope(input));
+  }
+
+  projectIncident(snapshot) {
+    return projectIncident(snapshot);
+  }
+}
+
+export function registerRogueliteSystem(commandBus) {
+  return new RogueliteSystem(commandBus, { register: true });
+}
+
+// --- 시작 특전 --------------------------------------------------------------
+export const PERK_CATALOG = freezeDeep([
+  {
+    perkId: "perk.nest_egg",
+    displayName: "비상금",
+    description: "시작 현금 +80G",
+    startCashDeltaG: 80,
+    startReputationDelta: 0,
+    startRelicIds: [],
+  },
+  {
+    perkId: "perk.regulars",
+    displayName: "단골 명부",
+    description: "시작 평판 +5",
+    startCashDeltaG: 0,
+    startReputationDelta: 5,
+    startRelicIds: [],
+  },
+  {
+    perkId: "perk.heirloom_spices",
+    displayName: "물려받은 향신료 선반",
+    description: "유물 '향신료 선반'을 들고 시작",
+    startCashDeltaG: 0,
+    startReputationDelta: 0,
+    startRelicIds: ["relic.spice_rack"],
+  },
+]);
+
+const PERK_BY_ID = new Map(PERK_CATALOG.map((perk) => [perk.perkId, perk]));
+
+export function getPerk(perkId) {
+  return PERK_BY_ID.get(perkId) ?? null;
+}
+
+/** balance 복사본에 특전을 적용한다(도전 단계 적용 뒤에). 원본은 바꾸지 않는다. */
+export function applyPerkToBalance(balance, perkId) {
+  const perk = PERK_BY_ID.get(perkId);
+  if (!perk || (perk.startCashDeltaG === 0 && perk.startReputationDelta === 0)) return balance;
+  return Object.freeze({
+    ...balance,
+    campaign: Object.freeze({
+      ...balance.campaign,
+      startCashG: Math.max(0, balance.campaign.startCashG + perk.startCashDeltaG),
+      startReputation: Math.max(0, Math.min(100, balance.campaign.startReputation + perk.startReputationDelta)),
+    }),
+  });
+}
+
+// --- 명성 해금 트랙 ---------------------------------------------------------
+export const BASE_RELIC_IDS = Object.freeze([
+  "relic.brass_bell",
+  "relic.spice_rack",
+  "relic.price_board",
+  "relic.hourglass",
+]);
+
+/** 누적 명성에 따라 열리는 것. relicIds는 이번 판 유물 풀에, perkId는 특전 선택지에 더해진다. */
+export const LEGACY_TRACK = freezeDeep([
+  { renown: 6, title: "희귀 유물 2종", relicIds: ["relic.lucky_coin", "relic.tavern_songbook"], perkId: null },
+  { renown: 12, title: "시작 특전: 비상금", relicIds: [], perkId: "perk.nest_egg" },
+  { renown: 20, title: "전설 유물: 황금 국자", relicIds: ["relic.golden_ladle"], perkId: null },
+  { renown: 30, title: "시작 특전: 단골 명부", relicIds: [], perkId: "perk.regulars" },
+  { renown: 42, title: "전설 유물 2종", relicIds: ["relic.kings_ledger", "relic.adventurer_banner"], perkId: null },
+  { renown: 56, title: "시작 특전: 물려받은 향신료 선반", relicIds: [], perkId: "perk.heirloom_spices" },
+  { renown: 72, title: "전설 유물: 용의 화로 불씨", relicIds: ["relic.dragon_ember"], perkId: null },
+]);
+
+export const RENOWN_PER_SCORE = 150;
+
+export function unlockedRelicIds(renown) {
+  return [...BASE_RELIC_IDS, ...LEGACY_TRACK.filter((step) => renown >= step.renown).flatMap((step) => step.relicIds)];
+}
+
+export function unlockedPerkIds(renown) {
+  return LEGACY_TRACK.filter((step) => renown >= step.renown && step.perkId).map((step) => step.perkId);
+}
+
+export function nextLegacyStep(renown) {
+  return LEGACY_TRACK.find((step) => renown < step.renown) ?? null;
+}
+
+/** previous → next 명성 사이에 새로 열린 단계. */
+export function newlyReachedSteps(previousRenown, nextRenown) {
+  return LEGACY_TRACK.filter((step) => previousRenown < step.renown && nextRenown >= step.renown);
+}
+
+// --- 점수 -------------------------------------------------------------------
+export const SCORE_RULES = Object.freeze({
+  perDay: 20,
+  debtRepaidDivisor: 5,
+  perReputation: 3,
+  perDishSold: 2,
+  cashDivisor: 10,
+  victoryBonus: 400,
+  challengeBonusPercentPerLevel: 25,
+});
+
+/**
+ * 판 점수. 져도 버틴 날·갚은 빚·판 접시로 점수가 남는다. 도전 단계마다 25%씩 더 준다.
+ * 돌려주는 lines는 결과 창에 그대로 보여 줄 항목(label은 t()로 번역할 한국어).
+ */
+export function computeRunScore({ terminalResult, startDebtG, soldTotal = 0, challengeLevel = 0 }) {
+  const days = Math.max(0, terminalResult?.days ?? 0);
+  const debtRepaidG = Math.max(0, (startDebtG ?? 0) - Math.max(0, terminalResult?.debtG ?? 0));
+  const reputation = Math.max(0, terminalResult?.reputation ?? 0);
+  const cashG = Math.max(0, terminalResult?.cashG ?? 0);
+  const victory = terminalResult?.type === "VICTORY";
+  const lines = [
+    { label: "운영 일수", value: days, points: days * SCORE_RULES.perDay },
+    { label: "갚은 빚", value: debtRepaidG, points: Math.floor(debtRepaidG / SCORE_RULES.debtRepaidDivisor) },
+    { label: "최종 평판", value: reputation, points: reputation * SCORE_RULES.perReputation },
+    { label: "판매한 요리", value: Math.max(0, soldTotal), points: Math.max(0, soldTotal) * SCORE_RULES.perDishSold },
+    { label: "남은 현금", value: cashG, points: Math.floor(cashG / SCORE_RULES.cashDivisor) },
+    { label: "승리 보너스", value: victory ? 1 : 0, points: victory ? SCORE_RULES.victoryBonus : 0 },
+  ];
+  const baseScore = lines.reduce((sum, line) => sum + line.points, 0);
+  const level = Math.max(0, Math.floor(challengeLevel));
+  const multiplierPercent = 100 + SCORE_RULES.challengeBonusPercentPerLevel * level;
+  const score = Math.floor((baseScore * multiplierPercent) / 100);
+  return Object.freeze({
+    lines: Object.freeze(lines.map((line) => Object.freeze(line))),
+    baseScore,
+    multiplierPercent,
+    score,
+    renown: Math.floor(score / RENOWN_PER_SCORE),
+  });
+}
+
+// --- 명성 기록(판을 넘어 남음) ----------------------------------------------
+export const LEGACY_STORAGE_KEY = "dungeon-restaurant.legacy.v1";
+
+/** 저장 슬롯마다 따로 기록한다. 1번 슬롯은 도전 기록처럼 접두어 없는 키. */
+export function legacyStorageKey(slot = 1) {
+  return slot === 1 ? LEGACY_STORAGE_KEY : `dungeon-restaurant.slot${slot}.legacy.v1`;
+}
+
+export function emptyLegacyProgress() {
+  return {
+    renown: 0, runs: 0, victories: 0, bestScore: 0, recordedRunIds: [], selectedPerkId: null, lastRun: null, seedOverride: null,
+  };
+}
+
+export function readLegacyProgress(storage, key = LEGACY_STORAGE_KEY) {
+  const fallback = emptyLegacyProgress();
+  if (!storage) return fallback;
+  try {
+    const raw = JSON.parse(storage.getItem(key) ?? "null");
+    if (!isPlainRecord(raw)) return fallback;
+    const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+    const renown = count(raw.renown);
+    const selected = typeof raw.selectedPerkId === "string" && unlockedPerkIds(renown).includes(raw.selectedPerkId)
+      ? raw.selectedPerkId : null;
+    return {
+      renown,
+      runs: count(raw.runs),
+      victories: count(raw.victories),
+      bestScore: count(raw.bestScore),
+      recordedRunIds: Array.isArray(raw.recordedRunIds) ? raw.recordedRunIds.filter(Number.isSafeInteger).slice(-20) : [],
+      selectedPerkId: selected,
+      lastRun: isPlainRecord(raw.lastRun) ? raw.lastRun : null,
+      seedOverride: isPlainRecord(raw.seedOverride) && Number.isSafeInteger(raw.seedOverride.runId) &&
+        Number.isInteger(raw.seedOverride.seed) && raw.seedOverride.seed >= 0 && raw.seedOverride.seed <= 0xffff_ffff
+        ? { runId: raw.seedOverride.runId, seed: raw.seedOverride.seed }
+        : null,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeLegacyProgress(storage, progress, key = LEGACY_STORAGE_KEY) {
+  if (!storage) return false;
+  try {
+    storage.setItem(key, JSON.stringify(progress));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 새 게임 화면에서 특전을 고른다. 열리지 않은 특전은 받지 않는다. */
+export function selectLegacyPerk(progress, perkId) {
+  const allowed = perkId === null || unlockedPerkIds(progress.renown).includes(perkId);
+  return { ...progress, selectedPerkId: allowed ? perkId : progress.selectedPerkId };
+}
+
+/**
+ * 판이 끝났을 때 한 번만 명성을 더한다(같은 판의 결과 창을 다시 열어도 두 번 세지 않음).
+ * runId는 도전 기록의 판 번호(activeRunId).
+ */
+export function recordLegacyRun(progress, { runId, scoreResult, victory = false, seed = null }) {
+  if (!Number.isSafeInteger(runId) || progress.recordedRunIds.includes(runId) || !scoreResult) {
+    return { progress, recorded: false, newlyReached: [] };
+  }
+  const renown = progress.renown + scoreResult.renown;
+  const next = {
+    ...progress,
+    renown,
+    runs: progress.runs + 1,
+    victories: progress.victories + (victory ? 1 : 0),
+    bestScore: Math.max(progress.bestScore, scoreResult.score),
+    recordedRunIds: [...progress.recordedRunIds, runId].slice(-20),
+    lastRun: { runId, score: scoreResult.score, renown: scoreResult.renown, seed, victory },
+  };
+  return { progress: next, recorded: true, newlyReached: newlyReachedSteps(progress.renown, renown) };
+}
+
+/** ?seed=로 시작한 판: 그 판 번호에서만 쓰도록 기억한다(새 게임 직후 새로고침해도 같은 시드). */
+export function rememberSeedOverride(progress, { runId, seed }) {
+  return Number.isInteger(seed) ? { ...progress, seedOverride: { runId, seed: seed >>> 0 } } : progress;
+}
+
+export function seedOverrideFor(progress, runId) {
+  return progress?.seedOverride && progress.seedOverride.runId === runId ? progress.seedOverride.seed : null;
+}
+
+/** 새 판을 만들 때 쓰는 기록: 지금 명성으로 열린 유물 풀과 고른 특전. */
+export function rogueliteRecordForNewRun({ seed, legacy }) {
+  const renown = legacy?.renown ?? 0;
+  const perk = legacy?.selectedPerkId ? PERK_BY_ID.get(legacy.selectedPerkId) : null;
+  const allowedPerk = perk && unlockedPerkIds(renown).includes(perk.perkId) ? perk : null;
+  const startRelicIds = allowedPerk ? [...allowedPerk.startRelicIds] : [];
+  return createRogueliteRecord({
+    seed,
+    perkId: allowedPerk?.perkId ?? null,
+    relicPool: unlockedRelicIds(renown).filter((id) => !startRelicIds.includes(id)),
+    startRelicIds,
+  });
+}
