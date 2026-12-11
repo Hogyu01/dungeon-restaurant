@@ -207,7 +207,7 @@ const DISABLED_REASON_LABEL = Object.freeze({
   FACILITY_ALREADY_PURCHASED: "구매 완료",
   FACILITY_STAGE_LOCKED: "평판이 더 필요해요",
   INSUFFICIENT_AVAILABLE_CASH: "현금 부족",
-  CONTRACT_ALREADY_ACCEPTED_FOR_DAY: "오늘 계약 완료",
+  CONTRACT_ALREADY_ACCEPTED_FOR_DAY: "의뢰는 하루 1건만 맡길 수 있어요",
   CONTRACT_ARRIVAL_AFTER_CAMPAIGN: "영업 종료 뒤 도착",
 });
 
@@ -352,9 +352,10 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       disabled: !offer.fixedCostRiskConfirmationRequired || !offer.acceptanceEnabled,
       ariaLabel: "고정비 부족 위험 확인",
     });
+    const acceptedToday = snapshot.contracts?.acceptedContractIdForDay === offer.contractId;
     const acceptButton = el("button", {
       type: "button",
-      textContent: offer.acceptanceEnabled ? "수락" : "수락 불가",
+      textContent: acceptedToday ? "수락함" : offer.acceptanceEnabled ? "수락" : "수락 불가",
       disabled: !planningPhase || !offer.acceptanceEnabled || offer.fixedCostRiskConfirmationRequired,
     });
     if (offer.fixedCostRiskConfirmationRequired) {
@@ -375,7 +376,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     const row = el("li", {}, [
       el("span", {
         textContent: `${CONTRACT_RISK_LABEL[offer.risk] ?? offer.risk} 의뢰 · 성공 ${offer.successRate}% · ${lineSummary} · 희귀 확률 ${bestRareChance}% · ` +
-          `총 ${offer.totalPriceG}G(시장보다 ${offer.discountPercent}% 쌈) · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${disabledReasonLabel(offer.disabledReason)}`,
+          `총 ${offer.totalPriceG}G(시장보다 ${offer.discountPercent}% 쌈) · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${acceptedToday ? " · 수락한 의뢰" : disabledReasonLabel(offer.disabledReason)}`,
       }),
       ...(offer.fixedCostRiskConfirmationRequired
         ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(" 위험 확인")])]
