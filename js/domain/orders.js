@@ -331,7 +331,8 @@ export function calculateOrderPatienceMs({
       hallBonusMs += BigInt(definition.effect.value);
     }
   }
-  if (!Number.isSafeInteger(upgradePatienceBonusMs) || upgradePatienceBonusMs < 0) {
+  // 갈림길 사건(골목 축제 등)은 인내심을 깎을 수 있다. 결과는 아래에서 최소~최대로 자른다.
+  if (!Number.isSafeInteger(upgradePatienceBonusMs)) {
     const error = new TypeError(MESSAGE_BY_CODE.INVALID_ORDER_CONFIGURATION);
     error.code = "INVALID_ORDER_CONFIGURATION";
     throw error;
@@ -512,7 +513,7 @@ export function planOrderCreation({
       campaignDay: campaign.day,
       events,
       facilities,
-      upgradePatienceBonusMs: aggregateRunUpgradeEffects(extensions).patienceBonusMs,
+      upgradePatienceBonusMs: aggregateRunUpgradeEffects(extensions, { day: campaign.day }).patienceBonusMs,
     });
   } catch (error) {
     return failure(error.code ?? "INVALID_ORDER_CONFIGURATION");

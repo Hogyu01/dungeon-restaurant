@@ -5,6 +5,7 @@ import { DIRECT_SERVICE_DEFAULTS } from "../domain/direct-service.js";
 import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
+import { projectIncident } from "../domain/roguelite.js";
 import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
@@ -272,8 +273,9 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   bodyEl.append(cashGuide);
 
   // 오늘 장사 규칙 요약: 평판·카드가 실제로 무엇을 바꿨는지 보이게 한다.
-  const upgradeEffects = aggregateRunUpgradeEffects(snapshot.extensions);
-  const ownedCards = projectRunUpgrades(snapshot).owned;
+  const upgradeEffects = aggregateRunUpgradeEffects(snapshot.extensions, { day: snapshot.campaign?.day ?? null });
+  const runUpgradeProjection = projectRunUpgrades(snapshot);
+  const ownedCards = runUpgradeProjection.owned;
   let expectedGuests = null;
   try {
     expectedGuests = projectExpectedGuestCount({
@@ -294,6 +296,20 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     bodyEl.append(el("p", {
       className: "panel-service-guide owned-cards-guide",
       textContent: t("보유 카드: {0}", ownedCards.map((card) => card.stacks > 1 ? `${t(card.displayName)} x${card.stacks}` : t(card.displayName)).join(", ")),
+    }));
+  }
+  for (const bonus of runUpgradeProjection.setBonuses ?? []) {
+    bodyEl.append(el("p", {
+      className: "panel-service-guide set-bonus-guide",
+      textContent: t("세트 보너스: {0}", t(bonus.description)),
+    }));
+  }
+  // 오늘 고른 갈림길 사건(하루만 적용).
+  const incidentView = projectIncident(snapshot);
+  if (incidentView.incident && incidentView.pickedOption) {
+    bodyEl.append(el("p", {
+      className: "panel-service-guide incident-guide",
+      textContent: t("오늘의 갈림길: {0} — {1}", t(incidentView.incident.displayName), t(incidentView.pickedOption.label)),
     }));
   }
   const offerList = el("ul", { className: "panel-list" });

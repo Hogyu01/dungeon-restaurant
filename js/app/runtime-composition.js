@@ -48,6 +48,15 @@ export function createRuntimeComposition(app) {
       return app.runUpgradeSystem.pick(commandInput(app, "runtime:run-upgrade.pick", { day, cardId }));
     },
 
+    pickIncident({ incidentId, optionId }) {
+      const day = app.store.getSnapshot().campaign.day;
+      return app.rogueliteSystem.pickIncident(commandInput(
+        app,
+        "runtime:roguelite.incident.pick",
+        { day, incidentId, optionId },
+      ));
+    },
+
     purchaseFacility({ facilityId }) {
       const day = app.store.getSnapshot().campaign.day;
       return app.facilitySystem.purchase(commandInput(

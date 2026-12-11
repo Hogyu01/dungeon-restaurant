@@ -1,7 +1,19 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
-// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth>. It only
-// presses the same buttons a player would and leaves no QA overlay on screen.
+// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|incident|treasure|result|legacy>.
+// It only presses the same buttons a player would and leaves no QA overlay on screen.
+// The roguelite scenes open their overlays with sample data and change no game state.
 import { servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
+import { projectRunUpgrades } from "../domain/run-upgrades.js";
+import {
+  computeRunScore,
+  emptyLegacyProgress,
+  formatSeed,
+  INCIDENT_CATALOG,
+  nextLegacyStep,
+  newlyReachedSteps,
+  ROGUELITE_NAMESPACE,
+  rogueliteRecordForNewRun,
+} from "../domain/roguelite.js";
 
 const wait = (root, ms) => new Promise((resolve) => root.defaultView.setTimeout(resolve, ms));
 
@@ -20,12 +32,19 @@ export async function runStoreShowcase({ root, app, scene = "service" }) {
 }
 
 async function setUpScene({ root, app, scene }) {
+  if (scene === "legacy") {
+    // Title screen as a returning player sees it: renown, next unlock and the perk picker.
+    app.legacyProgress = { ...emptyLegacyProgress(), renown: 34, runs: 3, victories: 1, selectedPerkId: "perk.regulars" };
+    app.renderLegacyPicker();
+    return { scene };
+  }
   root.querySelector("#btn-start")?.click();
   for (let tries = 0; tries < 50 && root.querySelector("#screen-room")?.classList.contains("hidden"); tries += 1) {
     await wait(root, 100);
   }
   await wait(root, 400);
   if (scene === "title") return { scene };
+  if (scene === "incident" || scene === "treasure" || scene === "result") return showRogueliteScene({ app, scene });
   const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
   app.hub.openPanel(board);
   await wait(root, 60);
@@ -85,4 +104,34 @@ async function setUpScene({ root, app, scene }) {
     clockPaused: app.simulationLoop?.clock.paused ?? null,
     hidden: root.hidden,
   };
+}
+
+function showRogueliteScene({ app, scene }) {
+  const snapshot = app.store.getSnapshot();
+  if (scene === "incident") {
+    const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === "incident.alley_festival") ?? INCIDENT_CATALOG[0];
+    return { scene, opened: app.incidentOverlay.open({ pendingPick: true, incident, pickedOption: null }) };
+  }
+  if (scene === "treasure") {
+    const record = rogueliteRecordForNewRun({ seed: 1, legacy: { ...emptyLegacyProgress(), renown: 99 } });
+    const projection = projectRunUpgrades({
+      ...snapshot,
+      runtimePhase: "PLANNING",
+      campaign: { ...snapshot.campaign, day: 8 },
+      extensions: { ...snapshot.extensions, [ROGUELITE_NAMESPACE]: record },
+    });
+    return { scene, opened: app.upgradeCardOverlay.open(projection) };
+  }
+  const terminalResult = { type: "VICTORY", days: 14, debtG: 0, reputation: 74, cashG: 412, arrearsG: 0, revenueG: 6120, terminalOperatingProfitG: 3212 };
+  const scoreResult = computeRunScore({ terminalResult, startDebtG: 2800, soldTotal: 286, challengeLevel: 1 });
+  const renownTotal = 26;
+  const next = nextLegacyStep(renownTotal);
+  app.campaignResultOverlay.open(terminalResult, null, {
+    scoreResult,
+    renownTotal,
+    newlyReached: newlyReachedSteps(renownTotal - scoreResult.renown, renownTotal),
+    nextStep: next ? { title: next.title, remaining: next.renown - renownTotal } : null,
+    seedText: formatSeed(snapshot.campaign.masterSeed),
+  });
+  return { scene, opened: true };
 }
