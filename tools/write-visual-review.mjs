@@ -12,7 +12,7 @@ const notesByAssetId = {
   "recipe.ember_egg_skewer": "레시피명(화염 도마뱀 허브구이, 꼬치구이)과 표시 그림(가재 요리)이 완전히 일치하진 않는다. 사용 가능한 6개 dish 아이콘 중 다른 5개를 재배치한 뒤 남은 유일한 선택지라 그대로 승인. 신규 아트 제작 전까지 알려진 한계로 기록.",
 };
 
-const assets = manifest.assets.map((asset) => {
+const assets = [...manifest.assets].sort((a, b) => (a.assetId < b.assetId ? -1 : a.assetId > b.assetId ? 1 : 0)).map((asset) => {
   const entry = { assetId: asset.assetId, outputHash: asset.outputHash, outcome: "PASS" };
   if (notesByAssetId[asset.assetId]) entry.note = notesByAssetId[asset.assetId];
   return entry;
@@ -22,7 +22,7 @@ const review = {
   schemaVersion: 1,
   buildId: manifest.buildId,
   status: "PASS",
-  reviewer: "Claude (Anthropic, Claude Code) — AI-assisted review, 38개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상.",
+  reviewer: `Claude (Anthropic, Claude Code) — AI-assisted review, ${assets.length}개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상.`,
   criteria: ["dimensions", "frame", "foot-anchor", "dish-anchor", "clipping", "jitter", "silhouette", "grayscale", "contrast", "seat-zones", "originality"],
   assets,
 };
