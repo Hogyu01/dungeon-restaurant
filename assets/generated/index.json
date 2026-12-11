@@ -1168,15 +1168,319 @@
         "IDAT",
         "IEND"
       ],
-      "hash": "8b31978b33a72448edfec36156a5ebedbb0e72df8e6fb46519ab00c097503c96",
-      "height": 180,
+      "hash": "a69a71673b223c63f77a9bf5c771d6db7279fa0139c715a8a2bb1889afb57ae4",
+      "height": 270,
       "id": "ui.title_scene",
       "kind": "IMAGE",
       "ok": true,
       "path": "assets/generated/art/title-scene.png",
-      "sourceHash": "8b31978b33a72448edfec36156a5ebedbb0e72df8e6fb46519ab00c097503c96",
+      "sourceHash": "a69a71673b223c63f77a9bf5c771d6db7279fa0139c715a8a2bb1889afb57ae4",
       "sourcePath": "assets/art/world/title-scene.png",
-      "width": 320
+      "width": 480
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "6a49efc30a57e37b84a40f2b23a6426ad87cca23fe1d7aa5af2078ab05d13ebc",
+      "height": 48,
+      "id": "decor.rug_green",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/rug-green.png",
+      "sourceHash": "6a49efc30a57e37b84a40f2b23a6426ad87cca23fe1d7aa5af2078ab05d13ebc",
+      "sourcePath": "assets/art/world/rug-green.png",
+      "width": 48
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "7809fe0d2f850b7325134436d347cef18ece964eb7adb05cad05f6ffecfc828b",
+      "height": 48,
+      "id": "decor.rug_blue",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/rug-blue.png",
+      "sourceHash": "7809fe0d2f850b7325134436d347cef18ece964eb7adb05cad05f6ffecfc828b",
+      "sourcePath": "assets/art/world/rug-blue.png",
+      "width": 48
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "39e97f527938fb311c384cd6ac790d2e26fa19bae59a8d48c118d29a4e7a9127",
+      "height": 64,
+      "id": "decor.rug_round",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/rug-round.png",
+      "sourceHash": "39e97f527938fb311c384cd6ac790d2e26fa19bae59a8d48c118d29a4e7a9127",
+      "sourcePath": "assets/art/world/rug-round.png",
+      "width": 96
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "19f699c9d6be1358823f9732d62d702a4ee139fe45ce31c8431a473c0cd8d557",
+      "height": 64,
+      "id": "decor.fireplace",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/fireplace.png",
+      "sourceHash": "19f699c9d6be1358823f9732d62d702a4ee139fe45ce31c8431a473c0cd8d557",
+      "sourcePath": "assets/art/world/fireplace.png",
+      "width": 64
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "8be73b19704f2dc4275f3f122c866d6c0bb3dae535747414cfadd7e421582c92",
+      "height": 22,
+      "id": "decor.fire",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/fire.png",
+      "sourceHash": "8be73b19704f2dc4275f3f122c866d6c0bb3dae535747414cfadd7e421582c92",
+      "sourcePath": "assets/art/world/fire.png",
+      "width": 72
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "c8098c7573a98e43ffed10b06b754ac499db33774f284547b93f7b11a2739d2c",
+      "height": 48,
+      "id": "decor.bar_counter",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/bar-counter.png",
+      "sourceHash": "c8098c7573a98e43ffed10b06b754ac499db33774f284547b93f7b11a2739d2c",
+      "sourcePath": "assets/art/world/bar-counter.png",
+      "width": 96
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "9fe95b976ebc853b2e89301fec562a94400c42a23a4c72f52b57c0a61d04b2cf",
+      "height": 48,
+      "id": "decor.keg_rack",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/keg-rack.png",
+      "sourceHash": "9fe95b976ebc853b2e89301fec562a94400c42a23a4c72f52b57c0a61d04b2cf",
+      "sourcePath": "assets/art/world/keg-rack.png",
+      "width": 64
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "149544b328779136087723a1e6b2f4e8361360f6a1a451230c1b5d68031496e8",
+      "height": 32,
+      "id": "decor.stool",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/stool.png",
+      "sourceHash": "149544b328779136087723a1e6b2f4e8361360f6a1a451230c1b5d68031496e8",
+      "sourcePath": "assets/art/world/stool.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "46945b7a4554bba6f3ebed991d81897be92ab6ca86c7463252c61f69f1ef56d6",
+      "height": 48,
+      "id": "decor.bookshelf",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/bookshelf.png",
+      "sourceHash": "46945b7a4554bba6f3ebed991d81897be92ab6ca86c7463252c61f69f1ef56d6",
+      "sourcePath": "assets/art/world/bookshelf.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "4987f0eccf577b9fb7492b0fad1d081f3e454e61005863573af46d59b74b9373",
+      "height": 32,
+      "id": "decor.notice_board",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/notice-board.png",
+      "sourceHash": "4987f0eccf577b9fb7492b0fad1d081f3e454e61005863573af46d59b74b9373",
+      "sourcePath": "assets/art/world/notice-board.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "c232bb7bc5a66ab59ed0de7de7a16ddd1542c8257489f301f8205d2a0e2db777",
+      "height": 32,
+      "id": "decor.shield_swords",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/shield-swords.png",
+      "sourceHash": "c232bb7bc5a66ab59ed0de7de7a16ddd1542c8257489f301f8205d2a0e2db777",
+      "sourcePath": "assets/art/world/shield-swords.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "76e2725ca21c76ae576e5aa972f808280a12fb9cbf3aa1bf73cd3bcdf4efdad1",
+      "height": 32,
+      "id": "decor.antlers",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/antlers.png",
+      "sourceHash": "76e2725ca21c76ae576e5aa972f808280a12fb9cbf3aa1bf73cd3bcdf4efdad1",
+      "sourcePath": "assets/art/world/antlers.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "478934861a5ed246179064cafe7d00ed6e8aff28b50f9c45efcc50955e62df13",
+      "height": 32,
+      "id": "decor.firewood",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/firewood.png",
+      "sourceHash": "478934861a5ed246179064cafe7d00ed6e8aff28b50f9c45efcc50955e62df13",
+      "sourcePath": "assets/art/world/firewood.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "fe1764573153d0d02394087ff4e233c34ae81b0af62f28f010c9aed71365eed5",
+      "height": 32,
+      "id": "decor.chalkboard",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/chalkboard.png",
+      "sourceHash": "fe1764573153d0d02394087ff4e233c34ae81b0af62f28f010c9aed71365eed5",
+      "sourcePath": "assets/art/world/chalkboard.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "e2b5db3338835b0e2ab55c8e48a045aea430dfc6faa9aade29150baa7ec6d320",
+      "height": 32,
+      "id": "decor.fern",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/fern.png",
+      "sourceHash": "e2b5db3338835b0e2ab55c8e48a045aea430dfc6faa9aade29150baa7ec6d320",
+      "sourcePath": "assets/art/world/fern.png",
+      "width": 32
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "d574a559a88138314b82b629082d36819d4200d3dd55e84cce81fc25bb382821",
+      "height": 16,
+      "id": "decor.table_items",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/table-items.png",
+      "sourceHash": "d574a559a88138314b82b629082d36819d4200d3dd55e84cce81fc25bb382821",
+      "sourcePath": "assets/art/world/table-items.png",
+      "width": 96
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "053ebc6d53b7a43c8521e31332311b6c0219b4569216c5e7de9d059e26f3e9d5",
+      "height": 16,
+      "id": "ui.emotes",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/emotes.png",
+      "sourceHash": "053ebc6d53b7a43c8521e31332311b6c0219b4569216c5e7de9d059e26f3e9d5",
+      "sourcePath": "assets/art/world/emotes.png",
+      "width": 80
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "11059e6ba2db4dee57df00eb90745684921ff2ad7a6f18083a15e8739498227a",
+      "height": 16,
+      "id": "decor.cat",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/cat.png",
+      "sourceHash": "11059e6ba2db4dee57df00eb90745684921ff2ad7a6f18083a15e8739498227a",
+      "sourcePath": "assets/art/world/cat.png",
+      "width": 96
+    },
+    {
+      "chunks": [
+        "IHDR",
+        "IDAT",
+        "IEND"
+      ],
+      "hash": "1c61ea03a1e4ba3d17728b776284e98c85b744ecb2d8fc3ea1e4f56bbab89bd5",
+      "height": 40,
+      "id": "decor.barrel_table",
+      "kind": "IMAGE",
+      "ok": true,
+      "path": "assets/generated/art/barrel-table.png",
+      "sourceHash": "1c61ea03a1e4ba3d17728b776284e98c85b744ecb2d8fc3ea1e4f56bbab89bd5",
+      "sourcePath": "assets/art/world/barrel-table.png",
+      "width": 32
     }
   ],
   "schemaVersion": 1
