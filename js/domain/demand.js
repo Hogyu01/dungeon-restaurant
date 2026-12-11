@@ -222,6 +222,23 @@ export function calculateScheduledGuestCount(activeEventGuestDelta = 0, configur
   return Number(candidate);
 }
 
+/**
+ * 평판이 오를수록 손님이 늘어난다. 시작 평판 30에서는 0명, 8점마다 1명씩 늘어 평판 70에서 +5명.
+ * 전에는 손님 수가 평판과 무관해서, 평판을 올려도 장사가 커지지 않았다.
+ */
+export const REPUTATION_GUEST_BONUS = Object.freeze({
+  baselineReputation: 30,
+  reputationPerGuest: 8,
+  maximumBonus: 5,
+});
+
+export function calculateReputationGuestBonus(reputation) {
+  if (!Number.isInteger(reputation)) return 0;
+  const raw = Math.floor((reputation - REPUTATION_GUEST_BONUS.baselineReputation) /
+    REPUTATION_GUEST_BONUS.reputationPerGuest);
+  return clamp(raw, 0, REPUTATION_GUEST_BONUS.maximumBonus);
+}
+
 export function calculatePriceFactorBp(basePriceG, menuPriceG) {
   if (!Number.isSafeInteger(basePriceG) || basePriceG <= 0 ||
       !Number.isSafeInteger(menuPriceG) || menuPriceG <= 0) {
@@ -530,9 +547,10 @@ export function planScheduledGuestGeneration({
   const ids = idsResult.ids;
   const demandStreamBefore = registry.getStreamState(DEMAND_RNG_STREAM);
   const modifiers = activeEventModifiers(events, campaign.day);
+  const reputationGuestBonus = calculateReputationGuestBonus(campaign.reputation);
   let guestCount;
   try {
-    guestCount = calculateScheduledGuestCount(modifiers.guestCountDelta, config);
+    guestCount = calculateScheduledGuestCount(modifiers.guestCountDelta + reputationGuestBonus, config);
   } catch (error) {
     return failure(error.code ?? "INVALID_ACTIVE_EVENT_GUEST_DELTA");
   }
@@ -603,6 +621,7 @@ export function planScheduledGuestGeneration({
     plans: scheduledPlans,
     guestCount,
     activeEventGuestDelta: modifiers.guestCountDelta,
+    reputationGuestBonus,
     availableRecipeIds,
     preferenceDetails,
     rngState: nextRngState,

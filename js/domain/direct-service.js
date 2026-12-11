@@ -92,7 +92,21 @@ export const DIRECT_SERVICE_DEFAULTS = Object.freeze({
   saleReputationDelta: 1,
   // 타이밍을 정확히 맞춘(SUCCESS) 요리를 팔면 평판을 1 더 준다. 손 기술이 평판으로 이어지게.
   perfectCookReputationBonus: 1,
+  // 같은 요리를 하루에 이만큼 판 뒤부터는 손님이 질려서 평판이 오르지 않는다.
+  // 마진 좋은 요리 하나만 파는 전략을 막고, 메뉴를 넓히게 하려는 규칙.
+  varietyReputationSalesPerRecipe: 3,
 });
+
+/** 오늘 같은 요리를 이미 몇 번 팔았는지에 따라 이번 판매의 평판 변화를 정한다. */
+export function calculateSaleReputationDelta({
+  priorSameRecipeSalesToday,
+  cookJudgment,
+  configuration = DIRECT_SERVICE_DEFAULTS,
+}) {
+  if (priorSameRecipeSalesToday >= configuration.varietyReputationSalesPerRecipe) return 0;
+  return configuration.saleReputationDelta +
+    (cookJudgment === COOK_JUDGMENT.SUCCESS ? configuration.perfectCookReputationBonus : 0);
+}
 
 export const START_COOK_READ_SET = Object.freeze([
   "campaign",
@@ -234,11 +248,15 @@ function normalizeConfiguration(configuration = {}) {
     reactionDurationMs: configuration.reactionDurationMs ?? DIRECT_SERVICE_DEFAULTS.reactionDurationMs,
     saleReputationDelta: configuration.saleReputationDelta ?? DIRECT_SERVICE_DEFAULTS.saleReputationDelta,
     perfectCookReputationBonus: configuration.perfectCookReputationBonus ?? DIRECT_SERVICE_DEFAULTS.perfectCookReputationBonus,
+    varietyReputationSalesPerRecipe: configuration.varietyReputationSalesPerRecipe ??
+      DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe,
   };
   if (normalized.wrongServePenaltyMs !== DIRECT_SERVICE_DEFAULTS.wrongServePenaltyMs ||
       normalized.reactionDurationMs !== ORDER_REACTION_DURATION_MS ||
       !Number.isSafeInteger(normalized.saleReputationDelta) ||
-      !Number.isSafeInteger(normalized.perfectCookReputationBonus)) {
+      !Number.isSafeInteger(normalized.perfectCookReputationBonus) ||
+      !Number.isSafeInteger(normalized.varietyReputationSalesPerRecipe) ||
+      normalized.varietyReputationSalesPerRecipe < 1) {
     const error = new TypeError(MESSAGE_BY_CODE.INVALID_DIRECT_SERVICE_CONFIGURATION);
     error.code = "INVALID_DIRECT_SERVICE_CONFIGURATION";
     error.details = normalized;
@@ -987,10 +1005,15 @@ export function planMatchingSale(context, payload, configuration = {}) {
     elapsedMs: 0,
     durationMs: config.reactionDurationMs,
   };
+  const priorSameRecipeSalesToday = context.sales.sales
+    .filter((sale) => sale.recipeId === order.recipeId).length;
   const reputation = applyReputationCauseToDraft(campaign, progression, {
     causeId: ids.plan.causeId,
-    delta: config.saleReputationDelta +
-      (timingCook.judgment === COOK_JUDGMENT.SUCCESS ? config.perfectCookReputationBonus : 0),
+    delta: calculateSaleReputationDelta({
+      priorSameRecipeSalesToday,
+      cookJudgment: timingCook.judgment,
+      configuration: config,
+    }),
   });
   if (!reputation.ok) return reputation;
   const saleRecord = {

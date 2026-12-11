@@ -191,6 +191,21 @@ const BOARD_ERROR_MESSAGE = Object.freeze({
   NO_ARREARS: "갚을 연체가 없습니다.",
 });
 
+// 게시판 행 끝에 붙는 "지금 못 하는 이유". 전에는 FACILITY_STAGE_LOCKED 같은 코드가 그대로 보였다.
+const DISABLED_REASON_LABEL = Object.freeze({
+  FACILITY_PURCHASE_REQUIRES_PLANNING: "준비 단계에서만 구매",
+  FACILITY_ALREADY_PURCHASED: "구매 완료",
+  FACILITY_STAGE_LOCKED: "평판이 더 필요해요",
+  INSUFFICIENT_AVAILABLE_CASH: "현금 부족",
+  CONTRACT_ALREADY_ACCEPTED_FOR_DAY: "오늘 계약 완료",
+  CONTRACT_ARRIVAL_AFTER_CAMPAIGN: "영업 종료 뒤 도착",
+});
+
+function disabledReasonLabel(code) {
+  if (!code) return "";
+  return ` · ${DISABLED_REASON_LABEL[code] ?? "지금은 불가"}`;
+}
+
 function boardResultMessage(result, fallback) {
   if (result?.ok) return fallback;
   if (result?.code === "INSUFFICIENT_AVAILABLE_CASH") {
@@ -312,7 +327,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       .join(", ");
     const row = el("li", {}, [
       el("span", {
-        textContent: `${lineSummary} · 총 ${offer.totalPriceG}G · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${offer.disabledReason ? ` · ${offer.disabledReason}` : ""}`,
+        textContent: `${lineSummary} · 총 ${offer.totalPriceG}G · 선금 ${offer.prepaidG}G · Day ${offer.arrivalDay} 도착${disabledReasonLabel(offer.disabledReason)}`,
       }),
       ...(offer.fixedCostRiskConfirmationRequired
         ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(" 위험 확인")])]
@@ -343,7 +358,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     });
     facilityList.append(el("li", {}, [
       el("span", {
-        textContent: `${stage.displayName} · ${stage.costG}G · 평판 ${stage.condition.current}/${stage.condition.threshold}${stage.disabledReason ? ` · ${stage.disabledReason}` : ""}`,
+        textContent: `${stage.displayName} · ${stage.costG}G · 평판 ${stage.condition.current}/${stage.condition.threshold}${disabledReasonLabel(stage.disabledReason)}`,
       }),
       purchaseButton,
     ]));

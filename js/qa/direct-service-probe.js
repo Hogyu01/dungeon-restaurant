@@ -5,7 +5,9 @@ import { GameStore } from "../core/store.js";
 import {
   registerDirectServiceSystem,
   validateDirectServiceState,
+  calculateSaleReputationDelta,
 } from "../domain/direct-service.js";
+import { calculateReputationGuestBonus } from "../domain/demand.js";
 import { createEconomyState } from "../domain/economy.js";
 import { createEventState } from "../domain/events.js";
 import { createFacilityState } from "../domain/facility.js";
@@ -893,6 +895,19 @@ function directServiceProperty14(configuration) {
   return { samples: PROPERTY_SAMPLE_COUNT, counts };
 }
 
+/** 같은 요리를 하루 3번 넘게 팔면 평판이 더 안 오르고, 평판이 오르면 손님이 는다. */
+function varietyAndGuestScaling() {
+  const normal = [0, 1, 2, 3, 4].map((prior) =>
+    calculateSaleReputationDelta({ priorSameRecipeSalesToday: prior, cookJudgment: COOK_JUDGMENT.NORMAL }));
+  const perfect = [0, 2, 3].map((prior) =>
+    calculateSaleReputationDelta({ priorSameRecipeSalesToday: prior, cookJudgment: COOK_JUDGMENT.SUCCESS }));
+  assert(equivalent(normal, [1, 1, 1, 0, 0]), `보통 조리 평판 변화가 예상과 다릅니다: ${normal}`);
+  assert(equivalent(perfect, [2, 2, 0]), `완벽 조리 평판 변화가 예상과 다릅니다: ${perfect}`);
+  const bonus = [0, 29, 30, 37, 38, 54, 70, 100].map(calculateReputationGuestBonus);
+  assert(equivalent(bonus, [0, 0, 0, 0, 1, 3, 5, 5]), `평판별 손님 보너스가 예상과 다릅니다: ${bonus}`);
+  return { normal, perfect, bonus };
+}
+
 export async function runDirectServiceProbe({ recipes, facilities, balance }) {
   const configuration = {
     canonicalRecipes: recipes,
@@ -942,6 +957,12 @@ export async function runDirectServiceProbe({ recipes, facilities, balance }) {
       "sale/Waste overlay 동시 제거와 timer-zero CookEscrow exact restore",
       "Requirements 5.4, 8.7, 8.8, 11.6, 11.7, 11.13",
       () => wasteAndTimerZeroCleanup(configuration),
+    ],
+    [
+      "variety-reputation-and-guest-scaling",
+      "같은 요리 하루 4번째 판매부터 평판 0, 평판 8점마다 손님 +1(최대 +5)",
+      "던전식당 4차 밸런스",
+      () => varietyAndGuestScaling(),
     ],
     [
       "property-14-direct-service",
