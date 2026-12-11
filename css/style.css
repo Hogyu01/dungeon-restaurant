@@ -951,3 +951,24 @@ a:focus-visible,
 .settlement-body dd.status-danger {
   color: var(--color-danger);
 }
+
+/* 캠페인 최종 결과 창 */
+#campaign-result-summary {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+
+#campaign-result-overlay[data-result="VICTORY"] #campaign-result-title {
+  color: #f2c14e;
+}
+
+#campaign-result-overlay[data-result="BANKRUPTCY"] #campaign-result-title {
+  color: #e06c5a;
+}
+
+.campaign-result-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}

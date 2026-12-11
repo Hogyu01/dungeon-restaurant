@@ -193,6 +193,25 @@
   </div>
 
   <div
+    id="campaign-result-overlay"
+    class="credits-overlay hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="campaign-result-title"
+  >
+    <div class="credits-panel">
+      <h2 id="campaign-result-title">최종 결과</h2>
+      <p id="campaign-result-summary"></p>
+      <dl id="campaign-result-body" class="settlement-body"></dl>
+      <div class="campaign-result-actions">
+        <button id="btn-campaign-result-new" class="btn-primary" type="button">새 게임</button>
+        <button id="btn-campaign-result-close" class="btn-secondary" type="button">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <div
     id="credits-overlay"
     class="credits-overlay hidden"
     role="dialog"

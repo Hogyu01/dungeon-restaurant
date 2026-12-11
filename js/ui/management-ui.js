@@ -12,6 +12,7 @@ const SETTLEMENT_LINES = Object.freeze([
   ["고정비", "fixedCostIncurredG"],
   ["계약 손실", "contractFailureLossG"],
   ["영업이익", "operatingProfitG"],
+  ["빚 상환", "debtPaymentG"],
   ["현금 변동", "netCashChangeG"],
   ["기말 현금", "endingCashG"],
   ["기말 미수금(연체)", "endingArrearsG"],
@@ -197,6 +198,7 @@ export class SettlementOverlay {
   }
 
   open(result, { totalDays }) {
+    this.closeButton.textContent = "다음 날로";
     this.body.textContent = "";
     for (const [label, field] of SETTLEMENT_LINES) {
       const dt = this.root.createElement("dt");
@@ -246,6 +248,98 @@ export class SettlementOverlay {
     this.root.dispatchEvent(new EventConstructor("ui:modal-context-change", {
       detail: Object.freeze({ modal: "settlement", open }),
     }));
+  }
+}
+
+const CAMPAIGN_RESULT_COPY = Object.freeze({
+  VICTORY: {
+    title: "승리 · 빚을 모두 갚았습니다",
+    summary: "14일 동안 식당을 지켜 내고 빚 0G, 평판 70 이상을 달성했습니다.",
+  },
+  GOAL_NOT_MET: {
+    title: "목표 미달 · 14일을 버텼습니다",
+    summary: "파산은 피했지만 14일차 결산에서 빚 0G와 평판 70을 함께 채우지 못했습니다.",
+  },
+  BANKRUPTCY: {
+    title: "파산 · 식당 문을 닫았습니다",
+    summary: "연체가 80G를 넘었거나 이틀 연속 연체되어 더 이상 운영할 수 없습니다.",
+  },
+});
+
+const CAMPAIGN_RESULT_LINES = Object.freeze([
+  ["운영 일수", "days", (value) => `${value}/14일`],
+  ["남은 빚", "debtG", (value) => `${value}G`],
+  ["평판", "reputation", (value) => `${value}/100`],
+  ["보유 현금", "cashG", (value) => `${value}G`],
+  ["연체", "arrearsG", (value) => `${value}G`],
+  ["누적 매출", "revenueG", (value) => `${value}G`],
+  ["누적 영업이익", "terminalOperatingProfitG", (value) => `${value}G`],
+]);
+
+/**
+ * 캠페인이 끝났을 때(승리·목표 미달·파산) 보여 주는 최종 결과 창. 이전에는 TERMINAL이 돼도
+ * 마지막 결산 창을 닫으면 방 화면만 남아 결과를 알 수 없었다.
+ */
+export class CampaignResultOverlay {
+  constructor({ root, overlay, title, summary, body, closeButton, newGameButton, onNewGame, onClose = () => undefined }) {
+    for (const [field, value] of Object.entries({ root, overlay, title, summary, body, closeButton, newGameButton })) {
+      if (!value) throw new TypeError(`CampaignResultOverlay ${field} 요소가 필요합니다.`);
+    }
+    this.root = root;
+    this.overlay = overlay;
+    this.title = title;
+    this.summary = summary;
+    this.body = body;
+    this.closeButton = closeButton;
+    this.newGameButton = newGameButton;
+    this.onClose = onClose;
+    this.isOpen = false;
+    this._onCloseClick = () => this.close();
+    this._onNewGameClick = () => onNewGame?.();
+    this._onBackdropClick = (event) => {
+      if (event.target === this.overlay) this.close();
+    };
+    this.closeButton.addEventListener("click", this._onCloseClick);
+    this.newGameButton.addEventListener("click", this._onNewGameClick);
+    this.overlay.addEventListener("click", this._onBackdropClick);
+    this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => this.close() });
+    this.overlay.setAttribute("aria-hidden", "true");
+  }
+
+  open(terminalResult) {
+    if (!terminalResult) return;
+    const copy = CAMPAIGN_RESULT_COPY[terminalResult.type] ?? CAMPAIGN_RESULT_COPY.GOAL_NOT_MET;
+    this.title.textContent = copy.title;
+    this.summary.textContent = copy.summary;
+    this.overlay.dataset.result = terminalResult.type;
+    this.body.textContent = "";
+    for (const [label, field, format] of CAMPAIGN_RESULT_LINES) {
+      const dt = this.root.createElement("dt");
+      dt.textContent = label;
+      const dd = this.root.createElement("dd");
+      dd.textContent = format(terminalResult[field]);
+      if ((field === "debtG" && terminalResult.debtG > 0) ||
+          (field === "arrearsG" && terminalResult.arrearsG > 0) ||
+          (field === "terminalOperatingProfitG" && terminalResult.terminalOperatingProfitG < 0)) {
+        dd.classList.add("status-danger");
+      }
+      this.body.append(dt, dd);
+    }
+    this.overlay.classList.remove("hidden");
+    this.overlay.setAttribute("aria-hidden", "false");
+    this.root.documentElement.dataset.modalOpen = "open";
+    this.isOpen = true;
+    this.focusManager.activate({ initialFocus: this.newGameButton });
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.overlay.classList.add("hidden");
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.root.documentElement.dataset.modalOpen = "closed";
+    this.focusManager.deactivate({ returnFocus: false });
+    this.onClose();
   }
 }
 
