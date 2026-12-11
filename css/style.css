@@ -317,7 +317,7 @@ input[type="range"] {
 
 #screen-start {
   justify-content: flex-start;
-  padding: clamp(28px, 7vh, 100px) 20px 32px;
+  padding: clamp(20px, 4.5vh, 72px) 20px 32px;
   border-style: solid;
   border-width: 24px;
   border-image: url("../assets/ui-art/frame-stage.png") 12 / 24px / 0 round;
@@ -327,7 +327,7 @@ input[type="range"] {
     linear-gradient(180deg, #0b0c1250 0%, #0b0c1200 30%, #0b0c1200 70%, #0b0c12c0 100%),
     url("../assets/generated/art/title-scene.png");
   background-size: cover, cover, cover;
-  background-position: center, center, center 62%;
+  background-position: center, center, center 8%;
   background-clip: padding-box;
   image-rendering: pixelated;
   box-shadow: 0 18px 50px #000000aa, 0 0 80px rgba(224, 120, 47, 0.12);
@@ -337,7 +337,7 @@ input[type="range"] {
 /* 픽셀 로고 그림을 보여주고, 글자는 화면 읽기·번역용으로만 남긴다. */
 .title-logo {
   position: relative;
-  width: min(80%, 660px);
+  width: min(70%, 580px, 46vh);
   aspect-ratio: 66 / 23;
   background: url("../assets/ui-art/logo-ko.png") center / contain no-repeat;
   image-rendering: pixelated;
@@ -367,7 +367,7 @@ input[type="range"] {
 }
 
 #screen-start .subtitle {
-  margin: 10px 0 24px;
+  margin: 4px 0 16px;
   padding: 6px 18px;
   color: #f6e8c8;
   font-size: clamp(1rem, 1.3vw, 1.3rem);
@@ -387,7 +387,7 @@ input[type="range"] {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-top: 14px;
+  margin-top: 8px;
   padding: 8px 14px;
   color: #f3e3c3;
   background: rgba(14, 10, 8, 0.78);
