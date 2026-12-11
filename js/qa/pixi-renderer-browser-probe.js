@@ -30,8 +30,13 @@ export async function runPixiRendererBrowserProbe({ root, app }) {
 
   await check("renderer-ready-canvas-contract", () => {
     assert(renderer.ready, "renderer가 ready가 아닙니다.");
-    assert(app.scene.canvas.width === 480 && app.scene.canvas.height === 480, "logical canvas가 480x480이 아닙니다.");
-    return { width: app.scene.canvas.width, height: app.scene.canvas.height };
+    // 창 크기에 맞춘 logical viewport × 정수 렌더 해상도가 canvas backbuffer 크기다.
+    const { width, height } = app.scene.viewport;
+    const resolution = renderer._resolution;
+    assert(Number.isSafeInteger(width) && Number.isSafeInteger(height), "logical viewport가 정수가 아닙니다.");
+    assert(app.scene.canvas.width === width * resolution && app.scene.canvas.height === height * resolution,
+      "canvas backbuffer가 viewport×resolution과 다릅니다.");
+    return { width: app.scene.canvas.width, height: app.scene.canvas.height, viewport: { width, height }, resolution };
   });
 
   let readyTexturePaths = [];
@@ -72,8 +77,10 @@ export async function runPixiRendererBrowserProbe({ root, app }) {
 
   await check("resize-and-idempotent-destroy", () => {
     const before = domainDigest(app);
+    const viewportBefore = app.scene.viewport;
     assert(app.scene.resize() === true, "resize가 실패했습니다.");
-    assert(app.scene.canvas.width === 480 && app.scene.canvas.height === 480, "resize가 logical size를 바꿨습니다.");
+    assert(app.scene.viewport.width === viewportBefore.width && app.scene.viewport.height === viewportBefore.height,
+      "같은 창 크기에서 resize가 viewport를 바꿨습니다.");
     app.hub.stop({ deactivate: true });
     app.scene.destroy();
     app.scene.destroy();

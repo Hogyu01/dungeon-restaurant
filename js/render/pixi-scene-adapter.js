@@ -14,6 +14,11 @@ export class PixiSceneAdapter {
     return this._renderer.canvas;
   }
 
+  /** 창 크기에 맞춘 현재 logical viewport. camera와 InputTransform이 읽는다. */
+  get viewport() {
+    return this._renderer.viewport;
+  }
+
   loadSprite() {
     return this._renderer.loadSprite();
   }

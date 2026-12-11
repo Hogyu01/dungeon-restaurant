@@ -327,6 +327,11 @@ function renderReport(root, report) {
 }
 
 /** Browser integration over the production hub, live DOMRect, Canvas pointer listener, and renderer. */
+/** 렌더러가 창 크기에 맞춘 logical viewport. 렌더러가 없으면 기본 480×480. */
+function liveViewport(hub) {
+  return hub.getViewportSize?.() ?? CAMERA_VIEWPORT_SIZE;
+}
+
 export async function runCameraInputBrowserProbe({ root, hub, baseMap }) {
   hub.stop();
   hub.setMapDefinition(baseMap);
@@ -340,7 +345,7 @@ export async function runCameraInputBrowserProbe({ root, hub, baseMap }) {
       () => {
         hub.reset();
         const state = hub.getState();
-        const expected = deriveCameraTransform({ mapDefinition: baseMap, playerFootLogicalPx: state.player });
+        const expected = deriveCameraTransform({ mapDefinition: baseMap, playerFootLogicalPx: state.player, viewport: liveViewport(hub) });
         assert(JSON.stringify(state.camera.origin) === JSON.stringify(expected.origin), "runtime camera origin이 Player foot에서 파생되지 않았습니다.");
         assert(!Object.hasOwn(hub.getWorldSnapshot(), "camera"), "authoritative World snapshot에 camera가 저장됐습니다.");
         return { origin: state.camera.origin, worldSnapshotCamera: false };
@@ -370,8 +375,8 @@ export async function runCameraInputBrowserProbe({ root, hub, baseMap }) {
             const observed = hub.getState().inputTransform.lastPointerWorld;
             assert(observed, `${size}px pointer event가 World point를 발행하지 않았습니다.`);
             const browserTolerance = Math.max(
-              CAMERA_VIEWPORT_SIZE.width / outbound.rect.width,
-              CAMERA_VIEWPORT_SIZE.height / outbound.rect.height,
+              liveViewport(hub).width / outbound.rect.width,
+              liveViewport(hub).height / outbound.rect.height,
             ) + Number.EPSILON;
             assertNear(observed.x, worldPoint.x, `${size}px browser World X`, browserTolerance);
             assertNear(observed.y, worldPoint.y, `${size}px browser World Y`, browserTolerance);
@@ -392,9 +397,14 @@ export async function runCameraInputBrowserProbe({ root, hub, baseMap }) {
         const point = findPassableBottomRight(baseMap);
         hub.setPlayerPosition(point.x, point.y);
         const state = hub.getState();
-        const expected = deriveCameraTransform({ mapDefinition: baseMap, playerFootLogicalPx: point });
+        const viewport = liveViewport(hub);
+        const expected = deriveCameraTransform({ mapDefinition: baseMap, playerFootLogicalPx: point, viewport });
         assert(JSON.stringify(state.camera.origin) === JSON.stringify(expected.origin), "render runtime camera가 max clamp를 공유하지 않습니다.");
-        assert(state.camera.origin.x === 480 && state.camera.origin.y === 160, "Base max camera origin이 (480,160)이 아닙니다.");
+        // 창 크기에 맞춘 viewport 기준 최대 origin. 480×480이면 (480,160), 식당 전체가 보이면 (0,0)이다.
+        const world = { width: baseMap.width * baseMap.tileSize, height: baseMap.height * baseMap.tileSize };
+        const maxOrigin = { x: Math.max(0, world.width - viewport.width), y: Math.max(0, world.height - viewport.height) };
+        assert(state.camera.origin.x === maxOrigin.x && state.camera.origin.y === maxOrigin.y,
+          `Base max camera origin이 (${maxOrigin.x},${maxOrigin.y})이 아닙니다.`);
         const roundTrip = hub.worldToClient(point.x, point.y);
         assert(roundTrip.ok, "max camera World→client 변환이 실패했습니다.");
         const restored = hub.clientToWorld(roundTrip.client.x, roundTrip.client.y);
@@ -427,8 +437,8 @@ export async function runCameraInputBrowserProbe({ root, hub, baseMap }) {
         assert(detail?.worldPoint, "World pointer event payload가 없습니다.");
         assert(!Object.hasOwn(detail, "clientX") && !Object.hasOwn(detail, "clientY"), "client 좌표가 downstream payload로 누출됐습니다.");
         const browserTolerance = Math.max(
-          CAMERA_VIEWPORT_SIZE.width / outbound.rect.width,
-          CAMERA_VIEWPORT_SIZE.height / outbound.rect.height,
+          liveViewport(hub).width / outbound.rect.width,
+          liveViewport(hub).height / outbound.rect.height,
         ) + Number.EPSILON;
         assertNear(detail.worldPoint.x, worldPoint.x, "event World X", browserTolerance);
         assertNear(detail.worldPoint.y, worldPoint.y, "event World Y", browserTolerance);

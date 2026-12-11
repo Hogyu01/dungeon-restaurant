@@ -210,6 +210,7 @@ export class InputTransform {
     rectAdapter,
     cameraProvider,
     viewport = CAMERA_VIEWPORT_SIZE,
+    viewportProvider = null,
   }) {
     if (!rectAdapter || typeof rectAdapter.read !== "function") {
       throw new TypeError("InputTransform rectAdapter가 필요합니다.");
@@ -219,9 +220,18 @@ export class InputTransform {
     }
     const resolvedViewport = normalizeViewport(viewport);
     if (!resolvedViewport) throw new TypeError("InputTransform viewport가 잘못됐습니다.");
+    if (viewportProvider !== null && typeof viewportProvider !== "function") {
+      throw new TypeError("InputTransform viewportProvider는 함수여야 합니다.");
+    }
     this.rectAdapter = rectAdapter;
     this.cameraProvider = cameraProvider;
-    this.viewport = freezeDeep(resolvedViewport);
+    this.fixedViewport = freezeDeep(resolvedViewport);
+    this.viewportProvider = viewportProvider;
+  }
+
+  /** 창 크기에 따라 바뀌는 viewport를 쓰면 provider 값을, 아니면 생성 때 받은 값을 쓴다. */
+  get viewport() {
+    return (this.viewportProvider && normalizeViewport(this.viewportProvider())) || this.fixedViewport;
   }
 
   clientToWorld(clientX, clientY) {

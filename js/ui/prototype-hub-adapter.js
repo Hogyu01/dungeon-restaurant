@@ -931,6 +931,7 @@ export class PrototypeHubAdapter {
       rectAdapter: this.canvasRectAdapter,
       cameraProvider: () => this.getCameraTransform(),
       viewport: CANVAS_LOGICAL_SIZE,
+      viewportProvider: () => this.getViewportSize(),
     });
 
     this.animationFrame = 0;
@@ -1214,12 +1215,17 @@ export class PrototypeHubAdapter {
     return this.controller.snapshot();
   }
 
+  /** 렌더러가 창 크기에 맞춘 logical viewport. 렌더러가 모르면 기본 480×480이다. */
+  getViewportSize() {
+    return this.scene?.viewport ?? CANVAS_LOGICAL_SIZE;
+  }
+
   getCameraTransform() {
     const world = this.controller.snapshot();
     return deriveCameraTransform({
       mapDefinition: this.mapDefinition,
       playerFootLogicalPx: world.player.footLogicalPx,
-      viewport: CANVAS_LOGICAL_SIZE,
+      viewport: this.getViewportSize(),
     });
   }
 
