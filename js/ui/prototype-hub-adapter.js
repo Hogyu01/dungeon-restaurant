@@ -1267,6 +1267,7 @@ export class PrototypeHubAdapter {
         snapshot,
         guestCatalog: app.guestCatalog,
         serviceClock: this.#serviceClock(snapshot, app, simulationTimeMs),
+        challengeLevel: app.challengeLevel ?? 0,
       });
     }
     this.scene.render({

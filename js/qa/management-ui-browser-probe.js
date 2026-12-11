@@ -30,7 +30,7 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
     app.hub.openPanel(board);
     const headings = [...root.querySelectorAll("#panel-body .panel-section-title")].map((node) => node.textContent);
-    for (const required of ["시장", "계약", "시설", "메뉴", "영업"]) {
+    for (const required of ["시장", "의뢰", "시설", "메뉴", "영업"]) {
       assert(headings.some((heading) => heading.includes(required)), `${required} section이 없습니다.`);
     }
     assert(root.querySelectorAll("#panel-body button").length > 0, "경영 command button이 없습니다.");
@@ -160,6 +160,50 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     return { scrollWidth: root.documentElement.scrollWidth, viewportWidth: root.defaultView.innerWidth };
   });
 
+  await check("challenge-result-picker-and-hud", async () => {
+    // 저장소는 건드리지 않는다: 진행 기록은 메모리에서만 바꿨다가 되돌린다.
+    const savedProgress = app.challengeProgress;
+    const savedLevel = app.challengeLevel;
+    try {
+      app.campaignResultOverlay.open({ type: "VICTORY", cashG: 512, debtG: 0, reputation: 74, arrearsG: 0,
+        terminalOperatingProfitG: 90, day: 14 }, { level: 0, nextLevel: 1, nextRule: "시작 빚 +500G", newlyUnlocked: 1 });
+      const next = root.querySelector("#btn-campaign-result-next");
+      const note = root.querySelector("#campaign-result-challenge");
+      assert(next && !next.classList.contains("hidden") && next.textContent === "도전 1단계 시작", "다음 단계 버튼이 안 보입니다.");
+      assert(note && !note.classList.contains("hidden") && note.textContent.includes("시작 빚 +500G"), "다음 규칙 안내가 없습니다.");
+      assert(root.activeElement === next, "결과 창이 다음 단계 버튼에 focus를 주지 않았습니다.");
+      app.campaignResultOverlay.close();
+      app.campaignResultOverlay.open({ type: "GOAL_NOT_MET", cashG: 40, debtG: 300, reputation: 60, arrearsG: 0,
+        terminalOperatingProfitG: -10, day: 14 }, { level: 2, nextLevel: null, nextRule: null, newlyUnlocked: null });
+      assert(next.classList.contains("hidden") && note.classList.contains("hidden"), "져도 다음 단계가 보입니다.");
+      assert(root.querySelector("#campaign-result-title").textContent.startsWith("도전 2단계"), "결과 제목에 단계가 없습니다.");
+      assert(root.querySelector("#btn-campaign-result-new").textContent === "이 단계 다시", "다시 버튼 문구가 다릅니다.");
+      app.campaignResultOverlay.close();
+
+      app.challengeProgress = { ...savedProgress, activeLevel: 1, highestCleared: 1, best: { 0: { clears: 1 }, 1: { clears: 1 } } };
+      app.renderChallengePicker();
+      const picker = root.querySelector("#challenge-picker");
+      const select = root.querySelector("#challenge-level-select");
+      assert(!picker.classList.contains("hidden"), "깬 기록이 있는데 단계 선택이 안 보입니다.");
+      assert(select.options.length === 3 && select.value === "2", `선택지 ${select.options.length}개, 기본 ${select.value}`);
+      assert(root.querySelector("#challenge-level-rules").textContent.includes("재료값 15%"), "2단계 규칙 문구가 없습니다.");
+      assert(app.selectedChallengeLevel() === 2, "새 게임 단계가 선택값과 다릅니다.");
+
+      app.challengeLevel = 3;
+      // QA 경로에서는 프레임 루프가 멈춰 있을 수 있어 한 번 직접 그린다.
+      app.hub.render();
+      const hudDay = root.querySelector("#hud-day").textContent;
+      assert(hudDay.endsWith("· 도전 3"), `HUD 날짜가 "${hudDay}"입니다.`);
+      return { hudDay, options: select.options.length };
+    } finally {
+      app.campaignResultOverlay.close();
+      app.challengeProgress = savedProgress;
+      app.challengeLevel = savedLevel;
+      app.renderChallengePicker();
+      app.hub.render();
+    }
+  });
+
   const passed = results.filter((result) => result.status === "PASS").length;
   const report = freezeDeep({ status: passed === results.length ? "PASS" : "FAIL", passed, total: results.length, results });
   root.body.dataset.managementUiQa = report.status.toLowerCase();
@@ -169,5 +213,14 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     .filter((result) => result.status === "FAIL")
     .map((result) => `${result.id}:${result.error}`)
     .join("|");
+  // 다른 QA 경로처럼 화면에도 결과를 남긴다(데이터 속성만으로는 사람이 확인하기 어렵다).
+  root.querySelector("#management-ui-qa-report")?.remove();
+  const section = root.createElement("section");
+  section.id = "management-ui-qa-report";
+  section.className = `qa-report qa-report--${report.status.toLowerCase()}`;
+  section.setAttribute("aria-live", "polite");
+  section.textContent = `Management UI: ${report.status} ${report.passed}/${report.total}` +
+    results.filter((result) => result.status === "FAIL").map((result) => ` · ${result.id}: ${result.error}`).join("");
+  root.body.append(section);
   return report;
 }

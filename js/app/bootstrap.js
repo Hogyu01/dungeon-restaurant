@@ -25,6 +25,17 @@ import { registerServiceCleanupSystem } from "../domain/service-cleanup.js";
 import { registerCampaignOutcomeSystem } from "../domain/terminal-result.js";
 import { registerDayInitializationSystem } from "../domain/day-initialization.js";
 import { CampaignManager } from "../domain/campaign.js";
+import {
+  applyChallengeToBalance,
+  applyChallengeToIngredients,
+  beginChallengeRun,
+  CHALLENGE_LEVELS,
+  challengeRules,
+  readChallengeProgress,
+  recordChallengeResult,
+  unlockedChallengeLevel,
+  writeChallengeProgress,
+} from "../domain/challenge.js";
 import { registerGuestFlowSystem } from "../world/guest-flow.js";
 import { registerGuestOutcomeSystem } from "../world/guest-outcomes.js";
 import { createGuestPassabilityGrid } from "../world/passability-grid.js";
@@ -491,6 +502,40 @@ export class AppBootstrap {
     return this.projection.snapshot();
   }
 
+  /**
+   * 한 번이라도 14일을 이기면 시작 화면에 단계 선택이 나온다. 그 전에는 원래대로
+   * 새 게임 버튼만(진행 중일 때) 보인다.
+   */
+  renderChallengePicker(newGameButton = requireElement(this.root, "#btn-new-game")) {
+    const picker = this.root.querySelector("#challenge-picker");
+    const select = this.root.querySelector("#challenge-level-select");
+    const rulesEl = this.root.querySelector("#challenge-level-rules");
+    const progress = this.challengeProgress;
+    const unlocked = progress ? unlockedChallengeLevel(progress) : 0;
+    const showPicker = Boolean(picker && select && progress && progress.highestCleared >= 0);
+    this.selectedChallengeLevel = () => (showPicker ? Number(select.value) : this.challengeLevel ?? 0);
+    newGameButton.classList.toggle("hidden", this.store.runtimePhase === RUNTIME_PHASE.TITLE && !showPicker);
+    newGameButton.textContent = showPicker ? "선택한 단계로 새 게임" : "새 게임";
+    if (!picker) return;
+    picker.classList.toggle("hidden", !showPicker);
+    if (!showPicker) return;
+    select.textContent = "";
+    for (let level = 0; level <= unlocked; level += 1) {
+      const option = this.root.createElement("option");
+      option.value = String(level);
+      const cleared = (progress.best[level]?.clears ?? 0) > 0;
+      option.textContent = level === 0 ? `기본${cleared ? " ✓" : ""}` : `${level}단계${cleared ? " ✓" : ""}`;
+      select.append(option);
+    }
+    select.value = String(Math.min(unlocked, Math.max(progress.activeLevel, progress.highestCleared + 1)));
+    const describe = () => {
+      const rules = challengeRules(Number(select.value));
+      rulesEl.textContent = rules.length === 0 ? "규칙 추가 없음" : `붙는 규칙: ${rules.join(" · ")}`;
+    };
+    select.onchange = describe;
+    describe();
+  }
+
   async #start() {
     const stages = this.#createStages();
     const result = await executeBootPipeline({ stages, projection: this.projection });
@@ -512,7 +557,7 @@ export class AppBootstrap {
       : this.store.runtimePhase === RUNTIME_PHASE.TITLE
         ? "시작하기"
         : "이어하기";
-    newGameButton.classList.toggle("hidden", this.store.runtimePhase === RUNTIME_PHASE.TITLE);
+    this.renderChallengePicker(newGameButton);
     this.shell.errorScreen.clear({ enableStart: true });
     this.root.documentElement.dataset.buildId = this.buildMetadataInput.buildId;
     this.root.documentElement.dataset.featureFlagsEnabled = String(
@@ -674,9 +719,11 @@ export class AppBootstrap {
         const win = this.root.defaultView;
         const requestUrl = new URL(win.location.href);
         const newCampaignRequested = requestUrl.searchParams.get("newGame") === "1";
+        const requestedChallenge = requestUrl.searchParams.get("challenge");
         const consumeNewCampaignRequest = () => {
           if (!newCampaignRequested) return;
           requestUrl.searchParams.delete("newGame");
+          requestUrl.searchParams.delete("challenge");
           win.history.replaceState(null, "", `${requestUrl.pathname}${requestUrl.search}${requestUrl.hash}`);
         };
         let storage;
@@ -694,6 +741,13 @@ export class AppBootstrap {
           );
         }
         this.storageAdapter = new StorageAdapter({ storage });
+        // 도전 단계 기록은 세이브와 따로 남는다. 새 게임이면 요청한 단계(열린 데까지)로 판을 시작한다.
+        this.challengeStorage = storage;
+        this.challengeProgress = readChallengeProgress(storage);
+        if (newCampaignRequested) {
+          this.challengeProgress = beginChallengeRun(this.challengeProgress, requestedChallenge ?? 0);
+          writeChallengeProgress(storage, this.challengeProgress);
+        }
         if (newCampaignRequested) {
           const cleared = this.storageAdapter.clearCampaign();
           if (!cleared.ok) throw Object.assign(new Error(cleared.message), { code: cleared.code });
@@ -764,16 +818,23 @@ export class AppBootstrap {
         const canonicalDocuments = new Map(
           data.accepted.map((entry) => [entry.filename, entry.data]),
         );
-        const ingredientDocument = canonicalDocuments.get("data/ingredients.json");
+        const canonicalIngredientDocument = canonicalDocuments.get("data/ingredients.json");
         const recipeDocument = canonicalDocuments.get("data/recipes.json");
         const facilityDocument = canonicalDocuments.get("data/upgrades.json");
         const eventDocument = canonicalDocuments.get("data/events.json");
-        const balanceDocument = canonicalDocuments.get("data/balance.json");
+        const canonicalBalanceDocument = canonicalDocuments.get("data/balance.json");
         const guestDocument = canonicalDocuments.get("data/guests.json");
-        if (!ingredientDocument || !recipeDocument || !facilityDocument || !eventDocument ||
-            !balanceDocument || !guestDocument) {
+        if (!canonicalIngredientDocument || !recipeDocument || !facilityDocument || !eventDocument ||
+            !canonicalBalanceDocument || !guestDocument) {
           throw new Error("MarketSystem, ContractSystem, Recipe/MenuSystem, ReputationSystem, EventSystem, DayLoopController(DemandSystem) composition에 canonical ingredients/recipes/upgrades/events/balance/guests가 필요합니다.");
         }
+        // 도전 단계는 원본 데이터가 아니라 이번 판에 쓰는 복사본에만 적용한다.
+        this.challengeLevel = this.challengeProgress?.activeLevel ?? 0;
+        const balanceDocument = applyChallengeToBalance(canonicalBalanceDocument, this.challengeLevel);
+        const ingredientDocument = Object.freeze({
+          ...canonicalIngredientDocument,
+          ingredients: applyChallengeToIngredients(canonicalIngredientDocument.ingredients, this.challengeLevel),
+        });
         // Task 33 — ManagementUI가 이름/가격 표시용으로 조회한다(GameStore state가 아니라
         // 정적 catalog 참조라 여기서 한 번만 저장해둔다).
         this.ingredientCatalog = ingredientDocument.ingredients;
@@ -1418,14 +1479,32 @@ export class AppBootstrap {
       body: requireElement(this.root, "#campaign-result-body"),
       closeButton: requireElement(this.root, "#btn-campaign-result-close"),
       newGameButton: requireElement(this.root, "#btn-campaign-result-new"),
-      onNewGame: () => this.startNewCampaign?.(),
+      onNewGame: (level) => this.startNewCampaign?.(level ?? this.challengeProgress?.activeLevel ?? 0),
+      nextLevelButton: this.root.querySelector("#btn-campaign-result-next"),
+      challengeNote: this.root.querySelector("#campaign-result-challenge"),
       onClose: () => canvas.focus({ preventScroll: true }),
     });
     this.showCampaignResult = () => {
       if (this.store.runtimePhase !== RUNTIME_PHASE.TERMINAL) return false;
       const terminalResult = this.store.getSnapshot().campaign.terminalResult;
       if (!terminalResult || this.settlementOverlay?.isOpen) return false;
-      this.campaignResultOverlay.open(terminalResult);
+      if (this.challengeStorage && this.challengeProgress) {
+        const recorded = recordChallengeResult(this.challengeProgress, terminalResult);
+        if (recorded.recorded) {
+          this.challengeProgress = recorded.progress;
+          this.lastChallengeUnlock = recorded.unlockedLevel;
+          writeChallengeProgress(this.challengeStorage, this.challengeProgress);
+        }
+      }
+      const progress = this.challengeProgress;
+      const nextLevel = progress && terminalResult.type === "VICTORY" &&
+        unlockedChallengeLevel(progress) > progress.activeLevel ? progress.activeLevel + 1 : null;
+      this.campaignResultOverlay.open(terminalResult, {
+        level: progress?.activeLevel ?? 0,
+        nextLevel,
+        nextRule: nextLevel === null ? null : CHALLENGE_LEVELS[nextLevel].rule,
+        newlyUnlocked: this.lastChallengeUnlock ?? null,
+      });
       return true;
     };
     this.settingsOverlay = new SettingsOverlay({
@@ -1499,16 +1578,20 @@ export class AppBootstrap {
       this.shell.credits.close();
       this.settingsOverlay.open(settingsButton);
     };
-    this.startNewCampaign = () => {
+    this.startNewCampaign = (level) => {
       const win = this.root.defaultView;
       if (!win) return;
       const url = new URL(win.location.href);
       url.searchParams.delete("qa");
       url.searchParams.set("newGame", "1");
+      const requested = Number.isInteger(level) ? level : this.challengeProgress?.activeLevel ?? 0;
+      if (requested > 0) url.searchParams.set("challenge", String(requested));
+      else url.searchParams.delete("challenge");
       win.location.assign(url.href);
     };
     startButton.addEventListener("click", this.enterPrototype);
-    newGameButton.addEventListener("click", this.startNewCampaign);
+    this.handleNewGameClick = () => this.startNewCampaign(this.selectedChallengeLevel?.() ?? 0);
+    newGameButton.addEventListener("click", this.handleNewGameClick);
     panelCloseButton.addEventListener("click", this.closePanel);
     pauseButton.addEventListener("click", this.togglePause);
     settingsButton.addEventListener("click", this.openSettings);
@@ -1887,7 +1970,7 @@ export class AppBootstrap {
       const pauseButton = this.root.querySelector("#btn-pause");
       const settingsButton = this.root.querySelector("#btn-settings");
       startButton?.removeEventListener("click", this.enterPrototype);
-      newGameButton?.removeEventListener("click", this.startNewCampaign);
+      newGameButton?.removeEventListener("click", this.handleNewGameClick);
       panelCloseButton?.removeEventListener("click", this.closePanel);
       pauseButton?.removeEventListener("click", this.togglePause);
       settingsButton?.removeEventListener("click", this.openSettings);

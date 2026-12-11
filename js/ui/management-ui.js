@@ -145,13 +145,14 @@ export function updateCampaignHud(root, {
   snapshot = null,
   guestCatalog = [],
   serviceClock = null,
+  challengeLevel = 0,
 }) {
   const dayEl = root.querySelector("#hud-day");
   const cashEl = root.querySelector("#hud-cash");
   const debtEl = root.querySelector("#hud-debt");
   const reputationEl = root.querySelector("#hud-reputation");
   const pauseButton = root.querySelector("#btn-pause");
-  if (dayEl) dayEl.textContent = `Day ${day}/${totalDays}`;
+  if (dayEl) dayEl.textContent = challengeLevel > 0 ? `Day ${day}/${totalDays} · 도전 ${challengeLevel}` : `Day ${day}/${totalDays}`;
   if (cashEl) cashEl.textContent = `현금 ${cashG}G`;
   if (debtEl) debtEl.textContent = `부채 ${debtG}G`;
   if (reputationEl) reputationEl.textContent = `평판 ${reputation}/100`;
@@ -512,8 +513,20 @@ const CAMPAIGN_RESULT_LINES = Object.freeze([
  * 캠페인이 끝났을 때(승리·목표 미달·파산) 보여 주는 최종 결과 창. 이전에는 TERMINAL이 돼도
  * 마지막 결산 창을 닫으면 방 화면만 남아 결과를 알 수 없었다.
  */
+/** 결과 창 아래 한 줄: 이기면 다음 단계에 붙는 규칙, 끝까지 깼으면 그 사실. */
+export function challengeResultNote(terminalResult, challenge) {
+  if (!terminalResult || terminalResult.type !== "VICTORY" || !challenge) return null;
+  if (challenge.nextLevel !== null && challenge.nextLevel !== undefined) {
+    const prefix = challenge.newlyUnlocked === challenge.nextLevel ? "새 단계가 열렸어요." : "다음 단계가 열려 있어요.";
+    return `${prefix} 도전 ${challenge.nextLevel}단계에는 "${challenge.nextRule}" 규칙이 더 붙습니다.`;
+  }
+  if (challenge.level >= 5) return "마지막 도전 단계까지 깼어요. 더 높은 단계는 없습니다.";
+  return null;
+}
+
 export class CampaignResultOverlay {
-  constructor({ root, overlay, title, summary, body, closeButton, newGameButton, onNewGame, onClose = () => undefined }) {
+  constructor({ root, overlay, title, summary, body, closeButton, newGameButton, onNewGame, nextLevelButton = null,
+    challengeNote = null, onClose = () => undefined }) {
     for (const [field, value] of Object.entries({ root, overlay, title, summary, body, closeButton, newGameButton })) {
       if (!value) throw new TypeError(`CampaignResultOverlay ${field} 요소가 필요합니다.`);
     }
@@ -524,24 +537,35 @@ export class CampaignResultOverlay {
     this.body = body;
     this.closeButton = closeButton;
     this.newGameButton = newGameButton;
+    this.nextLevelButton = nextLevelButton;
+    this.challengeNote = challengeNote;
     this.onClose = onClose;
     this.isOpen = false;
+    this.challenge = null;
     this._onCloseClick = () => this.close();
-    this._onNewGameClick = () => onNewGame?.();
+    // "새 게임"은 같은 단계를 다시, "다음 단계 도전"은 방금 열린 단계로 시작한다.
+    this._onNewGameClick = () => onNewGame?.(this.challenge?.level ?? 0);
+    this._onNextLevelClick = () => {
+      if (this.challenge?.nextLevel !== null && this.challenge?.nextLevel !== undefined) {
+        onNewGame?.(this.challenge.nextLevel);
+      }
+    };
     this._onBackdropClick = (event) => {
       if (event.target === this.overlay) this.close();
     };
     this.closeButton.addEventListener("click", this._onCloseClick);
     this.newGameButton.addEventListener("click", this._onNewGameClick);
+    this.nextLevelButton?.addEventListener("click", this._onNextLevelClick);
     this.overlay.addEventListener("click", this._onBackdropClick);
     this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => this.close() });
     this.overlay.setAttribute("aria-hidden", "true");
   }
 
-  open(terminalResult) {
+  open(terminalResult, challenge = null) {
     if (!terminalResult) return;
     const copy = CAMPAIGN_RESULT_COPY[terminalResult.type] ?? CAMPAIGN_RESULT_COPY.GOAL_NOT_MET;
-    this.title.textContent = copy.title;
+    this.challenge = challenge;
+    this.title.textContent = challenge?.level > 0 ? `도전 ${challenge.level}단계 · ${copy.title}` : copy.title;
     this.summary.textContent = copy.summary;
     this.overlay.dataset.result = terminalResult.type;
     this.body.textContent = "";
@@ -557,11 +581,22 @@ export class CampaignResultOverlay {
       }
       this.body.append(dt, dd);
     }
+    const note = challengeResultNote(terminalResult, challenge);
+    if (this.challengeNote) {
+      this.challengeNote.textContent = note ?? "";
+      this.challengeNote.classList.toggle("hidden", !note);
+    }
+    const hasNext = challenge?.nextLevel !== null && challenge?.nextLevel !== undefined;
+    if (this.nextLevelButton) {
+      this.nextLevelButton.classList.toggle("hidden", !hasNext);
+      this.nextLevelButton.textContent = hasNext ? `도전 ${challenge.nextLevel}단계 시작` : "";
+    }
+    this.newGameButton.textContent = challenge?.level > 0 ? "이 단계 다시" : "새 게임";
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
     this.isOpen = true;
-    this.focusManager.activate({ initialFocus: this.newGameButton });
+    this.focusManager.activate({ initialFocus: hasNext ? this.nextLevelButton : this.newGameButton });
   }
 
   close() {

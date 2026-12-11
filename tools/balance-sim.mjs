@@ -112,7 +112,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     fixedCostG: overrides.fixedCostG ?? balance.economy.fixedCostG,
     fixedCostGrowthG: overrides.fixedCostGrowthG ?? balance.economy.fixedCostGrowthG,
   };
-  let cashG = balance.campaign.startCashG;
+  let cashG = overrides.startCashG ?? balance.campaign.startCashG;
   let debtG = overrides.startDebtG ?? balance.campaign.startDebtG;
   let reputation = balance.campaign.startReputation;
   const target = balance.campaign.targetReputation;
@@ -136,7 +136,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     const eventDelta = overrides.eventGuestDelta ?? 0;
     const guests = calculateScheduledGuestCount(eventDelta + calculateReputationGuestBonus(reputation) + effects.guests);
     const durationMs = balance.service.durationMs;
-    const patienceMs = balance.service.basePatienceMs + effects.patienceMs;
+    const patienceMs = (overrides.basePatienceMs ?? balance.service.basePatienceMs) + effects.patienceMs;
     const perfectRate = Math.min(0.98, skill.perfectRate + effects.timingMs / 1000);
     const timeoutRate = Math.max(0, skill.timeoutRate - effects.patienceMs / 100_000);
 
