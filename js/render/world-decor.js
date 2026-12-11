@@ -40,6 +40,25 @@ export const ART_PATH = Object.freeze({
   door: "assets/generated/art/door.png",
   doormat: "assets/generated/art/doormat.png",
   sign: "assets/generated/art/sign-construction.png",
+  rugGreen: "assets/generated/art/rug-green.png",
+  rugBlue: "assets/generated/art/rug-blue.png",
+  rugRound: "assets/generated/art/rug-round.png",
+  fireplace: "assets/generated/art/fireplace.png",
+  fire: "assets/generated/art/fire.png",
+  barCounter: "assets/generated/art/bar-counter.png",
+  kegRack: "assets/generated/art/keg-rack.png",
+  stool: "assets/generated/art/stool.png",
+  bookshelf: "assets/generated/art/bookshelf.png",
+  noticeBoard: "assets/generated/art/notice-board.png",
+  shieldSwords: "assets/generated/art/shield-swords.png",
+  antlers: "assets/generated/art/antlers.png",
+  firewood: "assets/generated/art/firewood.png",
+  chalkboard: "assets/generated/art/chalkboard.png",
+  fern: "assets/generated/art/fern.png",
+  tableItems: "assets/generated/art/table-items.png",
+  emotes: "assets/generated/art/emotes.png",
+  cat: "assets/generated/art/cat.png",
+  barrelTable: "assets/generated/art/barrel-table.png",
 });
 
 export const WORLD_ART_ASSET_IDS = Object.freeze([
@@ -48,18 +67,52 @@ export const WORLD_ART_ASSET_IDS = Object.freeze([
   "decor.rug", "decor.window", "decor.torch", "decor.banner", "decor.shelf", "decor.barrel", "decor.crate",
   "decor.sack", "decor.plant", "decor.chair", "decor.door", "decor.doormat", "decor.sign_construction",
   "decor.hanging_pots", "decor.candle", "light.glow", "light.vignette", "ui.order_bubble",
+  "decor.rug_green", "decor.rug_blue", "decor.rug_round", "decor.fireplace", "decor.fire", "decor.bar_counter",
+  "decor.keg_rack", "decor.stool", "decor.bookshelf", "decor.notice_board", "decor.shield_swords", "decor.antlers",
+  "decor.firewood", "decor.chalkboard", "decor.fern", "decor.table_items", "ui.emotes", "decor.cat",
+  "decor.barrel_table",
 ]);
+
+/** table-items.png 16×16 칸 번호. */
+export const TABLE_ITEM = Object.freeze({ MUG: 0, BREAD: 1, WINE: 2, SOUP: 3, DICE: 4, VASE: 5 });
+/** emotes.png 16×16 칸 번호. */
+export const EMOTE = Object.freeze({ HEART: 0, ANGRY: 1, NOTE: 2, SWEAT: 3, SPARKLE: 4 });
+/** cat.png 24×16 칸: 0~1 자는 숨, 2~3 앉아 꼬리. */
+export const CAT_FRAME = Object.freeze({ width: 24, height: 16, sleep: Object.freeze([0, 1]), sit: Object.freeze([2, 3]) });
+export const FIRE_FRAME = Object.freeze({ width: 24, height: 22, count: 3 });
 
 /** 주방 돌바닥 구역(타일, 끝 포함). 설비가 놓인 위쪽 왼편이다. */
 export const KITCHEN_TILES = Object.freeze({ x0: 1, y0: 1, x1: 12, y1: 4 });
 
-/** 식당 홀 러그(타일 단위 사각형). 테이블 두 줄 밑에 하나씩 깐다. */
+/**
+ * 식당 홀 러그(타일 단위 사각형). 테이블마다 색과 모양을 달리해 같은 줄이 복사한 듯 보이지 않게
+ * 한다. art가 rugRound면 원본 크기(3×2칸) 그대로, 나머지는 9칸 분할로 늘려 깐다.
+ */
 export const RUGS = Object.freeze([
-  Object.freeze({ x: 13.25, y: 5.25, width: 14.5, height: 3.5 }),
-  Object.freeze({ x: 13.25, y: 10.25, width: 14.5, height: 3.5 }),
+  Object.freeze({ art: "rug", x: 13.5, y: 5.25, width: 4, height: 2.5 }),
+  Object.freeze({ art: "rugGreen", x: 18.5, y: 5.25, width: 4, height: 2.5 }),
+  Object.freeze({ art: "rugBlue", x: 23.5, y: 5.25, width: 4, height: 2.5 }),
+  Object.freeze({ art: "rugBlue", x: 13.5, y: 10.25, width: 4, height: 2.5 }),
+  Object.freeze({ art: "rug", x: 23.5, y: 10.25, width: 4, height: 2.5 }),
+  // 벽난로 앞 둥근 러그(고양이 자리)와 아래쪽 놀이 탁자 밑 러그
+  Object.freeze({ art: "rugRound", x: 19.5, y: 2, width: 3, height: 2 }),
+  Object.freeze({ art: "rugGreen", x: 16.5, y: 14.5, width: 4, height: 2.5 }),
   // 입구 문(3, 19)에서 홀로 이어지는 긴 깔개. 손님이 들어오는 길을 눈으로 보여 준다.
-  Object.freeze({ x: 2.5, y: 11, width: 2, height: 7 }),
+  Object.freeze({ art: "rug", x: 2.5, y: 11, width: 2, height: 7 }),
 ]);
+
+/**
+ * 손님 테이블마다 다른 차림: 위에 올린 소품(table-items 칸 번호), 촛불 여부, 의자 종류.
+ * 테이블 objectId로 찾는다. 없는 테이블은 기본 차림(촛불·의자)을 쓴다.
+ */
+export const TABLE_DRESSING = Object.freeze({
+  "table.01": Object.freeze({ items: [TABLE_ITEM.MUG, TABLE_ITEM.BREAD], candle: true, seat: "chair" }),
+  "table.02": Object.freeze({ items: [TABLE_ITEM.SOUP, TABLE_ITEM.VASE], candle: false, seat: "stool" }),
+  "table.03": Object.freeze({ items: [TABLE_ITEM.WINE], candle: true, seat: "chair" }),
+  "table.04": Object.freeze({ items: [TABLE_ITEM.DICE, TABLE_ITEM.MUG], candle: true, seat: "stool" }),
+  "table.05": Object.freeze({ items: [TABLE_ITEM.BREAD, TABLE_ITEM.WINE], candle: false, seat: "chair" }),
+  "table.06": Object.freeze({ items: [TABLE_ITEM.VASE, TABLE_ITEM.SOUP], candle: true, seat: "chair" }),
+});
 
 const WARM = 0xff9a3c;
 const FIRE = 0xff6a20;
@@ -68,23 +121,33 @@ const CANDLE = 0xffc060;
 
 export const DECOR = Object.freeze({
   wall: Object.freeze([
+    // 주방 벽
     { art: "shelf", x: 1 },
     { art: "hangingPots", x: 5 },
     { art: "torch", x: 7 },
     { art: "shelf", x: 10 },
-    { art: "torch", x: 12.5 },
-    { art: "window", x: 15 },
+    { art: "torch", x: 12.25 },
+    // 홀 벽: 창·사냥 기념품·횃불·(벽난로)·깃발·방패. 벽난로와 책장은 solid에 있다.
+    { art: "window", x: 14 },
+    { art: "antlers", x: 15.75 },
     { art: "torch", x: 17.5 },
-    { art: "window", x: 20 },
-    { art: "banner", x: 22.5 },
-    { art: "window", x: 25 },
-    { art: "torch", x: 27.5 },
+    { art: "banner", x: 23 },
+    { art: "torch", x: 24.5 },
+    { art: "window", x: 25.75 },
+    { art: "shieldSwords", x: 27 },
   ]),
   floor: Object.freeze([
     { art: "crate", x: 1, y: 3 },
     { art: "sack", x: 12, y: 2 },
+    // 주방: 설비 사이 빈 벽 쪽 칸과 아래쪽 가장자리
+    { art: "firewood", x: 3.5, y: 1 },
+    { art: "barrel", x: 6.5, y: 1 },
+    { art: "sack", x: 9.25, y: 1 },
+    { art: "crate", x: 10, y: 1 },
+    { art: "barrel", x: 12, y: 4 },
+    { art: "sack", x: 1, y: 4 },
     { art: "plant", x: 13, y: 1 },
-    { art: "plant", x: 28, y: 1 },
+    { art: "fern", x: 19, y: 1 },
     { art: "barrel", x: 1, y: 7 },
     { art: "barrel", x: 1, y: 8 },
     { art: "sack", x: 1, y: 9 },
@@ -94,8 +157,10 @@ export const DECOR = Object.freeze({
     { art: "crate", x: 1, y: 13 },
     { art: "barrel", x: 1, y: 14 },
     { art: "plant", x: 12, y: 18 },
+    { art: "fern", x: 14, y: 18 },
     { art: "barrel", x: 20, y: 18 },
     { art: "sack", x: 21, y: 18 },
+    { art: "firewood", x: 23, y: 18 },
     { art: "doormat", x: 3, y: 18, flat: true },
     // 닫힌 확장 구역(타일 26~28, 14~18): 공사 중인 창고처럼 보이게 쌓아 둔다.
     { art: "crate", x: 26, y: 15 },
@@ -105,15 +170,53 @@ export const DECOR = Object.freeze({
     { art: "crate", x: 26, y: 18 },
     { art: "sack", x: 28, y: 18 },
   ]),
+  /**
+   * 캐릭터와 앞뒤가 바뀌는 큰 가구. 발 밑(foot) 좌표로 세우고 entity 층에서 y로 정렬한다.
+   * 벽난로·책장·카운터·술통 선반·술통 탁자는 맵 데이터(decor.*)에서 길도 막는다.
+   * x·y는 타일 좌표이고, footY는 그림 바닥이 닿는 타일 행의 아래 끝이다.
+   */
+  solid: Object.freeze([
+    { art: "fireplace", x: 21, footY: 2 },
+    { art: "firewood", x: 22.5, footY: 2 },
+    { art: "bookshelf", x: 28.5, footY: 2 },
+    { art: "kegRack", x: 7, footY: 7 },
+    { art: "barCounter", x: 7.5, footY: 9 },
+    { art: "stool", x: 6.5, footY: 10.1 },
+    { art: "stool", x: 7.5, footY: 10.1 },
+    { art: "stool", x: 8.5, footY: 10.1 },
+    { art: "chalkboard", x: 10, footY: 9.6 },
+    { art: "stool", x: 19.9, footY: 4 },
+    { art: "stool", x: 22.1, footY: 4 },
+    // 아래쪽 술통 탁자(손님 자리 아님): 주사위 놀이를 하다 만 자리와 스툴 둘
+    { art: "barrelTable", x: 18.5, footY: 16.1 },
+    { art: "stool", x: 17.2, footY: 16.5 },
+    { art: "stool", x: 19.8, footY: 16.5 },
+    { art: "chalkboard", x: 5.6, footY: 17.6 },
+    { art: "noticeBoard", x: 9.5, footY: 18.2 },
+  ]),
+  /** 식당 고양이: 벽난로 앞 러그에서 잔다. */
+  cat: Object.freeze({ x: 21, y: 3.35, pose: "sleep" }),
   /** 아래쪽 벽(캡 타일) 위에 그리는 문. 손님 입구(타일 2~4, 18행)와 맞춘다. */
   doors: Object.freeze([{ art: "door", x: 3, y: 19 }]),
   lights: Object.freeze([
-    ...[7, 12.5, 17.5, 27.5].map((x) => ({ x: x + 0.5, y: 0.3, color: WARM, radius: 4.6, strength: 0.55 })),
+    ...[7, 12.25, 17.5, 24.5].map((x) => ({ x: x + 0.5, y: 0.3, color: WARM, radius: 4.2, strength: 0.55 })),
     { x: 5.5, y: 2.5, color: FIRE, radius: 3.4, strength: 0.5, pulse: true },
-    ...[15, 20, 25].map((x) => ({ x: x + 0.5, y: 0.6, color: MOON, radius: 2.4, strength: 0.18 })),
-    // 홀 아래쪽이 너무 어둡지 않게 깔아 주는 은은한 난롯빛(반사광).
-    { x: 9, y: 15.5, color: WARM, radius: 7, strength: 0.14 },
-    { x: 21, y: 16.5, color: WARM, radius: 6, strength: 0.1 },
+    // 벽난로: 가장 크고 따뜻한 빛 웅덩이. 천천히 숨 쉬듯 밝아졌다 어두워진다.
+    { x: 21, y: 1.9, color: FIRE, radius: 6.5, strength: 0.7, pulse: true },
+    { x: 21, y: 3.2, color: WARM, radius: 3.2, strength: 0.35, pulse: true },
+    ...[14, 25.75].map((x) => ({ x: x + 0.5, y: 0.6, color: MOON, radius: 2.4, strength: 0.18 })),
+    // 술 카운터 위 등불
+    { x: 7.5, y: 7.6, color: CANDLE, radius: 3.4, strength: 0.42 },
+    // 아래쪽 술통 탁자 위 등불
+    { x: 18.6, y: 15.2, color: CANDLE, radius: 2.6, strength: 0.38 },
+    // 홀 아래쪽이 너무 어둡지 않게 깔아 주는 은은한 반사광.
+    { x: 9, y: 15.5, color: WARM, radius: 7, strength: 0.12 },
+    { x: 22, y: 16.5, color: WARM, radius: 6, strength: 0.1 },
   ]),
-  candleLight: Object.freeze({ color: CANDLE, radius: 1.9, strength: 0.32 }),
+  candleLight: Object.freeze({ color: CANDLE, radius: 2.2, strength: 0.4 }),
+  /**
+   * 곱하기(multiply) 조명판의 바탕 밝기. 빛이 닿지 않는 곳은 이 색으로 어두워지고, 등불·촛불·
+   * 벽난로 주변만 원래 밝기로 돌아온다. 캐릭터가 묻히지 않게 너무 어둡게 하지 않는다.
+   */
+  ambient: 0xa898a8,
 });
