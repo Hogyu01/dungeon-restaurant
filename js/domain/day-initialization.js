@@ -70,6 +70,12 @@ function validatePayload(payload) {
   return isPlainRecord(payload) ? validationSuccess() : failure("INVALID_DAY_INITIALIZATION_PAYLOAD");
 }
 
+/** 그날 고정비. 1일차는 기본값이고, 하루 지날 때마다 fixedCostGrowthG씩 오른다. */
+export function calculateDailyFixedCostG(economyBalance, day) {
+  const growthG = economyBalance.fixedCostGrowthG ?? 0;
+  return economyBalance.fixedCostG + growthG * (day - 1);
+}
+
 export function planDayInitialization({
   runtimePhase, campaign, market, contracts, events, rng, idCounters, recipes,
 }, configuration) {
@@ -85,16 +91,17 @@ export function planDayInitialization({
     ingredients: configuration.ingredients,
     purchaseLimitQuantity: configuration.balance.market.defaultPurchaseLimitQuantity,
   });
+  const fixedCostG = calculateDailyFixedCostG(configuration.balance.economy, nextDay);
   const contractGeneration = generateDailyContractOffers({
     rngState: marketGeneration.rngState,
     day: nextDay,
     ingredients: configuration.ingredients,
     configuration: configuration.balance.contract,
-    fixedCostG: configuration.balance.economy.fixedCostG,
+    fixedCostG,
   });
   const mergedContracts = createContractState({
     day: nextDay,
-    fixedCostG: configuration.balance.economy.fixedCostG,
+    fixedCostG,
     offers: contractGeneration.contracts.offers,
     contracts: contracts.contracts,
   });

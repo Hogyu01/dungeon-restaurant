@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// 밸런스 규칙 검증. 순수 규칙 함수를 확인하고, 시뮬레이터로 지배 전략과 승리 시점을 본다.
+// 숫자를 바꿨다가 "한 요리만 팔면 이긴다"로 돌아가면 여기서 걸린다.
+import { calculateSalePriceG, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direct-service.js";
+import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
+import { loadContent, runMatrix } from "./balance-sim.mjs";
+
+const results = [];
+function check(name, fn) {
+  try {
+    const detail = fn();
+    results.push({ name, ok: true });
+    console.log(`PASS  ${name}${detail ? ` (${detail})` : ""}`);
+  } catch (error) {
+    results.push({ name, ok: false });
+    console.log(`FAIL  ${name} — ${error.message}`);
+  }
+}
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+const content = await loadContent();
+
+check("repeat-sale-price-drops-after-variety-limit", () => {
+  const limit = DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe;
+  for (let prior = 0; prior < limit; prior += 1) {
+    assert(calculateSalePriceG({ menuPriceG: 70, priorSameRecipeSalesToday: prior }) === 70,
+      `${prior + 1}번째 판매는 제값이어야 합니다.`);
+  }
+  const reduced = calculateSalePriceG({ menuPriceG: 70, priorSameRecipeSalesToday: limit });
+  assert(reduced === Math.floor((70 * DIRECT_SERVICE_DEFAULTS.repeatSalePriceBp) / 10_000),
+    `한도 뒤 판매 값이 ${reduced}G입니다.`);
+  assert(reduced < 70, "한도 뒤 판매가 깎이지 않았습니다.");
+  return `4번째부터 70G → ${reduced}G`;
+});
+
+check("variety-card-extends-full-price", () => {
+  const limit = DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe;
+  const price = calculateSalePriceG({
+    menuPriceG: 70,
+    priorSameRecipeSalesToday: limit,
+    upgradeEffects: { varietyLimitBonus: 1 },
+  });
+  assert(price === 70, "단골 메뉴 카드가 제값 한도를 늘리지 않았습니다.");
+});
+
+check("daily-fixed-cost-grows", () => {
+  const economy = content.balance.economy;
+  const day1 = calculateDailyFixedCostG(economy, 1);
+  const day14 = calculateDailyFixedCostG(economy, 14);
+  assert(day1 === economy.fixedCostG, "1일차 고정비가 기본값이 아닙니다.");
+  assert(day14 === economy.fixedCostG + economy.fixedCostGrowthG * 13, "14일차 고정비 계산이 다릅니다.");
+  assert(day14 > day1, "고정비가 오르지 않습니다.");
+  return `1일차 ${day1}G, 14일차 ${day14}G`;
+});
+
+const rows = runMatrix(content, { seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+const byKey = new Map();
+for (const row of rows) {
+  const key = `${row.skill}:${row.menuStrategy}`;
+  const list = byKey.get(key) ?? [];
+  list.push(row);
+  byKey.set(key, list);
+}
+function summary(skill, menu) {
+  const list = byKey.get(`${skill}:${menu}`);
+  const avg = (values) => {
+    const present = values.filter((value) => value !== null);
+    return present.length === 0 ? null : present.reduce((a, b) => a + b, 0) / present.length;
+  };
+  return {
+    winRate: avg(list.map((row) => row.winRate)),
+    debtClearedDay: avg(list.map((row) => row.debtClearedDay)),
+    finalCashG: avg(list.map((row) => row.finalCashG)),
+  };
+}
+
+check("no-single-dish-dominance", () => {
+  for (const skill of ["casual", "steady", "expert"]) {
+    const single = summary(skill, "single");
+    const topTwo = summary(skill, "topTwo");
+    assert(single.finalCashG < topTwo.finalCashG,
+      `${skill}: 한 요리만 파는 쪽(${Math.round(single.finalCashG)}G)이 두 요리(${Math.round(topTwo.finalCashG)}G)보다 돈을 더 법니다.`);
+    assert(single.winRate <= topTwo.winRate, `${skill}: 한 요리만 파는 쪽 승률이 더 높습니다.`);
+  }
+});
+
+check("steady-player-wins-late", () => {
+  const steady = summary("steady", "topTwo");
+  assert(steady.winRate >= 0.8, `익숙한 플레이어 승률이 ${steady.winRate}입니다.`);
+  assert(steady.debtClearedDay >= 9, `빚을 ${steady.debtClearedDay.toFixed(1)}일차에 다 갚아 뒤쪽 날이 비어 있습니다.`);
+  return `승률 ${Math.round(steady.winRate * 100)}%, 빚 청산 ${steady.debtClearedDay.toFixed(1)}일차`;
+});
+
+check("casual-player-can-win-but-not-always", () => {
+  const strategies = ["single", "rotate", "topTwo"].map((menu) => summary("casual", menu));
+  const best = Math.max(...strategies.map((entry) => entry.winRate));
+  const worst = Math.min(...strategies.map((entry) => entry.winRate));
+  assert(best >= 0.5, `처음 하는 사람이 가장 좋은 전략으로도 ${Math.round(best * 100)}%만 이깁니다.`);
+  assert(worst < 1, "처음 하는 사람이 어떤 전략으로도 다 이깁니다.");
+  return `최고 ${Math.round(best * 100)}%, 최저 ${Math.round(worst * 100)}%`;
+});
+
+const passed = results.filter((result) => result.ok).length;
+console.log(`Balance validation: ${passed === results.length ? "PASS" : "FAIL"} (${passed}/${results.length})`);
+process.exit(passed === results.length ? 0 : 1);

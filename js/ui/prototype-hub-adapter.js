@@ -278,7 +278,8 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   const varietyLimit = DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
   bodyEl.append(el("p", {
     className: "panel-service-guide day-rules-guide",
-    textContent: `${expectedGuests === null ? "" : `오늘 손님 약 ${expectedGuests}명 · `}같은 요리는 하루 ${varietyLimit}번까지만 평판이 올라요`,
+    textContent: `${expectedGuests === null ? "" : `오늘 손님 약 ${expectedGuests}명 · `}같은 요리는 하루 ${varietyLimit}번까지만 제값을 받고 평판이 올라요` +
+      `${Number.isSafeInteger(snapshot.contracts?.fixedCostG) ? ` · 오늘 고정비 ${snapshot.contracts.fixedCostG}G` : ""}`,
   }));
   if (ownedCards.length > 0) {
     bodyEl.append(el("p", {

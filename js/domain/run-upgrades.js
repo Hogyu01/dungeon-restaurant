@@ -53,7 +53,7 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
   {
     cardId: "card.regular_menu",
     displayName: "단골 메뉴판",
-    description: "같은 요리를 하루 1번 더 팔아도 평판이 올라요.",
+    description: "같은 요리를 하루 1번 더 제값에 팔고 평판도 올라요.",
     effect: { type: RUN_UPGRADE_EFFECT.VARIETY_LIMIT_BONUS, value: 1 },
     maxStacks: 3,
   },
