@@ -13,6 +13,7 @@ import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js"
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_JUDGMENT, COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
 import { RECIPE_TEXTURE_PATH } from "../render/carried-overlay.js";
+import { daylightFor } from "../render/daylight.js";
 import { RUNTIME_PHASE } from "../domain/timer-state.js";
 import { timerZeroStableId } from "../domain/timer-system.js";
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -1466,6 +1467,9 @@ export class PrototypeHubAdapter {
    */
   presentationServedGuestIds = new Set();
 
+  /** QA·스토어 장면이 하루의 빛(0 아침 ~ 1 밤)을 고정할 때만 쓰는 표시 전용 값. null이면 영업 시계를 따른다. */
+  presentationDaylight = null;
+
   constructor({
     scene,
     panelOverlay,
@@ -1874,9 +1878,11 @@ export class PrototypeHubAdapter {
     const app = this.getApp();
     const simulationTimeMs = app?.scheduler?.simulationTimeMs ?? 0;
     let runtimeSnapshot = null;
+    let daylight = null;
     if (app?.store) {
       const snapshot = app.store.getSnapshot();
       runtimeSnapshot = snapshot;
+      const serviceClock = this.#serviceClock(snapshot, app, simulationTimeMs);
       this.#syncGuestOrderTargets(snapshot);
       this.#refreshServicePanel(snapshot);
       updateCampaignHud(this.root, {
@@ -1888,9 +1894,12 @@ export class PrototypeHubAdapter {
         paused: snapshot.runtimePhase === RUNTIME_PHASE.PAUSED,
         snapshot,
         guestCatalog: app.guestCatalog,
-        serviceClock: this.#serviceClock(snapshot, app, simulationTimeMs),
+        serviceClock,
         challengeLevel: app.challengeLevel ?? 0,
       });
+      daylight = Number.isFinite(this.presentationDaylight)
+        ? this.presentationDaylight
+        : daylightFor({ phase: snapshot.runtimePhase, serviceClock });
     }
     const guests = this.#buildGuestRenderList();
     this.scene.render({
@@ -1912,6 +1921,7 @@ export class PrototypeHubAdapter {
         : null,
       vfxEvents: app?.vfxSystem ? app.vfxSystem.update(simulationTimeMs) : [],
       stations: runtimeSnapshot ? this.#stationState(runtimeSnapshot, simulationTimeMs) : null,
+      daylight,
       simulationTimeMs,
       // 산 시설·장식은 방에 보인다. 창이 열려 있는 동안 산 것은 창을 닫을 때 반짝이며 나타난다.
       growth: runtimeSnapshot ? this.#growthIds(runtimeSnapshot) : null,

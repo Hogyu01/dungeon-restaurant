@@ -12,6 +12,9 @@
 // &freezeFx=<ms> holds the gather/cook effects (pot drops, result pop, flying icons) that far in, for QA shots.
 // incident and treasure take an optional &pick=<incidentId> or &pick=<cardId>,<cardId>,<cardId> to show other content.
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
+// &daylight=<0..1|morning|afternoon|evening|night> holds the room's time-of-day light there (presentation only,
+// the service clock runs as usual); without it the light follows the clock (planning is morning).
+// &stand=fireplace puts the cook in front of the dining-room fireplace once the room has filled.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -149,6 +152,9 @@ async function setUpScene({ root, app, scene }) {
   }
   // Store shots stay clean: first-day hints are turned off unless &hints=1 asks for them
   // (used for onboarding evidence shots). The flag lives in settings storage, not the save.
+  // The room (and its hub) exists once the game has started, so hold the light only now.
+  const daylight = showcaseDaylight(root);
+  if (daylight !== null && app.hub) app.hub.presentationDaylight = daylight;
   const keepHints = new URLSearchParams(root.defaultView?.location?.search ?? "").get("hints") === "1";
   if (!keepHints) app.onboardingHints?.skipAll();
   if (scene === "title") {
@@ -264,6 +270,18 @@ async function setUpScene({ root, app, scene }) {
   // The software renderer used for captures runs the day slowly, so skip ahead half a second at a
   // time until several guests are seated at once, then give their arrival lines a moment.
   const seatedGuests = room ? await fillRoom(root, app, 4) : null;
+  // &stand=fireplace moves the cook in front of the dining-room fireplace (lighting QA: its warm light on a character).
+  if (room && searchParam(root, "stand") === "fireplace") {
+    for (const [tx, ty] of [[21, 4.7], [21, 5.2], [20.5, 5.6], [21, 6]]) {
+      try {
+        app.hub.setPlayerPosition(tx * 32, ty * 32);
+        break;
+      } catch {
+        // That spot is blocked by furniture; try the next one.
+      }
+    }
+    await wait(root, 400);
+  }
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   // The hearth only needs one order to cook.
@@ -295,6 +313,16 @@ async function setUpScene({ root, app, scene }) {
     clockPaused: app.simulationLoop?.clock.paused ?? null,
     activeOrders: Number(root.querySelector("#hud-order-count")?.textContent ?? 0),
   };
+}
+
+const NAMED_DAYLIGHT = Object.freeze({ morning: 0, afternoon: 0.25, evening: 0.62, dusk: 0.82, night: 1 });
+
+function showcaseDaylight(root) {
+  const value = searchParam(root, "daylight");
+  if (value === null || value === "") return null;
+  if (value in NAMED_DAYLIGHT) return NAMED_DAYLIGHT[value];
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(0, Math.min(1, number)) : null;
 }
 
 function searchParam(root, name) {
