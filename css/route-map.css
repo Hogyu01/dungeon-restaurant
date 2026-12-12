@@ -458,6 +458,164 @@
   font-size: 0.92rem;
 }
 
+/* ---- 계획한 길: 마우스·포커스를 올린 칸까지 갈 길(금빛 실선), 나머지 앞날 칸은 조금 물러난다. */
+.route-line.is-planned {
+  stroke: #e0a020;
+  stroke-width: 7;
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 3px rgba(255, 214, 120, 0.9));
+}
+
+#route-map-overlay .route-node.is-planned {
+  box-shadow: 0 0 0 2px #2b1a10, 0 0 0 6px #f2c35a, 0 0 14px 5px rgba(255, 205, 90, 0.7);
+}
+
+#route-map-overlay .route-map-board[data-planning="true"] .route-node:not(.is-planned):not(.is-taken):not(.is-current):not(.is-selected):not(.is-past) {
+  opacity: 0.62;
+}
+
+/* 내 카드가 켜지는 칸: 오른쪽 위 작은 금빛 방패(숫자 = 켜지는 카드 수), 벌점만 있으면 빨강 느낌표. */
+.route-node-synergy {
+  position: absolute;
+  top: -0.45rem;
+  right: -0.55rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 3px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #2b1a10;
+  border-radius: 4px;
+  background: #f0b44a;
+  color: #2b1a10;
+  font-family: var(--font-pixel);
+  font-size: 0.875rem;
+  line-height: 1;
+  box-shadow: 0 2px 0 rgba(43, 26, 16, 0.4);
+  pointer-events: none;
+}
+
+/* 숫자는 오늘 고를 수 있는 칸, 고른 칸, 계획한 길 위에서만 보인다(모든 칸에 붙으면 읽히지 않는다). */
+#route-map-overlay .route-node:not(.is-reachable):not(.is-planned):not(.is-selected):not(.is-current) .route-node-synergy {
+  display: none;
+}
+
+.route-node-synergy.is-bad {
+  background: #d9534a;
+  color: #fff3e0;
+}
+
+/* 칸 설명: 내 카드, 길 요약 */
+.route-detail-owned,
+.route-detail-plan {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(201, 154, 62, 0.3);
+}
+
+.route-detail-owned ul,
+.route-detail-plan ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-detail-owned li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid #5b8f3a;
+  background: rgba(70, 120, 40, 0.22);
+  color: #d9f0c4;
+  font-size: 0.9rem;
+}
+
+.route-detail-owned li.is-bad {
+  border-color: #b4483f;
+  background: rgba(150, 50, 40, 0.25);
+  color: #ffd0c4;
+}
+
+.route-detail-owned li.is-grows {
+  border-color: #c99a3e;
+  background: rgba(201, 154, 62, 0.18);
+  color: #ffe3a8;
+}
+
+.route-detail-owned li.is-more {
+  border-style: dashed;
+  color: var(--color-text-muted);
+}
+
+.route-detail-owned-icon {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.route-detail-plan li {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 4px;
+  padding: 3px 7px 3px 3px;
+  background: rgba(10, 7, 6, 0.45);
+  border: 1px solid rgba(201, 154, 62, 0.35);
+}
+
+.route-detail-plan .route-detail-icon {
+  --route-icon: 1.7rem;
+  grid-row: 1 / span 2;
+}
+
+.route-detail-plan b {
+  color: #ffe08a;
+  font-family: var(--font-pixel);
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.route-detail-plan small {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  line-height: 1.1;
+}
+
+.route-detail-plan li[data-category="calm"] b { color: #b7e39a; }
+.route-detail-plan li[data-category="busy"] b,
+.route-detail-plan li[data-category="elite"] b { color: #f4a46a; }
+
+.route-detail-plan.is-path .route-detail-subhead { color: #ffd98a; }
+
+/* 이어지는 길은 한 줄로(칸 설명이 길어져도 "이 길로 간다"가 밀려나지 않게). */
+.route-detail-next ul {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+/* 칸 설명이 길어지면(작은 화면) 서로 겹치지 않고 패널 안에서 내려 읽는다. "이 길로 간다"는 늘 아래에 보인다. */
+.route-map-detail {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.route-map-detail > * {
+  flex-shrink: 0;
+}
+
+.route-map-detail > .route-detail-go {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 -8px 10px rgba(14, 9, 7, 0.85);
+}
+
 @media (max-width: 900px) {
   .route-map-body {
     grid-template-columns: 1fr;

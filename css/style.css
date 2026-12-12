@@ -2650,15 +2650,52 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
   line-height: 1.2;
 }
 
-.hud-relic::after {
-  content: attr(data-tip);
+/* 오늘 조건: 켜짐은 초록 불빛과 작은 등불, 꺼짐은 흐리게, 벌점은 빨간 불빛. */
+.hud-relic[data-state="on"] {
+  box-shadow: 0 0 0 1px #8cc66f, 0 0 10px rgba(140, 198, 111, 0.8);
+}
+
+.hud-relic[data-state="warn"] {
+  box-shadow: 0 0 0 1px #e2524a, 0 0 10px rgba(226, 82, 74, 0.75);
+}
+
+.hud-relic[data-state="off"] .hud-relic-icon {
+  filter: grayscale(0.85) brightness(0.7);
+  opacity: 0.6;
+}
+
+.hud-relic[data-state="off"] {
+  border-style: dashed;
+}
+
+.hud-relic-lamp {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #140c0a;
+  border-radius: 50%;
+  background: #a8e27f;
+  box-shadow: 0 0 6px rgba(168, 226, 127, 0.95);
+}
+
+.hud-relic[data-state="warn"] .hud-relic-lamp {
+  background: #ff7a6a;
+  box-shadow: 0 0 6px rgba(255, 122, 106, 0.95);
+}
+
+/* 툴팁(마우스를 올리거나 Tab으로 포커스): 이름 · 오늘 상태 · 효과 · 조건마다 ●켜짐 ◐접시마다 ○꺼짐 */
+.hud-relic-tip {
   position: absolute;
   top: calc(100% + 8px);
   left: 50%;
   z-index: 40;
+  display: grid;
+  gap: 4px;
   width: max-content;
-  max-width: 300px;
-  padding: 7px 10px;
+  max-width: 320px;
+  padding: 8px 10px;
   transform: translateX(-50%);
   background: #1a120d;
   border: 2px solid #c99a3e;
@@ -2676,11 +2713,56 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
   transition: opacity 0.12s ease;
 }
 
-.hud-relic:hover::after,
-.hud-relic:focus-visible::after {
+.hud-relic:hover .hud-relic-tip,
+.hud-relic:focus-visible .hud-relic-tip,
+.hud-relic.is-tip-open .hud-relic-tip {
   opacity: 1;
   visibility: visible;
 }
+
+.hud-relic-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-relic-tip-name {
+  color: #ffe2a4;
+  font-weight: 700;
+}
+
+.hud-relic[data-rarity="rare"] .hud-relic-tip-name { color: #9cc4f5; }
+.hud-relic[data-rarity="legendary"] .hud-relic-tip-name { color: #ffc65a; }
+
+.hud-relic-tip-state {
+  padding: 0 6px;
+  border: 1px solid #6e4529;
+  color: #c9b694;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.hud-relic-tip-state.is-on { border-color: #8cc66f; color: #b7e39a; }
+.hud-relic-tip-state.is-warn { border-color: #e2524a; color: #ffb0a4; }
+.hud-relic-tip-state.is-plate { border-color: #c99a3e; color: #ffd98a; }
+.hud-relic-tip-state.is-off { color: #9a8a74; }
+
+.hud-relic-tip-desc {
+  color: #e6d6b4;
+}
+
+.hud-relic-tip-hooks {
+  display: grid;
+  gap: 1px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(201, 154, 62, 0.3);
+}
+
+.hud-relic-tip-hook { color: #9a8a74; font-size: 0.875rem; }
+.hud-relic-tip-hook.is-on { color: #b7e39a; }
+.hud-relic-tip-hook.is-on.is-bad { color: #ffb0a4; }
+.hud-relic-tip-hook.is-plate { color: #ffd98a; }
 
 .hud-relic:hover,
 .hud-relic:focus-visible {
@@ -2818,6 +2900,91 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
   color: #aee49e;
 }
 
+/* ------------------------------------------------------------------ 카드: 함께 맞물리는 카드와 앞길 */
+
+.card-combo {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  background: rgba(40, 70, 30, 0.32);
+  border: 1px solid rgba(140, 198, 111, 0.55);
+  text-align: left;
+}
+
+.upgrade-card:not([data-kind="relic"]) .card-combo {
+  background: rgba(70, 110, 40, 0.14);
+  border-color: rgba(70, 110, 40, 0.5);
+}
+
+.card-combo-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.card-combo-theme {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  background: #3f6a2a;
+  color: #eaf7da;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.card-combo-route .card-combo-theme {
+  background: #6e4529;
+}
+
+.card-combo-card {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  background: #1c130d;
+  border: 2px solid #6e4529;
+}
+
+.card-combo-card[data-rarity="rare"] { border-color: #4f86cc; }
+.card-combo-card[data-rarity="legendary"] { border-color: #f0b44a; }
+
+.card-combo-icon {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+.card-combo-names {
+  min-width: 0;
+  overflow: hidden;
+  color: #d8efc6;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upgrade-card:not([data-kind="relic"]) .card-combo-names,
+.upgrade-card:not([data-kind="relic"]) .card-combo-ahead-text {
+  color: #2f4a1c;
+}
+
+.card-combo-ahead {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.card-combo-ahead .route-detail-icon {
+  --route-icon: 1.45rem;
+}
+
+.card-combo-ahead-text {
+  color: #ffe2a4;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
 /* ------------------------------------------------------------------ 오른쪽 패널: 오늘 적용 중 */
 
 .operations-run {
@@ -2860,6 +3027,61 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
   height: 24px;
   flex: 0 0 24px;
   image-rendering: pixelated;
+}
+
+/* 계열 세트 진척: 계열 · 눈금 · 5/7 · 다음 단계 효과 */
+.operations-run-sets {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.operations-run-set {
+  display: grid;
+  grid-template-columns: 24px auto 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 4px 8px;
+  background: rgba(10, 7, 6, 0.5);
+  border-left: 3px solid #6e4529;
+  color: #ead9b8;
+  font-size: 0.92rem;
+}
+
+.operations-run-set[data-reached="1"] { border-left-color: #c99a3e; }
+.operations-run-set[data-reached="2"] { border-left-color: #ffe08a; }
+
+.operations-run-set-label {
+  color: #ffe2a4;
+  font-weight: 700;
+}
+
+.operations-run-set .card-synergy-pip {
+  width: 9px;
+  height: 9px;
+}
+
+.operations-run-set .card-synergy-pips {
+  gap: 5px;
+  padding-left: 2px;
+}
+
+.operations-run-set-count {
+  color: #ffcf7a;
+  font-family: var(--font-pixel);
+  font-size: 0.9rem;
+}
+
+.operations-run-set-note {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow: hidden;
+  color: #c9b694;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------------ 타이틀: 명성·특전 줄 */

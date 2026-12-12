@@ -48,6 +48,7 @@ import {
   parseSeedParam,
   readLegacyProgress,
   readRogueliteState,
+  readRoutePicks,
   recordLegacyRun,
   rememberSeedOverride,
   rogueliteRecordForNewRun,
@@ -56,6 +57,7 @@ import {
   unlockedPerkIds,
   writeLegacyProgress,
 } from "../domain/roguelite.js";
+import { routeAheadToday } from "../domain/run-synergy.js";
 import { registerGuestFlowSystem } from "../world/guest-flow.js";
 import { guestMealDwellMs, registerGuestBookSystem } from "../domain/guest-kinds.js";
 import { registerGuestOutcomeSystem } from "../world/guest-outcomes.js";
@@ -1799,7 +1801,8 @@ export class AppBootstrap {
       const snapshot = this.store.getSnapshot();
       const projection = this.rogueliteSystem.projectRoute(snapshot);
       const walkoutsYesterday = countWalkoutsOnDay(snapshot.campaign, (snapshot.campaign?.day ?? 1) - 1);
-      return projection?.pendingPick ? this.routeMapOverlay.open(projection, { walkoutsYesterday }) : false;
+      const owned = this.runUpgradeSystem?.project(snapshot)?.owned ?? [];
+      return projection?.pendingPick ? this.routeMapOverlay.open(projection, { walkoutsYesterday, owned }) : false;
     };
     this.offerRunUpgradeIfPending = () => {
       if (!this.runUpgradeSystem || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen ||
@@ -1807,7 +1810,11 @@ export class AppBootstrap {
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
       if (this.incidentOverlay?.isOpen) return false;
       if (this.offerRouteIfPending()) return true;
-      if (this.upgradeCardOverlay.open(this.runUpgradeSystem.project(this.store.getSnapshot()))) return true;
+      const snapshot = this.store.getSnapshot();
+      const projection = this.runUpgradeSystem.project(snapshot);
+      // 길에 걸린 카드(조용한 날·북적이는 날·장날·소문)는 앞으로 그런 칸을 몇 번 지날 수 있는지 함께 보여 준다.
+      const routeAhead = routeAheadToday(snapshot.campaign?.campaignId, readRoutePicks(snapshot.extensions), snapshot.campaign?.day);
+      if (this.upgradeCardOverlay.open({ ...projection, routeAhead })) return true;
       return this.offerIncidentIfPending();
     };
     this.offerIncidentIfPending = () => {
@@ -1979,13 +1986,15 @@ export class AppBootstrap {
     this.openRouteMap = async () => {
       if (!this.rogueliteSystem || this.routeMapOverlay.isOpen) return false;
       if (this.offerRouteIfPending()) return true;
-      const projection = this.rogueliteSystem.projectRoute(this.store.getSnapshot());
+      const snapshot = this.store.getSnapshot();
+      const projection = this.rogueliteSystem.projectRoute(snapshot);
       if (!projection) return false;
+      const owned = this.runUpgradeSystem?.project(snapshot)?.owned ?? [];
       if (this.store.runtimePhase === RUNTIME_PHASE.SERVICE) {
         await this.simulationLoop?.pause?.();
         this.routeMapPausedService = this.store.runtimePhase === RUNTIME_PHASE.PAUSED;
       }
-      return this.routeMapOverlay.open(projection, { mode: "view" });
+      return this.routeMapOverlay.open(projection, { mode: "view", owned });
     };
     this.startNewCampaign = (level) => {
       const win = this.root.defaultView;

@@ -1,5 +1,5 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
-// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|serve|hearth|upgraded|upgrade-board|upgrade-reveal|incident|treasure|result|map|legacy>.
+// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|serve|hearth|upgraded|upgrade-board|upgrade-reveal|incident|treasure|result|map|run|legacy>.
 // serve is the service room plus one sale's presentation (plate, coin number, coins flying to the HUD,
 // tip burst, perfect flash and star); &juiceLead=<ms> plays it that long after the page reports ready
 // and &juiceEvery=<ms> repeats it, so a capture can land mid-effect; &juiceAfter=<ms> reports ready that
@@ -35,6 +35,7 @@ import {
   rogueliteRecordForNewRun,
 } from "../domain/roguelite.js";
 import { bestRoutePlan, routeFor } from "../domain/route-map.js";
+import { planRoutePath, routeAheadToday } from "../domain/run-synergy.js";
 import { GUEST_KIND, REGULAR_CAST } from "../domain/guest-kinds.js";
 import { GROWTH_DECOR } from "../render/world-decor.js";
 
@@ -165,6 +166,7 @@ async function setUpScene({ root, app, scene }) {
     return { scene, hints: keepHints };
   }
   if (scene === "incident" || scene === "treasure" || scene === "result" || scene === "map") return showRogueliteScene({ root, app, scene });
+  if (scene === "run") return showMidRunHud({ root, app });
   if (scene === "delivery") return showDeliveryScene({ root, app });
   const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
   app.hub.openPanel(board);
@@ -684,8 +686,74 @@ function showcaseRouteProjection(snapshot) {
 
 // Common cards a player could have taken on days 2-7 (kitchen 3, hall 2, ledger 1).
 const SHOWCASE_EARLIER_PICKS = Object.freeze([
-  "card.seasoned_pan", "card.warm_tea", "card.chef_pride", "card.greeter", "card.prep_board", "card.tally_sticks",
+  "card.seasoned_pan", "card.warm_tea", "card.chef_pride", "card.rope_line", "card.prep_board", "card.regular_menu",
 ]);
+// Cards and relics held on the map scene's morning: calm-day and busy-day cards, so stops light up both ways.
+const SHOWCASE_MAP_OWNED = Object.freeze([
+  "card.warm_tea", "card.quiet_corner", "relic.neighbor_pot", "card.seasoned_pan", "card.rope_line", "relic.trophy_wall",
+]);
+
+// A day-7 morning of a hall-leaning run (QA only): cards and relics picked on days 2-7, a start relic,
+// and a calm route through the first week, so the HUD relic bar shows which relics are on today.
+const SHOWCASE_MID_RUN_PICKS = Object.freeze([
+  "card.warm_tea", "card.quiet_corner", "relic.neighbor_pot", "card.seasoned_pan", "card.rope_line", "card.prep_board",
+]);
+const SHOWCASE_MID_RUN_START_RELICS = Object.freeze(["relic.hall_crest"]);
+const SHOWCASE_MID_RUN_DAY = 7;
+
+/**
+ * 화면이 읽는 스냅샷에만 판 기록을 덧붙인다(저장은 그대로). 오늘(6~8일차 중 하나)이 조용한 칸인 길을 고른다.
+ * 돌려주는 값: { day, extensions }.
+ */
+export function midRunShowcaseExtensions(snapshot) {
+  const route = routeFor(snapshot.campaign.campaignId);
+  const calmScores = SHOWCASE_ROUTE_SCORES[1];
+  let fallback = null;
+  for (const day of [SHOWCASE_MID_RUN_DAY, 6, 9, 5]) {
+    const routePicks = [];
+    for (let pickDay = 2; pickDay <= day; pickDay += 1) {
+      const node = bestRoutePlan(route, routePicks, pickDay, (entry) =>
+        (entry.day === day && ["service", "market", "rest"].includes(entry.type) ? 100 : 0) +
+        (entry.day <= day ? calmScores[entry.type] ?? 0 : 0));
+      if (!node) break;
+      routePicks.push({ day: pickDay, nodeId: node.nodeId, type: node.type });
+    }
+    const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), routePicks,
+      startRelicIds: [...SHOWCASE_MID_RUN_START_RELICS] };
+    const picks = SHOWCASE_MID_RUN_PICKS.slice(0, day - 1).map((cardId, index) => ({ day: index + 2, cardId }));
+    const result = { day, extensions: { ...snapshot.extensions, [ROGUELITE_NAMESPACE]: record, [RUN_UPGRADE_NAMESPACE]: { picks } } };
+    if (isCalmRouteType(routePicks.at(-1)?.type) && routePicks.at(-1)?.type !== "treasure") return result;
+    fallback ??= result;
+  }
+  return fallback;
+}
+
+async function showMidRunHud({ root, app }) {
+  const getSnapshot = app.store.getSnapshot.bind(app.store);
+  let cachedBase = null;
+  let cachedView = null;
+  let midRun = null;
+  app.store.getSnapshot = () => {
+    const base = getSnapshot();
+    if (base !== cachedBase) {
+      cachedBase = base;
+      midRun ??= midRunShowcaseExtensions(base);
+      cachedView = { ...base, campaign: { ...base.campaign, day: midRun.day }, extensions: midRun.extensions };
+    }
+    return cachedView;
+  };
+  app.hub.render?.();
+  await wait(root, 300);
+  // &tip=<cardId>: hold the relic bar tooltip open on that card (keyboard focus shows the same tip as hover).
+  const tipId = searchParam(root, "tip") ?? "relic.hall_crest";
+  const item = root.querySelector(`#hud-relics [data-card-id="${tipId}"]`);
+  item?.focus({ preventScroll: true });
+  item?.classList.add("is-tip-open");
+  await wait(root, 300);
+  const view = app.store.getSnapshot();
+  return { scene: "run", day: view.campaign.day, tip: item ? tipId : null,
+    route: (view.extensions[ROGUELITE_NAMESPACE]?.routePicks ?? []).map((entry) => entry.type) };
+}
 
 /** ?pick=a,b,c — 사건·보물 장면에서 다른 콘텐츠를 보여 줄 때(QA 전용). */
 function pickedIds(root) {
@@ -700,8 +768,26 @@ async function showRogueliteScene({ root, app, scene }) {
     const walkouts = showcaseWalkouts(root);
     const projection = walkouts > 0 ? showcaseCatchUpProjection(snapshot) : showcaseRouteProjection(snapshot);
     // ?walkouts=N: 어제 손님 N명을 놓친 아침의 지도(동네 인심 안내, 표시 전용).
-    return { scene, pendingPick: projection?.pendingPick ?? false,
-      opened: app.routeMapOverlay.open(projection, { walkoutsYesterday: walkouts }) };
+    const opened = app.routeMapOverlay.open(projection, { walkoutsYesterday: walkouts, owned: [...SHOWCASE_MAP_OWNED] });
+    // &hover=<day>: hold the pointer (keyboard focus) on a stop that day, so the planned road to it lights up.
+    const hoverDay = Number(searchParam(root, "hover") ?? 0);
+    let hovered = null;
+    if (opened && hoverDay > (projection?.day ?? 0)) {
+      const starts = projection.reachableNodeIds ?? [];
+      const candidates = (projection.days[hoverDay - 1]?.nodes ?? [])
+        .map((node) => ({ node, plan: planRoutePath(projection, starts, node.nodeId) }))
+        .filter((entry) => entry.plan)
+        .sort((a, b) => b.plan.length - a.plan.length || a.node.slot - b.node.slot);
+      // 계획한 길이 여러 갈래를 지나도록, 오늘 고를 칸이 아닌 칸에서 출발하는 길을 먼저 고른다.
+      const pick = candidates.find((entry) => entry.plan[0].nodeId !== projection.reachableNodeIds?.[0]) ?? candidates[0];
+      if (pick) {
+        await wait(root, 200);
+        root.querySelector(`#route-map-board [data-node-id="${pick.node.nodeId}"]`)?.focus({ preventScroll: true });
+        hovered = pick.node.nodeId;
+        await wait(root, 200);
+      }
+    }
+    return { scene, pendingPick: projection?.pendingPick ?? false, opened, hovered };
   }
   if (scene === "incident") {
     const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === (picks[0] ?? "incident.alley_festival")) ?? INCIDENT_CATALOG[0];
@@ -727,7 +813,8 @@ async function showRogueliteScene({ root, app, scene }) {
     const offers = chosen.length > 0
       ? chosen.map((card) => ({ ...card, effect: card.effect ?? card.effects?.[0] ?? null, stacks: 0 }))
       : projection.offers;
-    const opened = app.upgradeCardOverlay.open({ ...projection, offers, treasureDay: offers.some((card) => card.rarity !== "common") });
+    const routeAhead = routeAheadToday(snapshot.campaign.campaignId, [], 8);
+    const opened = app.upgradeCardOverlay.open({ ...projection, offers, routeAhead, treasureDay: offers.some((card) => card.rarity !== "common") });
     // The cards deal in one by one; the store shot shows them all on the table.
     await app.upgradeCardOverlay.settled;
     return { scene, opened };

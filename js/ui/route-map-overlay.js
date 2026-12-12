@@ -1,8 +1,10 @@
 import { getRouteNodeType, ROUTE_DAYS, ROUTE_LEGEND_ORDER, ROUTE_SLOTS, ROUTE_TREASURE_DAYS } from "../domain/route-map.js";
 import { FocusManager } from "./focus-manager.js";
 import { t } from "./i18n.js";
-import { EFFECT_ICON_PATH, chip, effectChipSpecs } from "./ui-icons.js";
 import { catchUpForWalkouts, isCalmRouteType } from "../domain/catch-up.js";
+import { planRoutePath, routeAheadMax, routeTypeCardHooks, summarizeRoutePath } from "../domain/run-synergy.js";
+import { getRunUpgradeCard } from "../domain/run-upgrades.js";
+import { CARD_ICON_PATH, EFFECT_ICON_PATH, chip, effectChipSpecs, iconImage } from "./ui-icons.js";
 
 /**
  * 판의 길(경로 지도) 창. Slay the Spire 지도처럼 14일을 왼쪽→오른쪽으로 펼치고,
@@ -30,6 +32,18 @@ export function routeNodePosition(node, dayNodeCount) {
   const y = 12 + (slot / (ROUTE_SLOTS - 1)) * 76;
   return { x, y };
 }
+
+/** 길 요약에 보이는 묶음(지도 아이콘 순서, 이름). 보물은 늘, 나머지는 1칸 이상일 때만. */
+export const ROUTE_PLAN_VIEW = Object.freeze([
+  { category: "treasure", icon: 9, label: t("보물") },
+  { category: "market", icon: 2, label: t("장날") },
+  { category: "calm", icon: 7, label: t("조용한 날") },
+  { category: "busy", icon: 5, label: t("북적이는 날") },
+  { category: "rumour", icon: 3, label: t("소문") },
+  { category: "elite", icon: 8, label: t("연회") },
+]);
+
+const OWNED_HOOKS_SHOWN = 4;
 
 function pips(count, max = 3) {
   return "●".repeat(count) + "○".repeat(Math.max(0, max - count));
@@ -61,9 +75,11 @@ export class RouteMapOverlay {
   }
 
   /** projection: roguelite.projectRoute(snapshot). 고를 칸이 있으면 고르기, 아니면 보기. */
-  open(projection, { mode = null, walkoutsYesterday = 0 } = {}) {
+  open(projection, { mode = null, walkoutsYesterday = 0, owned = [] } = {}) {
     if (!projection?.days) return false;
     this.projection = projection;
+    // 가진 카드·유물: 칸마다 켜지는 카드를 지도와 칸 설명에 보여 준다(표시 전용).
+    this.ownedIds = (Array.isArray(owned) ? owned : []).map((card) => card?.cardId ?? card).filter((id) => typeof id === "string");
     // 어제 손님을 놓쳤으면 조용한 칸에 동네 인심이 붙는다는 걸 지도에서 바로 고를 수 있게 한다.
     this.walkoutsYesterday = Number.isSafeInteger(walkoutsYesterday) && walkoutsYesterday > 0 ? walkoutsYesterday : 0;
     this.mode = mode ?? (projection.pendingPick ? "pick" : "view");
@@ -82,6 +98,7 @@ export class RouteMapOverlay {
     this.selectedNodeId = firstChoice ?? null;
     this.#renderBoard();
     this.#renderDetail();
+    this.#highlightPlan(this.selectedNodeId);
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
@@ -140,6 +157,8 @@ export class RouteMapOverlay {
           line.setAttribute("x2", String(to.x));
           line.setAttribute("y2", String(to.y));
           line.setAttribute("vector-effect", "non-scaling-stroke");
+          line.setAttribute("data-from", node.nodeId);
+          line.setAttribute("data-to", nextId);
           let kind = "route-line";
           if (taken.has(node.nodeId) && (taken.has(nextId) || nextId === currentNodeId)) kind += " is-taken";
           else if (node.nodeId === pendingFrom && reachable.has(nextId)) kind += " is-open";
@@ -171,7 +190,14 @@ export class RouteMapOverlay {
         if (node.nodeId === currentNodeId) button.classList.add("is-current");
         if (day < today && !isTaken) button.classList.add("is-past");
         if (node.nodeId === this.selectedNodeId) button.classList.add("is-selected");
-        button.setAttribute("aria-label", t("{0}일차 {1} · {2}", day, t(type.displayName), t(type.description)));
+        // 가진 카드가 이 칸에서 켜지면 칸 귀퉁이에 표시(좋은 효과 수, 벌점만 있으면 빨강).
+        const hooks = day >= today ? routeTypeCardHooks(this.ownedIds ?? [], node.type).filter((hit) => hit.kind === "today") : [];
+        const good = new Set(hooks.filter((hit) => hit.tone > 0).map((hit) => hit.cardId)).size;
+        const bad = new Set(hooks.filter((hit) => hit.tone < 0).map((hit) => hit.cardId)).size;
+        let label = t("{0}일차 {1} · {2}", day, t(type.displayName), t(type.description));
+        if (good > 0) label += ` · ${t("내 카드 {0}장 켜짐", good)}`;
+        if (bad > 0) label += ` · ${t("내 카드 {0}장 벌점", bad)}`;
+        button.setAttribute("aria-label", label);
         const icon = doc.createElement("span");
         icon.className = "route-node-icon";
         icon.setAttribute("aria-hidden", "true");
@@ -180,6 +206,13 @@ export class RouteMapOverlay {
         reward.setAttribute("aria-hidden", "true");
         reward.textContent = type.reward > 0 ? "✦".repeat(type.reward) : "";
         button.append(icon, reward);
+        if (good > 0 || bad > 0) {
+          const badge = doc.createElement("span");
+          badge.className = `route-node-synergy ${good > 0 ? "is-good" : "is-bad"}`;
+          badge.setAttribute("aria-hidden", "true");
+          badge.textContent = good > 0 ? String(good) : "!";
+          button.append(badge);
+        }
         if (node.nodeId === currentNodeId) {
           const here = doc.createElement("span");
           here.className = "route-node-here";
@@ -201,7 +234,41 @@ export class RouteMapOverlay {
     if (this.busy) return;
     const shown = this.previewNodeId ?? this.selectedNodeId;
     this.previewNodeId = nodeId;
-    if ((nodeId ?? this.selectedNodeId) !== shown) this.#renderDetail();
+    if ((nodeId ?? this.selectedNodeId) !== shown) {
+      this.#renderDetail();
+      this.#highlightPlan(nodeId ?? this.selectedNodeId);
+    }
+  }
+
+  /** 계획의 출발점: 고르기에서는 오늘 갈 수 있는 칸, 보기에서는 오늘(지금) 칸. */
+  #startNodeIds() {
+    if (!this.projection) return [];
+    if (this.mode === "pick") return this.projection.reachableNodeIds ?? [];
+    return this.projection.currentNodeId ? [this.projection.currentNodeId] : [];
+  }
+
+  /** 오늘부터 이 칸까지 갈 길(보상이 가장 큰 길). 지난 날 칸이나 갈 수 없는 칸이면 null. */
+  #planFor(nodeId) {
+    const node = this.#nodeById(nodeId);
+    if (!node || node.day < (this.projection?.day ?? 1)) return null;
+    return planRoutePath(this.projection, this.#startNodeIds(), nodeId);
+  }
+
+  /** 계획한 길의 칸과 선을 금빛으로 표시한다(마우스를 올리거나 Tab으로 포커스한 칸까지). */
+  #highlightPlan(nodeId) {
+    const plan = this.#planFor(nodeId) ?? [];
+    const planned = new Set(plan.map((node) => node.nodeId));
+    const edges = new Set();
+    for (let index = 1; index < plan.length; index += 1) edges.add(`${plan[index - 1].nodeId}>${plan[index].nodeId}`);
+    const from = this.mode === "pick" ? this.projection?.takenNodeIds?.at(-1) : null;
+    if (from && plan[0]) edges.add(`${from}>${plan[0].nodeId}`);
+    for (const button of this.board.querySelectorAll(".route-node")) {
+      button.classList.toggle("is-planned", planned.has(button.dataset.nodeId) && plan.length > 1);
+    }
+    for (const line of this.board.querySelectorAll(".route-line")) {
+      line.classList.toggle("is-planned", edges.has(`${line.getAttribute("data-from")}>${line.getAttribute("data-to")}`));
+    }
+    this.board.dataset.planning = plan.length > 1 ? "true" : "false";
   }
 
   #select(nodeId) {
@@ -212,6 +279,7 @@ export class RouteMapOverlay {
       button.classList.toggle("is-selected", button.dataset.nodeId === nodeId);
     }
     this.#renderDetail();
+    this.#highlightPlan(nodeId);
   }
 
   /** 오늘 붙는 효과 칩, 이 칸에서 이어지는 다음 날 칸, 다음 보물 상자 날. 표시 전용. */
@@ -224,6 +292,8 @@ export class RouteMapOverlay {
       for (const spec of specs) chips.append(chip(doc, spec));
       this.detail.append(chips);
     }
+    this.#renderOwnedHooks(node);
+    this.#renderPlanSummary(node);
     if (this.walkoutsYesterday > 0 && node.day === this.projection?.day) {
       const help = catchUpForWalkouts(this.walkoutsYesterday, { calmDay: isCalmRouteType(node.type) });
       const row = doc.createElement("div");
@@ -295,6 +365,76 @@ export class RouteMapOverlay {
         textContent: t("다음 보물 상자: {0}일차", treasureDay),
       }));
     }
+  }
+
+  /** 이 칸에서 켜지는 내 카드(좋은 효과는 초록, 벌점은 빨강)와 이 칸을 지나면 커지는 카드. */
+  #renderOwnedHooks(node) {
+    const doc = this.root;
+    const hits = routeTypeCardHooks(this.ownedIds ?? [], node.type);
+    if (hits.length === 0) return;
+    const row = doc.createElement("div");
+    row.className = "route-detail-owned";
+    row.append(Object.assign(doc.createElement("span"), { className: "route-detail-subhead", textContent: t("내 카드") }));
+    const list = doc.createElement("ul");
+    const seen = new Set();
+    for (const hit of hits) {
+      if (seen.has(hit.cardId) || seen.size >= OWNED_HOOKS_SHOWN) continue;
+      seen.add(hit.cardId);
+      const card = getRunUpgradeCard(hit.cardId);
+      const item = doc.createElement("li");
+      item.className = hit.tone < 0 ? "is-bad" : hit.kind === "grows" ? "is-grows" : "is-good";
+      const path = CARD_ICON_PATH[hit.cardId];
+      if (path) item.append(iconImage(doc, path, { className: "route-detail-owned-icon", alt: "" }));
+      const sign = hit.kind === "grows" ? "↑" : hit.tone < 0 ? "−" : "+";
+      item.append(Object.assign(doc.createElement("span"), { textContent: `${t(card?.displayName ?? hit.cardId)} ${sign}` }));
+      item.title = `${t(card?.displayName ?? hit.cardId)} · ${t(hit.label)}`;
+      list.append(item);
+    }
+    const more = new Set(hits.map((hit) => hit.cardId)).size - seen.size;
+    if (more > 0) list.append(Object.assign(doc.createElement("li"), { className: "is-more", textContent: `+${more}` }));
+    row.append(list);
+    this.detail.append(row);
+  }
+
+  /**
+   * 길 요약. 오늘 칸이면 그 칸에서 끝까지 어느 길로든 최대 몇 칸(앞길 최대), 앞날 칸이면 오늘부터
+   * 그 칸까지 계획한 길에서 지나는 칸 수. 보물은 늘, 다른 묶음은 1칸 이상일 때만 보인다.
+   */
+  #renderPlanSummary(node) {
+    const doc = this.root;
+    const today = this.projection?.day ?? 1;
+    if (node.day < today) return;
+    const isStart = this.#startNodeIds().includes(node.nodeId);
+    const plan = isStart ? null : this.#planFor(node.nodeId);
+    if (!isStart && !plan) {
+      if (node.day > today) {
+        this.detail.append(Object.assign(doc.createElement("p"), { className: "route-detail-hint", textContent: t("이 칸으로 가는 길은 이미 지났어요.") }));
+      }
+      return;
+    }
+    const counts = isStart ? routeAheadMax(this.projection, node.nodeId) : summarizeRoutePath(plan);
+    const section = doc.createElement("div");
+    section.className = `route-detail-plan ${isStart ? "is-ahead" : "is-path"}`;
+    section.append(Object.assign(doc.createElement("span"), {
+      className: "route-detail-subhead",
+      textContent: isStart ? t("이 칸부터 끝까지 최대") : t("이 칸까지 계획한 길 ({0}일, 위험 {1})", counts.days, counts.risk),
+    }));
+    const list = doc.createElement("ul");
+    for (const view of ROUTE_PLAN_VIEW) {
+      const value = counts[view.category] ?? 0;
+      if (value === 0 && view.category !== "treasure") continue;
+      const item = doc.createElement("li");
+      item.dataset.category = view.category;
+      const icon = doc.createElement("span");
+      icon.className = "route-detail-icon";
+      icon.style.setProperty("--icon", String(view.icon));
+      icon.setAttribute("aria-hidden", "true");
+      item.append(icon, Object.assign(doc.createElement("b"), { textContent: String(value) }),
+        Object.assign(doc.createElement("small"), { textContent: view.label }));
+      list.append(item);
+    }
+    section.append(list);
+    this.detail.append(section);
   }
 
   #renderDetail() {
@@ -392,7 +532,7 @@ export class RouteMapOverlay {
     }
     const key = doc.createElement("li");
     key.className = "route-legend-key";
-    key.textContent = t("테두리 색 = 위험(초록 안전 → 빨강 매우 위험) · ✦ = 보상");
+    key.textContent = t("테두리 색 = 위험(초록 안전 → 빨강 매우 위험) · ✦ = 보상 · 숫자 = 그 칸에서 켜지는 내 카드 · 칸에 올리면 그 칸까지 갈 길이 빛나요");
     this.legend.append(key);
   }
 
