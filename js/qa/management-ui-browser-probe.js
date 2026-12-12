@@ -166,11 +166,11 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     const savedLevel = app.challengeLevel;
     try {
       app.campaignResultOverlay.open({ type: "VICTORY", cashG: 512, debtG: 0, reputation: 74, arrearsG: 0,
-        terminalOperatingProfitG: 90, day: 14 }, { level: 0, nextLevel: 1, nextRule: "시작 빚 +1500G", newlyUnlocked: 1 });
+        terminalOperatingProfitG: 90, day: 14 }, { level: 0, nextLevel: 1, nextRule: "시작 빚 +400G", newlyUnlocked: 1 });
       const next = root.querySelector("#btn-campaign-result-next");
       const note = root.querySelector("#campaign-result-challenge");
       assert(next && !next.classList.contains("hidden") && next.textContent === "도전 1단계 시작", "다음 단계 버튼이 안 보입니다.");
-      assert(note && !note.classList.contains("hidden") && note.textContent.includes("시작 빚 +1500G"), "다음 규칙 안내가 없습니다.");
+      assert(note && !note.classList.contains("hidden") && note.textContent.includes("시작 빚 +400G"), "다음 규칙 안내가 없습니다.");
       assert(root.activeElement === next, "결과 창이 다음 단계 버튼에 focus를 주지 않았습니다.");
       app.campaignResultOverlay.close();
       app.campaignResultOverlay.open({ type: "GOAL_NOT_MET", cashG: 40, debtG: 300, reputation: 60, arrearsG: 0,
