@@ -68,3 +68,22 @@ Average 2.44. Lowest group chosen for this round:
 1. World density, character scale and guest life (1, 2, 6)
 2. Readability and reward presentation (9, 10, 12)
 3. Run structure: a visible route map (7)
+
+### Round 1 result (2026-12-12, feat/quality-r1 at 9229307)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 1 | 2 | 3.5 | Varied rugs and table setups, hearth with cat, bar, wall decor; right strip still dark |
+| 2 | 2 | 3.5 | Sprite squash bug fixed, zoom 2 at 1080p (chef about 7 percent of height), follow camera |
+| 3 | 3 | 3.5 | Warm light pools with flicker instead of a flat vignette |
+| 4 | 2 | 2 | Unchanged |
+| 6 | 2 | 3 | Idle breathing, chewing, emotes; day 1 still shows about one guest at a time |
+| 7 | 2 | 4 | Seeded 14-day branching route with risk and reward per node; incidents live on rumour nodes |
+| 8 | 3 | 3.5 | Elite nodes add relic picks |
+| 9 | 2 | 3.5 | Gold drawn with a coin icon; contracts as chips with ingredient icons |
+| 10 | 2 | 3.5 | Relic icons, rarity frames, family tags, effect chips; HUD relic bar |
+| 12 | 3 | 3.5 | Credits and side panel kicker localised; modals sized for 1080p |
+
+Others unchanged. Average 2.44 to 3.16.
+
+Round 2 picks: visible tavern growth (4), content volume (15), guest life and a fuller room (6, with the early guest curve in 11).
