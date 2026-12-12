@@ -222,6 +222,54 @@ export class PayoutFx {
   }
 }
 
+/* ------------------------------------------------------------------ 유물 가져가기 */
+
+const TAKE_MS = 620;
+
+/**
+ * 고른 카드·유물 그림(source, <img>)을 HUD 자리(target: 화면 좌표 {x, y, size})로 날린다.
+ * 위로 살짝 떠올랐다가 작아지며 빨려 들어간다. 화면 맨 위 투명 레이어에 그리고 클릭은 통과한다.
+ * 반환: 닿으면(또는 연출을 건너뛰면 바로) resolve되는 Promise.
+ */
+export function flyToHud(root, { source, target, durationMs = TAKE_MS }) {
+  const win = root?.defaultView ?? null;
+  const ElementCtor = win?.Element;
+  const from = source?.getBoundingClientRect?.();
+  if (!root?.body || !target || !from || from.width === 0 || prefersReducedMotion(win) ||
+      typeof ElementCtor?.prototype?.animate !== "function") {
+    return Promise.resolve();
+  }
+  const node = root.createElement("img");
+  node.className = "relic-take-fx";
+  node.src = source.currentSrc || source.src;
+  node.alt = "";
+  node.setAttribute("aria-hidden", "true");
+  Object.assign(node.style, {
+    left: `${from.left}px`,
+    top: `${from.top}px`,
+    width: `${from.width}px`,
+    height: `${from.height}px`,
+  });
+  root.body.append(node);
+  const dx = target.x - (from.left + from.width / 2);
+  const dy = target.y - (from.top + from.height / 2);
+  const end = Math.max(0.15, (target.size ?? 32) / from.width);
+  const frames = [
+    { transform: "translate(0, 0) scale(1)", opacity: 1, offset: 0 },
+    { transform: `translate(${Math.round(dx * 0.08)}px, ${Math.round(dy * 0.08 - 46)}px) scale(1.18) rotate(-6deg)`, opacity: 1, offset: 0.3 },
+    { transform: `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${end.toFixed(3)}) rotate(0deg)`, opacity: 0.95, offset: 1 },
+  ];
+  return new Promise((resolve) => {
+    const animation = node.animate(frames, { duration: durationMs, easing: "cubic-bezier(0.5, 0, 0.75, 0.9)", fill: "both" });
+    const done = () => {
+      node.remove();
+      resolve();
+    };
+    animation.onfinish = done;
+    animation.oncancel = done;
+  });
+}
+
 /* ------------------------------------------------------------------ 결산 집계 */
 
 const NUMBER_PATTERN = /[+\-−]?\d[\d,]*/;

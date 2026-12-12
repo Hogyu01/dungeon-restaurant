@@ -1,6 +1,7 @@
 import { getRouteNodeType, ROUTE_DAYS, ROUTE_LEGEND_ORDER, ROUTE_SLOTS, ROUTE_TREASURE_DAYS } from "../domain/route-map.js";
 import { FocusManager } from "./focus-manager.js";
 import { t } from "./i18n.js";
+import { chip, effectChipSpecs } from "./ui-icons.js";
 
 /**
  * 판의 길(경로 지도) 창. Slay the Spire 지도처럼 14일을 왼쪽→오른쪽으로 펼치고,
@@ -204,6 +205,72 @@ export class RouteMapOverlay {
     this.#renderDetail();
   }
 
+  /** 오늘 붙는 효과 칩, 이 칸에서 이어지는 다음 날 칸, 다음 보물 상자 날. 표시 전용. */
+  #renderDetailExtras(node, type) {
+    const doc = this.root;
+    const specs = effectChipSpecs(type.effects ?? {}, { reputationDelta: type.reputationDelta ?? 0 });
+    if (specs.length > 0) {
+      const chips = doc.createElement("div");
+      chips.className = "route-detail-chips";
+      for (const spec of specs) chips.append(chip(doc, spec));
+      this.detail.append(chips);
+    }
+    const nextNodes = (node.next ?? []).map((nodeId) => this.#nodeById(nodeId)).filter(Boolean);
+    if (nextNodes.length > 0) {
+      const section = doc.createElement("div");
+      section.className = "route-detail-next";
+      section.append(Object.assign(doc.createElement("span"), {
+        className: "route-detail-subhead",
+        textContent: t("{0}일차로 이어지는 길", node.day + 1),
+      }));
+      const list = doc.createElement("ul");
+      for (const next of nextNodes) {
+        const nextType = getRouteNodeType(next.type);
+        const item = doc.createElement("li");
+        item.className = `risk-${nextType?.risk ?? 0}`;
+        const icon = doc.createElement("span");
+        icon.className = "route-detail-icon";
+        icon.style.setProperty("--icon", String(ROUTE_ICON_INDEX[next.type] ?? 0));
+        icon.setAttribute("aria-hidden", "true");
+        item.append(icon, Object.assign(doc.createElement("span"), { textContent: t(nextType?.displayName ?? next.type) }));
+        list.append(item);
+      }
+      section.append(list);
+      this.detail.append(section);
+    }
+    const taken = (this.projection?.takenNodeIds ?? []).map((nodeId) => this.#nodeById(nodeId)).filter(Boolean)
+      .sort((a, b) => a.day - b.day);
+    if (taken.length > 0) {
+      const section = doc.createElement("div");
+      section.className = "route-detail-path";
+      section.append(Object.assign(doc.createElement("span"), {
+        className: "route-detail-subhead",
+        textContent: t("지나온 길"),
+      }));
+      const strip = doc.createElement("ol");
+      for (const step of taken) {
+        const stepType = getRouteNodeType(step.type);
+        const item = doc.createElement("li");
+        item.title = t("{0}일차 {1}", step.day, t(stepType?.displayName ?? step.type));
+        const icon = doc.createElement("span");
+        icon.className = "route-detail-icon";
+        icon.style.setProperty("--icon", String(ROUTE_ICON_INDEX[step.type] ?? 0));
+        icon.setAttribute("aria-hidden", "true");
+        item.append(icon, Object.assign(doc.createElement("small"), { textContent: String(step.day) }));
+        strip.append(item);
+      }
+      section.append(strip);
+      this.detail.append(section);
+    }
+    const treasureDay = ROUTE_TREASURE_DAYS.find((day) => day > node.day);
+    if (treasureDay) {
+      this.detail.append(Object.assign(doc.createElement("p"), {
+        className: "route-detail-treasure",
+        textContent: t("다음 보물 상자: {0}일차", treasureDay),
+      }));
+    }
+  }
+
   #renderDetail() {
     const doc = this.root;
     const nodeId = this.previewNodeId ?? this.selectedNodeId;
@@ -244,6 +311,7 @@ export class RouteMapOverlay {
     );
     meters.append(risk, reward);
     this.detail.append(head, description, meters);
+    this.#renderDetailExtras(node, type);
     const pickable = this.mode === "pick" && this.projection.reachableNodeIds.includes(node.nodeId);
     if (this.mode === "pick") {
       if (pickable && node.nodeId === this.selectedNodeId) {

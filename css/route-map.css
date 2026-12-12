@@ -42,7 +42,7 @@
 .route-map-kicker {
   color: var(--color-gold);
   font-family: var(--font-pixel);
-  font-size: 0.85rem;
+  font-size: 0.92rem;
   letter-spacing: 0.08em;
 }
 
@@ -92,7 +92,7 @@
   transform: translateX(-50%);
   color: var(--color-ink-muted);
   font-family: var(--font-pixel);
-  font-size: 0.8rem;
+  font-size: 0.92rem;
   white-space: nowrap;
 }
 
@@ -184,7 +184,7 @@
   left: 50%;
   transform: translateX(-50%);
   color: #9a6512;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   letter-spacing: -0.05em;
   text-shadow: 0 1px 0 #f6e8c8;
   white-space: nowrap;
@@ -275,6 +275,7 @@
 
 .route-detail-head small {
   color: var(--color-text-muted);
+  font-size: 0.92rem;
 }
 
 .route-detail-effect {
@@ -308,6 +309,87 @@
 .route-detail-meters .risk-2 dd { color: var(--route-risk-2); }
 .route-detail-meters .risk-3 dd { color: var(--route-risk-3); }
 .route-detail-meters .route-detail-reward dd { color: var(--color-gold); }
+
+.route-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.route-detail-next {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(201, 154, 62, 0.3);
+}
+
+.route-detail-subhead {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.route-detail-next ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-detail-next li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  background: rgba(10, 7, 6, 0.45);
+  border-left: 3px solid var(--route-risk-0);
+  font-size: 0.95rem;
+}
+
+.route-detail-next li.risk-1 { border-left-color: var(--route-risk-1); }
+.route-detail-next li.risk-2 { border-left-color: var(--route-risk-2); }
+.route-detail-next li.risk-3 { border-left-color: var(--route-risk-3); }
+
+.route-detail-next .route-detail-icon {
+  --route-icon: 1.9rem;
+}
+
+.route-detail-path {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(201, 154, 62, 0.3);
+}
+
+.route-detail-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-detail-path li {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+}
+
+.route-detail-path .route-detail-icon {
+  --route-icon: 1.9rem;
+}
+
+.route-detail-path small {
+  color: var(--color-text-muted);
+  font-family: var(--font-pixel);
+  font-size: 0.875rem;
+}
+
+.route-detail-treasure {
+  color: #ffd98a;
+  font-size: 0.95rem;
+}
 
 .route-detail-go {
   margin-top: auto;
@@ -354,7 +436,7 @@
 .route-map-legend .route-legend-key {
   flex-basis: 100%;
   color: var(--color-text-dim);
-  font-size: 0.85rem;
+  font-size: 0.92rem;
 }
 
 @media (max-width: 900px) {
