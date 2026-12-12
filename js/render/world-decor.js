@@ -204,17 +204,18 @@ export const DECOR = Object.freeze({
     // 벽난로: 가장 크고 따뜻한 빛 웅덩이. 천천히 숨 쉬듯 밝아졌다 어두워진다.
     { x: 21, y: 1.9, color: FIRE, radius: 6.5, strength: 0.7, pulse: true },
     { x: 21, y: 3.2, color: WARM, radius: 3.2, strength: 0.35, pulse: true },
-    ...[14, 25.75].map((x) => ({ x: x + 0.5, y: 0.6, color: MOON, radius: 2.4, strength: 0.18 })),
+    // 창빛: 색과 세기는 하루의 시간(daylight.js)을 따른다. MOON은 밤의 기본색이다.
+    ...[14, 25.75].map((x) => ({ x: x + 0.5, y: 0.6, color: MOON, radius: 2.4, strength: 0.18, window: true })),
     // 술 카운터 위 등불
     { x: 7.5, y: 7.6, color: CANDLE, radius: 3.4, strength: 0.42 },
     // 아래쪽 술통 탁자 위 등불
     { x: 18.6, y: 15.2, color: CANDLE, radius: 2.6, strength: 0.38 },
-    // 홀 아래쪽이 너무 어둡지 않게 깔아 주는 은은한 반사광.
-    { x: 9, y: 15.5, color: WARM, radius: 7, strength: 0.12 },
-    { x: 22, y: 16.5, color: WARM, radius: 6, strength: 0.1 },
+    // 홀 아래쪽이 너무 어둡지 않게 깔아 주는 은은한 반사광. fill: 낮에는 세고 밤에는 옅어진다(daylight.js).
+    { x: 9, y: 15.5, color: WARM, radius: 7, strength: 0.12, fill: true },
+    { x: 22, y: 16.5, color: WARM, radius: 6, strength: 0.1, fill: true },
     // 오른쪽 벽 쪽(책장·화분)도 빛이 닿지 않아 검은 띠처럼 보이지 않게 은은하게 밝힌다.
-    { x: 27.2, y: 5.5, color: WARM, radius: 5.5, strength: 0.12 },
-    { x: 27.2, y: 12, color: WARM, radius: 5.5, strength: 0.1 },
+    { x: 27.2, y: 5.5, color: WARM, radius: 5.5, strength: 0.12, fill: true },
+    { x: 27.2, y: 12, color: WARM, radius: 5.5, strength: 0.1, fill: true },
   ]),
   candleLight: Object.freeze({ color: CANDLE, radius: 2.2, strength: 0.4 }),
   /**

@@ -16,7 +16,9 @@ fs.mkdirSync(outDir, { recursive: true });
 const shots = [
   // Showcase scenes signal when they are ready; waitMs is only the upper bound.
   { name: "01-title", query: "", waitMs: 5000 },
-  { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service", waitMs: 90000 },
+  // The showcase skips ahead through the day to fill the room, which would leave the clock near closing time
+  // (night light); the service shot holds evening light instead.
+  { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening", waitMs: 90000 },
   { name: "03-hearth", query: "newGame=1&qa=store-showcase&scene=hearth", waitMs: 90000 },
   { name: "04-guild-board", query: "newGame=1&qa=store-showcase&scene=board", waitMs: 20000 },
   { name: "05-incident", query: "newGame=1&qa=store-showcase&scene=incident", waitMs: 20000 },
@@ -42,6 +44,11 @@ const shots = [
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },
+  // Time-of-day lighting evidence: the room held at morning (planning), evening and night light.
+  { name: "qa-light-morning", query: "newGame=1&qa=store-showcase&scene=title", waitMs: 20000, qaOnly: true },
+  { name: "qa-light-evening", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening", waitMs: 90000, qaOnly: true },
+  { name: "qa-light-dusk", query: "newGame=1&qa=store-showcase&scene=service&daylight=dusk", waitMs: 90000, qaOnly: true },
+  { name: "qa-light-night", query: "newGame=1&qa=store-showcase&scene=service&daylight=night", waitMs: 90000, qaOnly: true },
 ];
 // CAPTURE_LOCALES=ko limits a run to one language.
 const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");

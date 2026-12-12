@@ -5,6 +5,8 @@ import { resolveDirectionRow, resolveSpriteFrameRect } from "./sprite-animator.j
 import { RECIPE_TEXTURE_PATH, resolveCarriedDishTexturePath } from "./carried-overlay.js";
 import { GUEST_BADGE_PIXEL, GUEST_BADGE_SIZE, guestBadgeFor, guestTintFor } from "./guest-badges.js";
 import { StationFx } from "./station-fx.js";
+import { RoomAmbience } from "./ambience.js";
+import { DAYLIGHT, sampleDaylight } from "./daylight.js";
 import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, KITCHEN_TILES, RUGS, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
@@ -180,6 +182,9 @@ export class PixiWorldRenderer {
     this._lights = [];
     this._lightLayer = null;
     this._lightmap = null;
+    this._ambience = null;
+    this._daylightT = null;
+    this._daylightState = sampleDaylight(DAYLIGHT.AFTERNOON);
     this._animatedProps = [];
     this._guestLife = new Map();
     this._renderTick = 0;
@@ -393,6 +398,7 @@ export class PixiWorldRenderer {
     this._containers.tileBelow.removeChildren();
     this._lights = [];
     this._animatedProps = [];
+    this._ambience?.destroy();
     this._destroyLightmap();
     this._buildGround(mapDefinition);
     this._buildDecor(mapDefinition);
@@ -406,6 +412,7 @@ export class PixiWorldRenderer {
     };
     const markerTexture = this._textures.get(HUD_ICON_PATH["world.interaction_marker"]);
     let stoveMarker = null;
+    const tableShadows = [];
     for (const object of mapDefinition.objects ?? []) {
       const relativePath = fixtureTextureByKind[object.kind];
       const texture = relativePath ? this._textures.get(relativePath) : null;
@@ -431,6 +438,7 @@ export class PixiWorldRenderer {
         if (object.kind === "STOVE") stoveMarker = marker;
       }
       if (object.kind === "TABLE") {
+        tableShadows.push({ x: sprite.x, y: sprite.y + 9, rx: 25, ry: 6.5, alpha: 0.2 });
         const dressing = TABLE_DRESSING[object.objectId] ?? { items: [], candle: true };
         this._dressTable(object, dressing.items ?? []);
         // 테이블 그림에 촛불이 이미 그려져 있으므로 촛불 그림은 더하지 않고 그 자리에 빛만 둔다.
@@ -454,9 +462,58 @@ export class PixiWorldRenderer {
     this._lightLayer.label = "lights";
     for (const light of this._lights) this._lightLayer.addChild(light.sprite);
     this._containers.above.addChild(this._lightLayer);
+    this._buildAmbience(tableShadows);
 
     this._layoutKey = "";
     this.resize();
+  }
+
+  /**
+   * 방의 공기(ambience.js): 창의 하늘·빛줄기·먼지, 가구와 캐릭터 그림자, 벽난로 불티, 냄비 김.
+   * 창과 벽난로 위치는 꾸밈 배치(world-decor.js)에서 읽는다.
+   */
+  _buildAmbience(tableShadows) {
+    if (!this._ambience) this._ambience = new RoomAmbience({ glowTexture: this._textures.get(ART_PATH.glow) ?? null });
+    const windows = DECOR.wall.filter((item) => item.art === "window").map((item) => ({ x: Math.round(item.x * TILE_SIZE), y: 0 }));
+    const fireplace = (DECOR.solid ?? []).find((item) => item.art === "fireplace");
+    const hearth = fireplace ? { x: Math.round(fireplace.x * TILE_SIZE), y: Math.round(fireplace.footY * TILE_SIZE) - 16 } : null;
+    this._hearthLight = hearth
+      ? this._lights.filter((light) => light.pulse).sort((a, b) =>
+        Math.hypot(a.sprite.x - hearth.x, a.sprite.y - hearth.y) - Math.hypot(b.sprite.x - hearth.x, b.sprite.y - hearth.y))[0] ?? null
+      : null;
+    const PROP_SHADOW = { barrel: [11, 3.4], crate: [12, 3.2], sack: [10, 3], plant: [9, 3], fern: [11, 3], firewood: [11, 3] };
+    const furniture = [...tableShadows];
+    for (const item of DECOR.floor) {
+      const size = PROP_SHADOW[item.art];
+      if (!size || item.flat) continue;
+      furniture.push({ x: item.x * TILE_SIZE + 16, y: item.y * TILE_SIZE + TILE_SIZE - 1, rx: size[0], ry: size[1] });
+    }
+    const SOLID_SHADOW = { barrelTable: [17, 4.5], stool: [8, 2.6], barCounter: [46, 5], kegRack: [30, 4] };
+    for (const item of DECOR.solid ?? []) {
+      const size = SOLID_SHADOW[item.art];
+      if (!size) continue;
+      furniture.push({ x: item.x * TILE_SIZE, y: item.footY * TILE_SIZE - 1, rx: size[0], ry: size[1] });
+    }
+    this._ambience.build({
+      containers: this._containers,
+      lightmap: this._lightmap ? { scene: this._lightmap.scene, downscale: LIGHTMAP_DOWNSCALE } : null,
+      windows,
+      hearth,
+      furniture,
+    });
+  }
+
+  /** 하루 중 위치(0..1)를 천천히 따라간다. 단계가 바뀌어도 빛이 툭 바뀌지 않게 한다. */
+  _syncDaylight(target) {
+    if (Number.isFinite(target)) {
+      if (this._daylightT === null) this._daylightT = target;
+      else this._daylightT += (target - this._daylightT) * 0.05;
+    }
+    const state = sampleDaylight(this._daylightT ?? DAYLIGHT.AFTERNOON);
+    this._daylightState = state;
+    if (this._lightmap?.ambient) this._lightmap.ambient.tint = state.ambient;
+    if (this._vignette) this._vignette.alpha = state.vignette;
+    return state;
   }
 
   /** 화로가 일하는 모습·보관고 재고 표시(station-fx.js). 화로 조명은 화로 칸에 가장 가까운 빛이다. */
@@ -769,7 +826,7 @@ export class PixiWorldRenderer {
    * 빛 하나는 두 장으로 그린다: 곱하기 조명판(lightmap)에 밝기를 되돌리는 넓은 원, 그리고 장면 위에
    * 더하기로 얹는 작은 원(불 가까이의 따뜻한 번짐).
    */
-  _addLight({ x, y, color, radius, strength, pulse = false }) {
+  _addLight({ x, y, color, radius, strength, pulse = false, window = false, fill = false }) {
     const texture = this._textures.get(ART_PATH.glow);
     if (!texture) return;
     const sprite = new PIXI.Sprite(texture);
@@ -791,7 +848,7 @@ export class PixiWorldRenderer {
     pool.blendMode = "add";
     const poolStrength = Math.min(1, strength * 1.5);
     pool.alpha = poolStrength;
-    this._lights.push({ sprite, pool, strength: strength * 0.7, poolStrength, pulse: Boolean(pulse), phase: (x * 7.1 + y * 3.3) % (Math.PI * 2) });
+    this._lights.push({ sprite, pool, strength: strength * 0.7, poolStrength, pulse: Boolean(pulse), window: Boolean(window), fill: Boolean(fill), phase: (x * 7.1 + y * 3.3) % (Math.PI * 2) });
   }
 
   /**
@@ -805,7 +862,9 @@ export class PixiWorldRenderer {
     const texture = PIXI.RenderTexture.create({ width, height, resolution: 1 });
     texture.source.scaleMode = "linear";
     const scene = new PIXI.Container();
-    const ambient = new PIXI.Graphics().rect(0, 0, width, height).fill(DECOR.ambient ?? 0xffffff);
+    // 바탕은 흰색으로 그리고 tint로 하루의 밝기(daylight.js)를 입힌다.
+    const ambient = new PIXI.Graphics().rect(0, 0, width, height).fill(0xffffff);
+    ambient.tint = this._daylightState?.ambient ?? DECOR.ambient ?? 0xffffff;
     scene.addChild(ambient);
     for (const light of this._lights) scene.addChild(light.pool);
     const sprite = new PIXI.Sprite(texture);
@@ -814,7 +873,7 @@ export class PixiWorldRenderer {
     sprite.height = worldSize.height;
     sprite.blendMode = "multiply";
     this._containers.above.addChild(sprite);
-    this._lightmap = { texture, scene, sprite };
+    this._lightmap = { texture, scene, sprite, ambient };
   }
 
   _updateLightmap() {
@@ -834,12 +893,18 @@ export class PixiWorldRenderer {
   _flickerLights() {
     this._renderTick += 1;
     const t = this._renderTick / 60;
+    const day = this._daylightState;
     for (const light of this._lights) {
       const wobble = Math.sin(t * 7.3 + light.phase) * 0.06 + Math.sin(t * 13.1 + light.phase * 2) * 0.04;
       // 화로 불빛은 느리게 숨 쉬듯 크게 밝아졌다 어두워진다.
       const breath = light.pulse ? Math.sin(t * 2.1 + light.phase) * 0.16 + Math.sin(t * 5.3) * 0.05 : 0;
       // boost: 조리 중인 화로처럼 잠시 더 밝아지는 빛(station-fx.js가 정한다).
-      const boost = light.boost ?? 1;
+      // 하루의 빛: 횃불·촛불·벽난로는 어두워질수록 세지고, 반사광은 옅어지며, 창빛은 하늘색을 따른다.
+      const boost = (light.boost ?? 1) * (light.window ? 0.7 + day.shaftAlpha * 3 : light.fill ? day.fill : day.artificial);
+      if (light.window) {
+        light.sprite.tint = day.shaft;
+        if (light.pool) light.pool.tint = day.shaft;
+      }
       light.sprite.alpha = Math.max(0, light.strength * boost * (1 + wobble + breath));
       if (light.pool) light.pool.alpha = Math.max(0, Math.min(1, light.poolStrength * Math.sqrt(boost) * (1 + wobble * 0.6 + breath * 0.6)));
     }
@@ -944,10 +1009,33 @@ export class PixiWorldRenderer {
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null);
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
     this._sortEntitiesByFootY();
+    this._syncDaylight(snapshot.daylight);
     this._flickerLights();
+    this._syncAmbience(snapshot);
     this._syncHintPointer(snapshot.hint ?? null, cameraOrigin);
     this._animateProps();
     this._updateLightmap();
+  }
+
+  /** 방의 공기를 한 프레임 진행한다. 캐릭터 발밑 좌표는 이미 정한 스프라이트 위치에서 읽기만 한다. */
+  _syncAmbience(snapshot) {
+    if (!this._ambience) return;
+    const entities = [];
+    for (const [key, sprite] of this._entitySprites) {
+      if (key !== "player" && !key.startsWith("guest:")) continue;
+      if (!sprite.visible || sprite.destroyed) continue;
+      entities.push({ x: sprite.x, y: sprite._sortY ?? sprite.y, size: key === "player" ? 1.05 : 0.95 });
+    }
+    const stove = snapshot.stations?.stove ?? null;
+    const hearth = this._hearthLight;
+    this._ambience.update({
+      daylight: this._daylightState,
+      tick: this._renderTick,
+      calm: this._calm,
+      entities,
+      stovePot: stove && !stove.cooking ? this._stationFx?.potPoint ?? null : null,
+      hearthGlow: hearth?.pool ? hearth.pool.alpha / Math.max(0.01, hearth.poolStrength) : 1,
+    });
   }
 
   /** 손님별 표시 상태(위상, 반응 말풍선). 게임 상태가 아니라 화면 연출용 기억이다. */
@@ -1664,6 +1752,8 @@ export class PixiWorldRenderer {
     for (const life of this._guestLife.values()) this._destroyGuestLife(life);
     this._guestLife.clear();
     this._animatedProps = [];
+    this._ambience?.destroy();
+    this._ambience = null;
     this._destroyLightmap();
     this._lights = [];
     this._lightLayer = null;
