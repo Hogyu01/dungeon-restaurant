@@ -11,6 +11,7 @@ import { validateMenuState } from "./menu.js";
 import { applyReputationCauseToDraft } from "./reputation.js";
 import { aggregateRunUpgradeEffects } from "./run-upgrades.js";
 import { comfortPatienceBonusMsFromExtensions } from "./tavern-decor.js";
+import { catchUpForCampaign } from "./catch-up.js";
 import { validateRecipeState } from "./recipe.js";
 import {
   planSaleSlotAssignment,
@@ -518,8 +519,9 @@ export function planOrderCreation({
       events,
       facilities,
       // 카드·유물·지도 칸의 인내심에 식당 아늑함(장식) 보너스를 더한다.
+      // 어제 기다리다 떠난 손님이 있으면 오늘 손님은 줄을 각오하고 온다(동네 인심, catch-up.js).
       upgradePatienceBonusMs: aggregateRunUpgradeEffects(extensions, { day: campaign.day }).patienceBonusMs +
-        comfortPatienceBonusMsFromExtensions(extensions),
+        comfortPatienceBonusMsFromExtensions(extensions) + catchUpForCampaign(campaign, extensions).patienceBonusMs,
       guestPatienceDeltaMs: guestKindRules(guestKindOfPlan(scheduledPlan)).patienceDeltaMs,
     });
   } catch (error) {

@@ -28,7 +28,8 @@ import { bestRoutePlan, getRouteNodeType, routeFor } from "../js/domain/route-ma
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { ORDER_TIMEOUT_REPUTATION_DELTA } from "../js/domain/orders.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
-import { adjustIngredientPriceG } from "../js/domain/challenge.js";
+import { adjustIngredientPriceG, challengeSaleAdjustment, NO_CHALLENGE_SALE_RULES } from "../js/domain/challenge.js";
+import { catchUpForWalkouts, catchUpSalePriceBonusBp, isCalmRouteType } from "../js/domain/catch-up.js";
 import {
   GUEST_KIND,
   GUEST_PARTY_RULES,
@@ -277,6 +278,11 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const decorPolicy = overrides.decorPolicy ?? "none";
   const ownedDecor = [];
   let comfort = 0;
+  // 동네 인심(catch-up.js): 어제 기다리다 떠난 손님 수로 오늘 인내심·첫 접시 값 도움이 정해진다.
+  // overrides.catchUp === false면 도움 없이 돈다(전후 비교용). 도전 판매 규칙은 overrides.challengeSale.
+  let walkoutsYesterday = 0;
+  let catchUpDays = 0;
+  const challengeSale = overrides.challengeSale ?? NO_CHALLENGE_SALE_RULES;
 
   for (let day = 1; day <= days; day += 1) {
     let routeType = null;
@@ -334,6 +340,10 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       patienceMs: upgradeEffects.patienceBonusMs,
       timingMs: Math.max(0, upgradeEffects.timingWindowBonusMs),
     };
+    const catchUp = catchUpForWalkouts(overrides.catchUp === false ? 0 : walkoutsYesterday,
+      { calmDay: isCalmRouteType(routeType?.type) });
+    effects.patienceMs += catchUp.patienceBonusMs;
+    if (catchUp.active) catchUpDays += 1;
     // 장날 같은 시장값 보정은 오늘 산 재료(= 오늘 낸 요리의 원가)에만 붙는다. 재료별 유물 할인도 같은 함수로 본다.
     const ingredientBp = (ingredientId) => (roguelite
       ? evaluator.market(ingredientId) ?? 0
@@ -394,6 +404,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       });
     });
     let handsFreeAtMs = 0;
+    let walkoutsToday = 0;
     for (let guest = 0; guest < guests; guest += 1) {
       // 손님은 메뉴에서 고르는데, 같은 요리가 평판 한도를 넘기면 현명한 플레이어는 다른 요리를 권할 수 없다.
       // 그래서 손님 선택은 메뉴 안에서 고르게 퍼진다고 본다.
@@ -404,8 +415,11 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       const orderedAtMs = arrivals[guest];
       const deliveredAtMs = Math.max(handsFreeAtMs, orderedAtMs) + skill.secondsPerDish * 1000;
       const tooLate = deliveredAtMs > orderedAtMs + guestPatienceMs || deliveredAtMs > durationMs;
-      if (tooLate || rng() < timeoutRate) {
+      // 동네 인심은 기다리다 떠난 손님(게임의 주문 시간 초과)만 센다. 영업이 끝나 정리된 손님은 세지 않는다.
+      const mistake = !tooLate && rng() < timeoutRate;
+      if (tooLate || mistake) {
         reputationDelta += ORDER_TIMEOUT_REPUTATION_DELTA;
+        if (mistake || deliveredAtMs > orderedAtMs + guestPatienceMs) walkoutsToday += 1;
         continue;
       }
       handsFreeAtMs = deliveredAtMs;
@@ -429,6 +443,10 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         recipeId: dish.recipeId,
         cookJudgment: judgment,
       });
+      // 게임(direct-service.js saleRuleBreakdown)처럼 동네 인심 값과 도전 판매 규칙(길드 몫, 까다로운 손님)을 더한다.
+      const ruleBp = catchUpSalePriceBonusBp(catchUp, served) +
+        challengeSaleAdjustment(challengeSale, { saleIndexToday: served, perfect: judgment === COOK_JUDGMENT.SUCCESS }).totalBp;
+      const extraBp = ruleBp + guestAdjustment.salePriceBonusBp;
       reputationDelta += Math.max(0, calculateSaleReputationDelta({
         priorSameRecipeSalesToday: prior,
         cookJudgment: judgment,
@@ -444,11 +462,12 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         cookJudgment: judgment,
         configuration: overrides.repeatPriceBp === undefined ? DIRECT_SERVICE_DEFAULTS
           : { ...DIRECT_SERVICE_DEFAULTS, repeatSalePriceBp: overrides.repeatPriceBp },
-        upgradeEffects: guestAdjustment.salePriceBonusBp === 0 ? saleEffects
-          : { ...saleEffects, salePriceBonusBp: (saleEffects.salePriceBonusBp ?? 0) + guestAdjustment.salePriceBonusBp },
+        upgradeEffects: extraBp === 0 ? saleEffects
+          : { ...saleEffects, salePriceBonusBp: (saleEffects.salePriceBonusBp ?? 0) + extraBp },
       });
       served += 1;
     }
+    walkoutsYesterday = walkoutsToday;
     reputation = Math.max(0, Math.min(100, reputation + reputationDelta));
     // 마지막 날 밤에는 다음 날이 없으니 평판이 식지 않는다(실제 게임도 다음 날 준비 때 식힌다).
     const decay = overrides.reputationDecay && day < days ? overrides.reputationDecay(reputation) : 0;
@@ -479,7 +498,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const soldTotal = log.reduce((sum, entry) => sum + entry.served, 0);
   return {
     victory, bankrupt, debtClearedDay, reputationReachedDay, finalReputation: reputation, finalCashG: cashG, finalDebtG: debtG,
-    days: log.length, soldTotal, picks, incidents, routePicks, ownedDecor, comfort, log,
+    days: log.length, soldTotal, catchUpDays, picks, incidents, routePicks, ownedDecor, comfort, log,
   };
 }
 

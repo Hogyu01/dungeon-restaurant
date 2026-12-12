@@ -124,6 +124,7 @@ import {
 } from "./feature-flags.js";
 import { FeatureRegistry } from "./feature-registry.js";
 import { qualityGradeInfo } from "../domain/quality-grade.js";
+import { countWalkoutsOnDay } from "../domain/catch-up.js";
 import { currentLocale, LOCALE_LABELS, SUPPORTED_LOCALES, t, translateDocument, writeLocale } from "../ui/i18n.js";
 
 // assets/feedback-assets.json과 같은 값이다 — fetch 왕복 없이 boot 초기(STORE stage)에 바로
@@ -247,6 +248,19 @@ function bootDiagnostic(stageId, code, errorType, details = undefined, error = u
 }
 
 /** Immutable, observable projection of stage order, status, and diagnostics. */
+/** 판매 연출용: 이 접시에 붙은 판매 규칙을 짧은 글 한 줄로. 붙은 게 없으면 null. */
+function saleRuleLine(saleRules) {
+  if (!saleRules) return null;
+  const percent = (bp) => `${bp > 0 ? "+" : ""}${Math.round(bp / 100)}%`;
+  const parts = [];
+  if (saleRules.catchUpBp) parts.push(t("인심 {0}", percent(saleRules.catchUpBp)));
+  if (saleRules.levyBp) parts.push(t("길드 몫 {0}", percent(saleRules.levyBp)));
+  if (saleRules.pickyBp) parts.push(t("까다로움 {0}", percent(saleRules.pickyBp)));
+  if (parts.length === 0) return null;
+  const total = (saleRules.catchUpBp ?? 0) + (saleRules.levyBp ?? 0) + (saleRules.pickyBp ?? 0);
+  return { text: parts.join(" · "), good: total > 0 };
+}
+
 export class BootStateProjection {
   constructor({ onChange = null } = {}) {
     if (onChange !== null && typeof onChange !== "function") {
@@ -1228,6 +1242,8 @@ export class AppBootstrap {
         });
         this.guestCatalog = guestDocument.guestArchetypes;
         this.directServiceSystem = registerDirectServiceSystem(this.commandBus, {
+          // 도전 단계 판매 규칙(길드 몫, 까다로운 손님). 0단계는 규칙 없음.
+          challengeSale: balanceDocument.challengeSale,
           wrongServePenaltyMs: balanceDocument.service.wrongServePenaltyMs,
           reactionDurationMs: balanceDocument.service.reactionFrameMs *
             balanceDocument.service.reactionFrameCount,
@@ -1780,8 +1796,10 @@ export class AppBootstrap {
       if (!this.rogueliteSystem || this.routeMapOverlay.isOpen || this.upgradeCardOverlay.isOpen ||
           this.settlementOverlay?.isOpen || this.contractRevealOverlay?.isOpen || this.incidentOverlay?.isOpen) return false;
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
-      const projection = this.rogueliteSystem.projectRoute(this.store.getSnapshot());
-      return projection?.pendingPick ? this.routeMapOverlay.open(projection) : false;
+      const snapshot = this.store.getSnapshot();
+      const projection = this.rogueliteSystem.projectRoute(snapshot);
+      const walkoutsYesterday = countWalkoutsOnDay(snapshot.campaign, (snapshot.campaign?.day ?? 1) - 1);
+      return projection?.pendingPick ? this.routeMapOverlay.open(projection, { walkoutsYesterday }) : false;
     };
     this.offerRunUpgradeIfPending = () => {
       if (!this.runUpgradeSystem || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen ||
@@ -2217,6 +2235,9 @@ export class AppBootstrap {
     // 늦게 톡 나타나고, 묶음 전체가 같이 떠올라 줄 간격이 그대로다. 그동안 이 손님 말풍선은 접힌다.
     const lines = [];
     if (Number.isFinite(payload.priceG)) lines.push({ text: `+${payload.priceG}`, icon: "coin", size: 15, height: 19 });
+    // 이 접시 값에 붙은 규칙(동네 인심, 도전 단계의 길드 몫·까다로운 손님)을 한 줄로 알려 준다.
+    const ruleLine = saleRuleLine(payload.saleRules);
+    if (ruleLine) lines.push({ text: ruleLine.text, color: ruleLine.good ? 0x9be36a : 0xe08a6a, size: 11, height: 15 });
     // 바쁜 모험가는 값을 더 얹어 준다(팁).
     if (tipped) lines.push({ text: t("팁!"), color: 0xffa640, size: 12, height: 16 });
     // 같은 요리를 너무 많이 팔아서 평판이 안 올랐으면 그걸 바로 알려 준다.

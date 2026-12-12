@@ -1,7 +1,8 @@
 import { getRouteNodeType, ROUTE_DAYS, ROUTE_LEGEND_ORDER, ROUTE_SLOTS, ROUTE_TREASURE_DAYS } from "../domain/route-map.js";
 import { FocusManager } from "./focus-manager.js";
 import { t } from "./i18n.js";
-import { chip, effectChipSpecs } from "./ui-icons.js";
+import { EFFECT_ICON_PATH, chip, effectChipSpecs } from "./ui-icons.js";
+import { catchUpForWalkouts, isCalmRouteType } from "../domain/catch-up.js";
 
 /**
  * 판의 길(경로 지도) 창. Slay the Spire 지도처럼 14일을 왼쪽→오른쪽으로 펼치고,
@@ -60,9 +61,11 @@ export class RouteMapOverlay {
   }
 
   /** projection: roguelite.projectRoute(snapshot). 고를 칸이 있으면 고르기, 아니면 보기. */
-  open(projection, { mode = null } = {}) {
+  open(projection, { mode = null, walkoutsYesterday = 0 } = {}) {
     if (!projection?.days) return false;
     this.projection = projection;
+    // 어제 손님을 놓쳤으면 조용한 칸에 동네 인심이 붙는다는 걸 지도에서 바로 고를 수 있게 한다.
+    this.walkoutsYesterday = Number.isSafeInteger(walkoutsYesterday) && walkoutsYesterday > 0 ? walkoutsYesterday : 0;
     this.mode = mode ?? (projection.pendingPick ? "pick" : "view");
     if (this.mode === "pick" && projection.reachableNodeIds.length === 0) this.mode = "view";
     this.status.textContent = "";
@@ -70,6 +73,9 @@ export class RouteMapOverlay {
     this.subtitle.textContent = this.mode === "pick"
       ? t("빛나는 칸이 어제 온 길에서 이어지는 곳이에요. 칸을 눌러 효과를 보고 정하세요.")
       : t("걸어온 길과 앞으로의 갈래예요. 칸을 누르면 효과가 보여요.");
+    if (this.mode === "pick" && this.walkoutsYesterday > 0) {
+      this.subtitle.textContent += ` ${t("어제 손님 {0}명이 그냥 갔어요. 조용한 칸(평범한 영업·장날·정비·보물)을 고르면 동네 인심이 붙어요.", this.walkoutsYesterday)}`;
+    }
     this.closeButton.classList.toggle("hidden", this.mode === "pick");
     this.overlay.dataset.mode = this.mode;
     const firstChoice = this.mode === "pick" ? projection.reachableNodeIds[0] : projection.currentNodeId;
@@ -158,6 +164,9 @@ export class RouteMapOverlay {
         const isReachable = reachable.has(node.nodeId);
         const isTaken = taken.has(node.nodeId);
         if (isReachable) button.classList.add("is-reachable");
+        if (isReachable && this.mode === "pick" && this.walkoutsYesterday > 0 && isCalmRouteType(node.type)) {
+          button.classList.add("has-catch-up");
+        }
         if (isTaken) button.classList.add("is-taken");
         if (node.nodeId === currentNodeId) button.classList.add("is-current");
         if (day < today && !isTaken) button.classList.add("is-past");
@@ -214,6 +223,23 @@ export class RouteMapOverlay {
       chips.className = "route-detail-chips";
       for (const spec of specs) chips.append(chip(doc, spec));
       this.detail.append(chips);
+    }
+    if (this.walkoutsYesterday > 0 && node.day === this.projection?.day) {
+      const help = catchUpForWalkouts(this.walkoutsYesterday, { calmDay: isCalmRouteType(node.type) });
+      const row = doc.createElement("div");
+      row.className = `route-detail-chips route-detail-catch-up${help.active ? "" : " is-waiting"}`;
+      row.append(Object.assign(doc.createElement("span"), {
+        className: "route-detail-subhead",
+        textContent: help.active ? t("동네 인심") : t("동네 인심 없음 — 북적이는 날이에요"),
+      }));
+      if (help.active) {
+        for (const spec of effectChipSpecs({ patienceBonusMs: help.patienceBonusMs })) row.append(chip(doc, spec));
+        if (help.priceBonusBp > 0) {
+          row.append(chip(doc, { icon: EFFECT_ICON_PATH.price, tone: "good",
+            text: t("첫 {0}접시 값 +{1}%", help.plateLimit, help.priceBonusBp / 100) }));
+        }
+      }
+      this.detail.append(row);
     }
     const nextNodes = (node.next ?? []).map((nodeId) => this.#nodeById(nodeId)).filter(Boolean);
     if (nextNodes.length > 0) {
