@@ -6,6 +6,7 @@ import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
 import { projectIncident } from "../domain/roguelite.js";
+import { projectTavernDecor, tavernGrowthIds } from "../domain/tavern-decor.js";
 import { getRouteNodeType } from "../domain/route-map.js";
 import { effectiveMarketUnitPriceG } from "../domain/market.js";
 import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
@@ -1039,6 +1040,7 @@ export class PrototypeHubAdapter {
       viewportProvider: () => this.getViewportSize(),
     });
 
+    this.growthPreview = null;
     this.animationFrame = 0;
     this.animationTimer = 0;
     this.movementAccumulatorMs = 0;
@@ -1144,6 +1146,7 @@ export class PrototypeHubAdapter {
     this.guestOrderTargets = Object.freeze([]);
     this.interactionCommands = [];
     this.interactionRouter?.setMapDefinition(mapDefinition);
+    this.growthPreview = null;
     this.animationFrame = 0;
     this.animationTimer = 0;
     this.movementAccumulatorMs = 0;
@@ -1307,6 +1310,7 @@ export class PrototypeHubAdapter {
     this.controller.reset();
     this.guestOrderTargets = Object.freeze([]);
     this.interactionCommands = [];
+    this.growthPreview = null;
     this.animationFrame = 0;
     this.animationTimer = 0;
     this.movementAccumulatorMs = 0;
@@ -1429,7 +1433,17 @@ export class PrototypeHubAdapter {
         : null,
       vfxEvents: app?.vfxSystem ? app.vfxSystem.update(simulationTimeMs) : [],
       simulationTimeMs,
+      // 산 시설·장식은 방에 보인다. 창이 열려 있는 동안 산 것은 창을 닫을 때 반짝이며 나타난다.
+      growth: runtimeSnapshot ? this.#growthIds(runtimeSnapshot) : null,
+      panelOpen: this.panelManager.isOpen,
     });
+  }
+
+  #growthIds(snapshot) {
+    const owned = tavernGrowthIds(snapshot);
+    // 스토어 쇼케이스 전용: 아직 못 산 것도 그림만 미리 보여 줄 수 있다(게임 상태는 그대로).
+    if (!Array.isArray(this.growthPreview) || this.growthPreview.length === 0) return owned;
+    return [...new Set([...owned, ...this.growthPreview])].sort();
   }
 
   #syncGuestOrderTargets(snapshot) {
