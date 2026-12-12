@@ -2,6 +2,8 @@ import { SIMULATION_STEP_MS, SimulationClock } from "../core/time.js";
 import { DAY_LOOP_TRIGGER } from "../domain/day-loop.js";
 import { TimerSystem } from "../domain/timer-system.js";
 
+export const MAX_TIME_SCALE = 8;
+
 /**
  * Task 25 — 20ms fixed-step accumulator(SimulationClock)로 실제 RAF elapsed을 소비하고,
  * 각 logical step마다 Scheduler.runDue()를 거쳐 TimerSystem이 PAUSE/TIMER_ZERO를 처리하게
@@ -55,6 +57,7 @@ export class SimulationLoop {
       throw new TypeError("SimulationLoop onPresentationFrame은 함수 또는 null이어야 합니다.");
     }
     this._onPresentationFrame = onPresentationFrame;
+    this._timeScale = 1;
     this._frameHandle = null;
     this._lastFrameTimeMs = null;
     this._running = false;
@@ -65,6 +68,21 @@ export class SimulationLoop {
 
   get running() {
     return this._running;
+  }
+
+  /**
+   * How many simulation milliseconds one real millisecond advances (1 = normal). The fast-forward
+   * button raises it only while the room is quiet. Every event still runs at the same simulation
+   * time on the same 20ms steps, so the day plays out exactly as at normal speed, just sooner.
+   */
+  get timeScale() {
+    return this._timeScale;
+  }
+
+  setTimeScale(scale) {
+    const next = Number.isInteger(scale) && scale >= 1 && scale <= MAX_TIME_SCALE ? scale : 1;
+    this._timeScale = next;
+    return next;
   }
 
   start() {
@@ -144,7 +162,7 @@ export class SimulationLoop {
       ? 0
       : Math.max(0, Math.round(rafTimestampMs - this._lastFrameTimeMs));
     this._lastFrameTimeMs = rafTimestampMs;
-    const advanced = this.clock.advance(elapsedMs);
+    const advanced = this.clock.advance(elapsedMs * this._timeScale);
     for (const step of advanced.steps) {
       if (!this._running) return;
       await this.timerSystem.tick(step.simulationTimeMs);

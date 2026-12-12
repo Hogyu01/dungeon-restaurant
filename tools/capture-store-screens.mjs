@@ -58,6 +58,8 @@ const shots = [
   // red puff, plate shards) and late (fading out, where the old sheet showed a blurred grey frame).
   { name: "qa-order-failure", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&failFx=170", waitMs: 150000, qaOnly: true },
   { name: "qa-order-failure-late", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&failFx=440", waitMs: 150000, qaOnly: true },
+  // Side log ledger row (layout QA at 1366x768 with CAPTURE_SIZE).
+  { name: "qa-ledger", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&panel=ledger", waitMs: 90000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-pass", query: "newGame=1&qa=store-showcase&scene=storage&station=counter", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },

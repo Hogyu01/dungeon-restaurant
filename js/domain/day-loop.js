@@ -159,12 +159,25 @@ function validCount(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
-/** Pure early-end query. No Service state is changed by evaluating it. */
+/**
+ * Pure early-end query. No Service state is changed by evaluating it.
+ *
+ * The base rule closes the day once every guest has come and gone. Callers may also pass
+ * sellableSlotCount, waitingGuestCount and cookRunning (js/domain/service-flow.js); then the day may
+ * also close once nothing more can be sold (no sellable slot, no order, no carried dish, no cook) or
+ * once every guest has arrived and none is still waiting to order. Guests still eating have already
+ * paid, and guests turned away after a sell-out are neutral stockouts, so neither path changes money
+ * or reputation compared with waiting for the timer.
+ */
 export function evaluateServiceEarlyEnd(input) {
+  const extended = isPlainRecord(input) &&
+    (input.sellableSlotCount !== undefined || input.waitingGuestCount !== undefined || input.cookRunning !== undefined);
   if (!isPlainRecord(input) || typeof input.scheduledPlansComplete !== "boolean" ||
       !validCount(input.activeOrderCount) ||
       (input.carriedDishId !== null && !isStableIdentifier(input.carriedDishId)) ||
-      !validCount(input.nonExitedGuestCount)) {
+      !validCount(input.nonExitedGuestCount) ||
+      (extended && (!validCount(input.sellableSlotCount) || !validCount(input.waitingGuestCount) ||
+        typeof input.cookRunning !== "boolean"))) {
     return freezeDeep({
       ok: false,
       code: "INVALID_EARLY_END_PREDICATE",
@@ -178,9 +191,18 @@ export function evaluateServiceEarlyEnd(input) {
     carriedDishEmpty: input.carriedDishId === null,
     allGuestsExited: input.nonExitedGuestCount === 0,
   };
+  let eligible = Object.values(conditions).every(Boolean);
+  if (extended) {
+    conditions.cookIdle = !input.cookRunning;
+    conditions.soldOut = input.sellableSlotCount === 0;
+    conditions.noGuestWaiting = input.waitingGuestCount === 0;
+    const handsFree = conditions.activeOrdersEmpty && conditions.carriedDishEmpty && conditions.cookIdle;
+    eligible = eligible || (handsFree && (conditions.soldOut ||
+      (conditions.scheduledPlansComplete && conditions.noGuestWaiting)));
+  }
   return freezeDeep({
     ok: true,
-    eligible: Object.values(conditions).every(Boolean),
+    eligible,
     conditions,
   });
 }

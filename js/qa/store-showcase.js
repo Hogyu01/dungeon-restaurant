@@ -275,6 +275,14 @@ async function setUpScene({ root, app, scene }) {
   const room = scene === "service" || scene === "serve" || scene === "hearth";
   const dressedGuests = room && serviceStarted ? dressShowcaseGuests(app) : 0;
   app.hub.closePanel({ returnFocus: false });
+  // &panel=ledger scrolls the side log to today's ledger (layout QA at small windows). It is done
+  // here, not at the end, because slow renderers may be captured before the room has filled.
+  const panelTarget = searchParam(root, "panel");
+  if (panelTarget) {
+    const target = root.querySelector(`#hud-${panelTarget}`);
+    const panel = target?.closest(".operations-panel");
+    if (target && panel) panel.scrollTop = Math.max(0, target.offsetTop - panel.clientHeight / 3);
+  }
 
   // The camera follows the cook, so step into the dining room among the seats first; the
   // capture may fire before the wait below ends.
@@ -344,6 +352,7 @@ async function setUpScene({ root, app, scene }) {
     loopRunning: app.simulationLoop?.running ?? null,
     clockPaused: app.simulationLoop?.clock.paused ?? null,
     activeOrders: Number(root.querySelector("#hud-order-count")?.textContent ?? 0),
+    panelScrollTop: root.querySelector(".operations-panel")?.scrollTop ?? null,
   };
 }
 
