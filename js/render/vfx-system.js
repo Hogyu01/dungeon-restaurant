@@ -23,11 +23,17 @@ export class VfxSystem {
   /**
    * 판매 금액 같은 떠오르는 글자. 스프라이트 시트 없이 renderer가 글자로 그린다.
    * 위치·시간 계산은 스프라이트 vfx와 같은 simulationTimeMs 기준이다.
+   * - delayMs: 여러 줄을 한 묶음으로 띄울 때 이 줄이 나타나는 시점(atMs 기준). 떠오름·사라짐은
+   *   묶음 전체가 atMs부터 같이 움직여 줄 간격이 늘 같다. 나타나기 전에는 목록에 나오지 않는다.
+   * - ownerId: 글자가 누구 머리 위에 떴는지(손님 guestId). renderer가 그동안 그 손님 말풍선을 잠시 접는다.
    */
-  spawnText({ text, x, y, atMs, durationMs = 1100, color = 0xffd45a, icon = null, size = null }) {
+  spawnText({ text, x, y, atMs, durationMs = 1100, color = 0xffd45a, icon = null, size = null, delayMs = 0, ownerId = null }) {
     if (typeof text !== "string" || text.length === 0) return null;
     const instanceId = `vfx:${this._nextInstanceId++}`;
-    this._active.push({ instanceId, kind: "text", text, color, icon, size, x, y, startedAtMs: atMs, durationMs });
+    const delay = Number.isFinite(delayMs) && delayMs > 0 ? Math.min(delayMs, durationMs) : 0;
+    this._active.push({
+      instanceId, kind: "text", text, color, icon, size, x, y, startedAtMs: atMs, durationMs, delayMs: delay, ownerId,
+    });
     return instanceId;
   }
 
@@ -48,7 +54,8 @@ export class VfxSystem {
   /** simulationTimeMs 기준으로 만료된 항목을 지우고, 지금 살아있는 항목들의 프레임을 계산해 돌려준다. */
   update(simulationTimeMs) {
     this._active = this._active.filter((entry) => simulationTimeMs - entry.startedAtMs < entry.durationMs);
-    return this._active.map((entry) => {
+    const shown = this._active.filter((entry) => !(entry.delayMs > 0) || simulationTimeMs - entry.startedAtMs >= entry.delayMs);
+    return shown.map((entry) => {
       const elapsedMs = Math.max(0, simulationTimeMs - entry.startedAtMs);
       if (entry.kind === "text") {
         const progress = Math.min(1, elapsedMs / entry.durationMs);
@@ -59,6 +66,7 @@ export class VfxSystem {
           color: entry.color,
           icon: entry.icon ?? null,
           size: entry.size ?? null,
+          ownerId: entry.ownerId ?? null,
           x: entry.x,
           // 처음엔 빠르게, 끝으로 갈수록 천천히 떠오른다.
           y: entry.y - 22 * (1 - (1 - progress) ** 2),
