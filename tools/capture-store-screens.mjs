@@ -19,7 +19,8 @@ const shots = [
   // The showcase skips ahead through the day to fill the room, which would leave the clock near closing time
   // (night light); the service shot holds evening light instead.
   { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening", waitMs: 90000 },
-  { name: "03-hearth", query: "newGame=1&qa=store-showcase&scene=hearth", waitMs: 90000 },
+  // The hearth scene can take longer than 90s on slow software renderers; it reports ready early when it can.
+  { name: "03-hearth", query: "newGame=1&qa=store-showcase&scene=hearth", waitMs: 200000 },
   { name: "04-guild-board", query: "newGame=1&qa=store-showcase&scene=board", waitMs: 20000 },
   { name: "05-incident", query: "newGame=1&qa=store-showcase&scene=incident", waitMs: 20000 },
   { name: "06-treasure", query: "newGame=1&qa=store-showcase&scene=treasure", waitMs: 20000 },
@@ -54,6 +55,7 @@ const shots = [
   { name: "qa-order-failure", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&failFx=170", waitMs: 150000, qaOnly: true },
   { name: "qa-order-failure-late", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&failFx=440", waitMs: 150000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
+  { name: "qa-pass", query: "newGame=1&qa=store-showcase&scene=storage&station=counter", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },
   { name: "09-upgraded", query: "newGame=1&qa=store-showcase&scene=upgraded", waitMs: 90000 },
@@ -85,12 +87,13 @@ for (const locale of locales) {
         DUNGEON_RESTAURANT_SMOKE: "1",
         DUNGEON_RESTAURANT_SMOKE_QUERY: query,
         DUNGEON_RESTAURANT_SMOKE_WAIT_MS: String(shot.waitMs),
-        DUNGEON_RESTAURANT_SMOKE_SIZE: "1920x1080",
+        // CAPTURE_SIZE=1366x768 checks a smaller window (writes the same file names; keep runs apart).
+        DUNGEON_RESTAURANT_SMOKE_SIZE: process.env.CAPTURE_SIZE ?? "1920x1080",
         DUNGEON_RESTAURANT_CAPTURE: file,
         DUNGEON_RESTAURANT_USER_DATA: fs.mkdtempSync(path.join(os.tmpdir(), "dr-capture-")),
       },
       encoding: "utf8",
-      timeout: 180_000,
+      timeout: 260_000,
     });
     const ok = fs.existsSync(file);
     console.log(`${ok ? "saved" : "FAILED"} ${path.relative(root, file)}${ok ? "" : ` ${run.stderr?.slice(-400)}`}`);
