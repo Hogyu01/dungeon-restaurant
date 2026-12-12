@@ -898,7 +898,7 @@ export const BASE_RELIC_IDS = Object.freeze([
   "relic.spice_rack",
   "relic.price_board",
   "relic.hourglass",
-  // 2차: 처음부터 지도 칸·재료 맛과 엮이는 유물을 하나씩 맛볼 수 있게.
+  // 2차: 처음부터 지도 칸과 엮이는 유물(정비·소문 날, 장날)을 맛볼 수 있게.
   "relic.wide_awning",
   "relic.haggler_scales",
 ]);
