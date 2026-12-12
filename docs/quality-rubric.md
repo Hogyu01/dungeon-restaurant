@@ -117,3 +117,15 @@ Base change: starting debt 3000G to 2800G so L0 stays friendly once the sim stop
 Average 3.31 to 3.47, 3.59 once feat/r2-growth is merged.
 
 Known gaps for round 4: serve popups (+price, tip, perfect line) overlap the guest's speech and order bubbles; coins cross the debt label; casual L1 at 0 percent; the dark right strip of the hall.
+
+### Round 4 result (2026-12-12, feat/quality-r1 after merging r4-curve and r4-readable)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 9 | 3.5 | 4 | Sale popups stack above the guest with outlines and a stagger; chatter hides while they play; coins fly under the HUD row |
+| 1 | 3.5 | 3.5 | Right and bottom walls now have a stone top and a warm light, so the dark strip reads as a wall; open floor between tables is still sparse (r2-growth decor will help) |
+| 11 | 3.5 | 3.5 | Old L1 debt split into L1 +400G and L2 +1300G: casual L1 0 to 29 percent, but steady now first loses at L2 (100 to 71). No single rule found that separates casual and steady by the 3 to 4 times the targets need |
+
+Average 3.47 to 3.50, 3.63 once feat/r2-growth is merged.
+
+Open: the order-failure VFX sheet (assets/generated/vfx/order-failure.png) has blurred first and last frames that show as a grey blob. Fixing it means a new image, which goes through the same asset review gate as r2-growth.
