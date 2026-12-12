@@ -3,6 +3,7 @@ import { AssetLoader } from "../infrastructure/asset-loader.js";
 import { PixiResourceOwner } from "./pixi-resource-owner.js";
 import { resolveDirectionRow, resolveSpriteFrameRect } from "./sprite-animator.js";
 import { RECIPE_TEXTURE_PATH, resolveCarriedDishTexturePath } from "./carried-overlay.js";
+import { GUEST_BADGE_PIXEL, GUEST_BADGE_SIZE, guestBadgeFor, guestTintFor } from "./guest-badges.js";
 import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, KITCHEN_TILES, RUGS, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
@@ -109,6 +110,12 @@ function easeOutBack(t) {
 }
 
 const POP_TICKS = 14;
+// 손님 말풍선: 한 번에 띄우는 수, 새 말풍선 사이 간격, 보이는 시간(모두 화면 프레임 단위).
+const SPEECH_MAX_VISIBLE = 3;
+const SPEECH_GAP_TICKS = 50;
+const SPEECH_SHOW_TICKS = 160;
+const SPEECH_PENDING_TICKS = 150;
+const SPEECH_WAIT_LONG_RATIO = 0.35;
 // 조명판(lightmap)은 월드의 1/4 해상도로 그려 부드럽게 늘린다.
 const LIGHTMAP_DOWNSCALE = 4;
 const COIN_TICKS = 46;
@@ -157,6 +164,7 @@ export class PixiWorldRenderer {
     this._guestLife = new Map();
     this._renderTick = 0;
     this._orderMarkers = new Map();
+    this._lastSpeechTick = -Infinity;
     this._viewport = Object.freeze({ width: LOGICAL_SIZE, height: LOGICAL_SIZE });
     this._resolution = 1;
     this._worldSize = null;
@@ -796,14 +804,17 @@ export class PixiWorldRenderer {
       this._applyFrame(sprite, frame);
       sprite.height = GUEST_VISUAL_HEIGHT_PX;
       sprite.scale.x = sprite.scale.y;
+      sprite.tint = guestTintFor(guest.guestId);
       this._syncGuestEmote(guest, life);
+      this._syncGuestBadge(guest, life, idle);
+      this._syncGuestSpeech(guest, life);
     }
     for (const key of [...this._entitySprites.keys()]) {
       if (key.startsWith("guest:") && !seenGuestKeys.has(key)) this._removeEntitySprite(key);
     }
     for (const [guestId, life] of [...this._guestLife]) {
       if (seenGuestKeys.has(`guest:${guestId}`)) continue;
-      life.emote?.destroy();
+      this._destroyGuestLife(life);
       this._guestLife.delete(guestId);
     }
     this._syncOrderMarkers(snapshot.guests ?? []);
@@ -884,6 +895,126 @@ export class PixiWorldRenderer {
     const besideBubble = guest.waitingOrder && !guest.moving;
     emote.x = Math.round(guest.x) + (besideBubble ? 20 : 9);
     emote.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX + (besideBubble ? -10 : -2) - Math.min(6, Math.floor(ageNow / 10));
+  }
+
+  _destroyGuestLife(life) {
+    life.emote?.destroy();
+    life.badge?.destroy();
+    life.speech?.destroy({ children: true });
+  }
+
+  /**
+   * 손님 종류 배지: 머리 왼쪽 위의 작은 색 칸과 점 그림(번개=급한 손님, 하트=단골,
+   * 별=미식 평론가, 두 사람=일행). 감정 말풍선은 오른쪽, 주문 말풍선은 가운데라 겹치지 않는다.
+   */
+  _syncGuestBadge(guest, life, idle) {
+    const badge = guestBadgeFor(guest.guestKind);
+    if (!badge) {
+      if (life.badge) life.badge.visible = false;
+      return;
+    }
+    if (!life.badge || life.badgeKind !== guest.guestKind) {
+      life.badge?.destroy();
+      const graphics = new PIXI.Graphics();
+      graphics.label = `guest-badge.${guest.guestId}`;
+      const size = GUEST_BADGE_SIZE;
+      graphics.rect(-1, -1, size + 2, size + 2).fill({ color: 0x2a1712 });
+      graphics.rect(0, 0, size, size).fill({ color: badge.color });
+      badge.glyph.forEach((row, y) => {
+        [...row].forEach((cell, x) => {
+          if (cell === "X") graphics.rect(2 + x * GUEST_BADGE_PIXEL, 2 + y * GUEST_BADGE_PIXEL, GUEST_BADGE_PIXEL, GUEST_BADGE_PIXEL).fill({ color: 0xfff4dc });
+        });
+      });
+      this._containers.overlay.addChild(graphics);
+      life.badge = graphics;
+      life.badgeKind = guest.guestKind;
+    }
+    life.badge.visible = true;
+    life.badge.x = Math.round(guest.x) - 16;
+    life.badge.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX + 4 - (idle?.lift ?? 0);
+  }
+
+  /**
+   * 손님 말풍선(짧은 한마디): 자리에 앉을 때, 오래 기다릴 때, 요리를 받았을 때, 화나서 떠날 때.
+   * 문장은 PrototypeHubAdapter가 t()로 만들어 넘긴다. 시끄럽지 않게 한 번에 3개까지,
+   * 새 말풍선 사이에 간격을 둔다. 화난 퇴장은 중요한 정보라 간격을 기다리지 않는다.
+   */
+  _syncGuestSpeech(guest, life) {
+    const lines = guest.chatter;
+    if (lines) {
+      if (guest.seated && !life.chatSeated) {
+        life.chatSeated = true;
+        if (lines.arrive) this._queueSpeech(life, lines.arrive, false);
+      }
+      if (guest.waitingOrder && Number.isFinite(guest.patienceRatio)
+        && guest.patienceRatio <= SPEECH_WAIT_LONG_RATIO && !life.chatWaitShown) {
+        life.chatWaitShown = true;
+        if (lines.waitLong) this._queueSpeech(life, lines.waitLong, false);
+      }
+      if (guest.reactionKind && guest.reactionKind !== life.chatReaction) {
+        life.chatReaction = guest.reactionKind;
+        if (guest.reactionKind === "SUCCESS") {
+          const text = guest.favoriteServed ? lines.favoriteGreat : lines.great;
+          if (text) this._queueSpeech(life, text, false);
+        } else if (lines.angry) {
+          this._queueSpeech(life, lines.angry, true);
+        }
+      }
+    }
+    if (life.speechPending && this._renderTick - life.speechPending.queuedTick > SPEECH_PENDING_TICKS) life.speechPending = null;
+    if (life.speechPending) {
+      const visible = [...this._guestLife.values()].filter((other) => other.speech?.visible).length;
+      const free = this._renderTick - this._lastSpeechTick >= SPEECH_GAP_TICKS && visible < SPEECH_MAX_VISIBLE;
+      if (life.speechPending.urgent || free) {
+        this._showSpeech(guest, life, life.speechPending.text);
+        life.speechPending = null;
+      }
+    }
+    const speech = life.speech;
+    if (!speech?.visible) return;
+    const age = this._renderTick - life.speechBorn;
+    if (age >= SPEECH_SHOW_TICKS) {
+      speech.visible = false;
+      return;
+    }
+    speech.scale.set(age < POP_TICKS ? Math.max(0.05, easeOutBack(age / POP_TICKS)) : 1);
+    speech.alpha = age > SPEECH_SHOW_TICKS - 20 ? Math.max(0, (SPEECH_SHOW_TICKS - age) / 20) : 1;
+    const aboveMarker = guest.waitingOrder && !guest.moving;
+    speech.x = Math.round(guest.x);
+    speech.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX - (aboveMarker ? 30 : 4);
+  }
+
+  _queueSpeech(life, text, urgent) {
+    life.speechPending = { text, urgent, queuedTick: this._renderTick };
+  }
+
+  _showSpeech(guest, life, text) {
+    if (!life.speech) {
+      const container = new PIXI.Container();
+      container.label = `guest-speech.${guest.guestId}`;
+      const background = new PIXI.Graphics();
+      const label = new PIXI.Text({
+        text: "",
+        style: { fontFamily: "Pixelify Sans, monospace", fontSize: 10, fill: 0x2a1712 },
+      });
+      label.anchor.set(0.5, 1);
+      container.addChild(background, label);
+      this._containers.overlay.addChild(container);
+      life.speech = container;
+    }
+    const [background, label] = life.speech.children;
+    if (label.text !== text) label.text = text;
+    const width = Math.ceil(label.width) + 8;
+    const height = Math.ceil(label.height) + 4;
+    // 꼬리(아래 가운데 삼각형)가 손님 머리를 가리킨다.
+    background.clear();
+    background.rect(-width / 2 - 1, -height - 5, width + 2, height + 2).fill({ color: 0x2a1712 });
+    background.rect(-width / 2, -height - 4, width, height).fill({ color: 0xfff4dc });
+    background.poly([-3, -4, 3, -4, 0, 0]).fill({ color: 0xfff4dc });
+    label.y = -6;
+    life.speech.visible = true;
+    life.speechBorn = this._renderTick;
+    this._lastSpeechTick = this._renderTick;
   }
 
   _startEmote(life, index, ticks) {
@@ -1144,7 +1275,7 @@ export class PixiWorldRenderer {
     this._zoneMarkerSprites = [];
     for (const marker of this._orderMarkers.values()) marker.destroy({ children: true });
     this._orderMarkers.clear();
-    for (const life of this._guestLife.values()) life.emote?.destroy();
+    for (const life of this._guestLife.values()) this._destroyGuestLife(life);
     this._guestLife.clear();
     this._animatedProps = [];
     this._destroyLightmap();

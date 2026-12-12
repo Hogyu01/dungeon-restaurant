@@ -258,3 +258,10 @@ assets/
 |---|---|---|---|---|
 | `PixelifySans-Medium.ttf` | Pixelify Sans | Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans) | OFL 1.1 (`PixelifySans-OFL.txt`) | HUD·버튼·라벨의 라틴 글자. 한글이 없는 글꼴이라 CSS `unicode-range`로 라틴만 맡기고 한글은 시스템 한글 글꼴(맑은 고딕 등)로 넘긴다. 숫자는 아래 Silkscreen이 맡는다 |
 | `Silkscreen-Regular.ttf` | Silkscreen | Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen) | OFL 1.1 (`Silkscreen-OFL.txt`) | 픽셀 글꼴 자리의 숫자와 `% + , - . / : ×` (CSS `"Pixel Digits"`, 2026-12-11부터). Pixelify의 2·8, G·6이 작은 크기에서 헷갈려 숫자만 바꿨다. `logo-en.png`도 이 글꼴로 그렸다 |
+
+## 손님 종류 배지와 색조 — 코드로 그림 (2026-12-12, 프로젝트 자체 제작)
+
+그림 파일이 없다. `js/render/guest-badges.js`의 5×5 글자 지도(번개=급한 손님, 하트=단골, 별=미식 평론가, 두 사람=일행)를 `pixi-world-renderer.js`가 PIXI.Graphics 사각형으로 손님 머리 왼쪽에 그린다. 같은 그림의 손님이 여럿일 때 구별되도록 손님마다 옅은 색조(Pixi `tint`, 6가지)를 곱한다. 팀원이 그린 손님 스프라이트(`assets/generated/characters/*.png`)는 바꾸지 않았고 색만 곱한다. 손님 말풍선(짧은 한마디)도 그림 없이 Graphics와 글자로 그린다.
+
+- 라이선스: PROJECT_OWNED (팀 소유, 외부 라이선스 없음)
+- AI 활용 고지: 점 그림과 그리는 코드는 Claude(Anthropic, Claude Code)가 작성했다. 이미지 생성 모델은 쓰지 않았고, 상용 게임 그림을 베끼지 않았다.
