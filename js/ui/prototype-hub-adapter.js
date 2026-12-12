@@ -1171,8 +1171,8 @@ function renderStovePanel(app, bodyEl, root) {
       const resultHeading = root.createElement("h3");
       resultHeading.className = "panel-section-title";
       resultHeading.textContent = t("조리 결과");
-      bodyEl.insertBefore(resultHeading, heading);
-      bodyEl.insertBefore(card, heading);
+      // 결과가 맨 위, 그다음 안내(들고 가서 서빙하세요)와 대기 주문.
+      bodyEl.prepend(resultHeading, card);
       // 요리를 들고 있으면 대기 주문 목록은 그리지 않으니 제목도 뺀다.
       if (snapshot.service.carriedDishId) heading.remove();
     }

@@ -37,6 +37,8 @@ const shots = [
   { name: "qa-hearth-drop", query: "newGame=1&qa=store-showcase&scene=hearth&freezeFx=230", waitMs: 90000, qaOnly: true },
   { name: "qa-hearth-perfect", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&freezeFx=240", waitMs: 90000, qaOnly: true },
   { name: "qa-hearth-burnt", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=burnt&freezeFx=300", waitMs: 90000, qaOnly: true },
+  { name: "qa-hearth-world", query: "newGame=1&qa=store-showcase&scene=hearth&world=1", waitMs: 90000, qaOnly: true },
+  { name: "qa-hearth-world-perfect", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&world=1", waitMs: 90000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },

@@ -6,6 +6,7 @@
 // long after the sale instead. It is not in the store shot list (qa-serve* are QA-only captures).
 // hearth opens the hearth on the first order and starts cooking it; the clock then holds with the needle in
 // the perfect zone (the store shot). &cookResult=perfect|burnt finishes the cook instead to show the result.
+// &world=1 then closes the hearth panel so the room shows the hearth working.
 // storage opens the storage station after the day's shopping; buy is the market mid-purchase (ingredient icons
 // flying into the storage row); delivery closes a sample adventurer haul so its ingredients fly to the storage.
 // &freezeFx=<ms> holds the gather/cook effects (pot drops, result pop, flying icons) that far in, for QA shots.
@@ -291,8 +292,8 @@ function freezeCraftEffects(root) {
 async function showHearthCook({ root, app }) {
   const loop = app.simulationLoop;
   const stove = app.hub.zonePresentations.find((zone) => zone.semantic === "stove");
-  // Stand at the hearth so the camera shows it working behind the panel.
-  app.hub.setPlayerPosition(stove.x + stove.w / 2, stove.y + stove.h + 18);
+  // Stand beside the hearth (not in front of it) so the camera shows it working behind the panel.
+  app.hub.setPlayerPosition(stove.x + stove.w + 22, stove.y + stove.h + 14);
   app.hub.closePanel({ returnFocus: false });
   app.hub.openPanel(stove);
   await wait(root, 80);
@@ -319,6 +320,11 @@ async function showHearthCook({ root, app }) {
   }
   await wait(root, 160);
   const frozen = freezeCraftEffects(root);
+  // &world=1 closes the panel so the capture shows the hearth working in the room (glow, steam, timing bar).
+  if (searchParam(root, "world") === "1") {
+    app.hub.closePanel({ returnFocus: false });
+    await wait(root, 400);
+  }
   const after = app.store.getSnapshot().service.timingCook;
   return { started, result: result ?? "running", state: after?.state ?? null, judgment: after?.judgment ?? null, frozen };
 }
