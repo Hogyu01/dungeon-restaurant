@@ -1414,6 +1414,7 @@ export class PrototypeHubAdapter {
         challengeLevel: app.challengeLevel ?? 0,
       });
     }
+    const guests = this.#buildGuestRenderList();
     this.scene.render({
       camera,
       zones: this.zonePresentations,
@@ -1424,7 +1425,8 @@ export class PrototypeHubAdapter {
         moving: world.player.moving,
       },
       animationFrame: this.animationFrame,
-      guests: this.#buildGuestRenderList(),
+      guests,
+      hint: runtimeSnapshot ? this.#worldHint(app, runtimeSnapshot, guests) : null,
       carriedDish: runtimeSnapshot?.service?.carriedDishId
         ? runtimeSnapshot.inventory?.completedDishes?.find(
           (dish) => dish.dishId === runtimeSnapshot.service.carriedDishId,
@@ -1433,6 +1435,22 @@ export class PrototypeHubAdapter {
       vfxEvents: app?.vfxSystem ? app.vfxSystem.update(simulationTimeMs) : [],
       simulationTimeMs,
     });
+  }
+
+  /**
+   * 첫날 안내 화살표가 가리킬 곳(표시 전용). 설비 창이나 다른 창이 열려 있으면 숨긴다.
+   * 요리를 들고 있으면 그 요리를 주문한 손님을 가리킨다.
+   */
+  #worldHint(app, snapshot, guests) {
+    const step = app?.onboardingHints?.update(snapshot) ?? null;
+    if (!step || this.panelManager.isOpen || this.root.documentElement?.dataset.modalOpen === "open") return null;
+    if (step.anchor === "guest") {
+      const guest = guests.find((candidate) => candidate.matchesCarriedDish && !candidate.moving);
+      return guest ? { id: step.id, text: step.text, kind: "guest", x: guest.x, y: guest.y } : null;
+    }
+    const zone = this.zonePresentations.find((candidate) => candidate.semantic === step.anchor);
+    if (!zone) return null;
+    return { id: step.id, text: step.text, kind: "zone", x: zone.x + zone.w / 2, y: zone.y, w: zone.w, h: zone.h };
   }
 
   #syncGuestOrderTargets(snapshot) {

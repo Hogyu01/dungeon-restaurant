@@ -771,4 +771,13 @@ export const EN_STRINGS = Object.freeze({
   "브람": "Bram",
   "미라": "Mira",
   "토트": "Tot",
+  // 첫날 안내 힌트
+  "게시판에서 재료를 사고 메뉴를 정해요": "Buy ingredients and set the menu at the board",
+  "게시판에서 영업을 시작해요": "Start service at the board",
+  "주문이 왔어요. 화로에서 요리해요": "An order! Cook it at the hearth",
+  "주문한 손님에게 가져다줘요": "Take it to the guest who ordered",
+  "하루에 한 칸씩 가요. 테두리 색은 위험, ✦는 보상이에요.": "You move one space a day. Border color shows risk; ✦ shows reward.",
+  "초록 칩은 이득, 빨간 칩은 대가예요. 고른 카드는 계속 쌓여요.": "Green chips are gains, red chips are costs. Picked cards keep stacking.",
+  "유물은 판이 끝날 때까지 남아요. 같은 계열을 모으면 보너스가 붙어요.": "Relics last until the run ends. Collect a matching set for a bonus.",
+  "둘 중 하나를 골라요. 칩으로 얻는 것과 잃는 것을 비교하세요.": "Pick one of two. Compare what you gain and lose on the chips.",
 });

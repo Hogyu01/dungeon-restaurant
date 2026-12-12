@@ -15,6 +15,7 @@ const UI_FILES = [
   "js/ui/management-ui.js",
   "js/ui/panel-manager.js",
   "js/ui/onboarding.js",
+  "js/ui/onboarding-hints.js",
   "js/ui/error-screen.js",
   "js/ui/key-bindings.js",
   "js/ui/credits-shell.js",
