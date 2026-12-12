@@ -624,6 +624,81 @@ input[type="range"] {
   100% { transform: translateY(0); }
 }
 
+/* 칸마다 색: 현금은 금빛, 평판은 별빛 연두, 부채는 줄면 초록·늘면 빨강. */
+#hud-reputation.is-bumped {
+  animation-name: hud-bump-rep;
+}
+
+#hud-debt.is-bumped {
+  animation-name: hud-bump-debt;
+}
+
+#hud-debt.is-dropped,
+#hud-reputation.is-dropped {
+  animation-name: hud-drop-shake;
+}
+
+@keyframes hud-bump-rep {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.22); color: #e6ffb8; text-shadow: 0 0 10px rgba(170, 240, 110, 0.95), 0 2px 0 #000; }
+  100% { transform: scale(1); }
+}
+
+@keyframes hud-bump-debt {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.12); color: #d9ffc8; border-color: rgba(140, 220, 120, 0.9); box-shadow: 0 0 10px rgba(120, 210, 100, 0.7); }
+  100% { transform: scale(1); }
+}
+
+@keyframes hud-drop-shake {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-3px); color: #ff8a7a; }
+  40% { transform: translateX(3px); color: #ff8a7a; }
+  60% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+
+/* 동전·별이 닿을 때 칸 아이콘이 한 번 통통 튄다. */
+.hud-stat.is-landed img {
+  animation: hud-icon-land 0.36s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes hud-icon-land {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35) rotate(-8deg); filter: brightness(1.5) drop-shadow(0 0 6px rgba(255, 220, 120, 0.9)); }
+  100% { transform: scale(1); }
+}
+
+/* 탁자에서 HUD로 날아가는 동전·별(juice.js PayoutFx). 클릭은 그대로 통과한다. */
+.payout-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.payout-fx {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55));
+  will-change: transform;
+}
+
+.payout-fx--tip {
+  filter: drop-shadow(0 0 4px rgba(255, 170, 60, 0.95)) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55));
+}
+
+.payout-fx--star {
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 0 6px rgba(200, 255, 140, 0.95)) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55));
+}
+
 .campaign-hud .btn-pause {
   margin-left: auto;
   min-height: 34px;
