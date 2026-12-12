@@ -138,6 +138,11 @@ export class PayoutFx {
       return 0;
     }
     const to = { x: rect.left + Math.min(rect.width / 2, 16), y: rect.top + rect.height / 2 };
+    // HUD 줄의 다른 칸(부채 등) 위를 지나가지 않게, 동전은 HUD 줄 아래로 날아와 목표 아이콘 바로
+    // 밑에서 위로 빨려 들어간다. guardY는 HUD 줄 아래 여백선이다.
+    const hud = landing.closest?.(".campaign-hud");
+    const hudRect = hud?.getBoundingClientRect?.();
+    const guardY = Math.max(to.y + 24, (hudRect && hudRect.height > 0 ? hudRect.bottom : rect.bottom) + 22);
     const layer = this.#layer();
     const icon = kind === "star" ? REPUTATION_ICON_PATH : GOLD_ICON_PATH;
     const total = Math.max(1, Math.min(6, Math.round(count)));
@@ -151,14 +156,21 @@ export class PayoutFx {
       // 동전마다 조금씩 다른 시작점·높이. 난수 없이 순번으로 정한다(표시 전용).
       const spread = total === 1 ? 0 : (index / (total - 1)) - 0.5;
       const start = { x: from.x + spread * 26, y: from.y - Math.abs(spread) * 6 };
-      const lift = 70 + (index % 3) * 16;
-      const control = { x: (start.x + to.x) / 2 + spread * 40, y: Math.min(start.y, to.y) - lift };
+      const lift = 46 + (index % 3) * 12;
+      // 3차 곡선: 탁자에서 목표 쪽으로 톡 튀어 오르고(p1), HUD 아래 여백선에서 아이콘 밑으로 모인 뒤(p2) 닿는다.
+      // p1·p2는 여백선보다 아래에 두므로 곡선이 HUD 줄로 올라가는 건 마지막에 아이콘 바로 밑에서뿐이다.
+      const p1 = {
+        x: start.x + (to.x - start.x) * 0.22 + spread * 30,
+        y: Math.max(start.y - lift, Math.min(start.y, guardY)),
+      };
+      const p2 = { x: to.x + spread * 10, y: guardY + Math.abs(spread) * 8 };
       const frames = [];
-      const steps = 8;
+      const steps = 14;
       for (let step = 0; step <= steps; step += 1) {
         const t = step / steps;
-        const x = (1 - t) ** 2 * start.x + 2 * (1 - t) * t * control.x + t * t * to.x;
-        const y = (1 - t) ** 2 * start.y + 2 * (1 - t) * t * control.y + t * t * to.y;
+        const u = 1 - t;
+        const x = u ** 3 * start.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t ** 3 * to.x;
+        const y = u ** 3 * start.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t ** 3 * to.y;
         const scale = step === 0 ? 0.4 : step === 1 ? 1.15 : step === steps ? 0.55 : 1 - t * 0.3;
         frames.push({
           transform: `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%) scale(${scale.toFixed(2)})`,
