@@ -106,6 +106,23 @@ export function createBaseRestaurantMap() {
     }
   });
 
+  // 홀을 채우는 큰 가구(벽난로·책장·술 카운터)는 밟고 지나가면 어색하니 길을 막는다. 손님 길
+  // (입구→자리→출구)과 설비·테이블 접근 칸에서 떨어진 곳에만 둔다. 그림은 js/render/world-decor.js.
+  for (const [semantic, tileX, tileY, tileWidth, tileHeight] of [
+    ["fireplace", 20, 1, 3, 1],
+    ["bookshelf", 28, 1, 1, 1],
+    ["bar-counter", 6, 8, 3, 1],
+    ["keg-rack", 6, 6, 2, 1],
+    ["barrel-table", 18, 15, 1, 1],
+  ]) {
+    objects.push({
+      objectId: `decor.${semantic}`,
+      kind: "DECOR",
+      rect: { x: tileX * 32, y: tileY * 32, width: tileWidth * 32, height: tileHeight * 32 },
+      blocksMovement: true,
+    });
+  }
+
   return {
     schemaVersion: MAP_SCHEMA_VERSION,
     mapId: BASE_MAP_ID,

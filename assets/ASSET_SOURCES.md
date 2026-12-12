@@ -151,9 +151,22 @@ assets/
 | `door.png`, `doormat.png`, `sign-construction.png` | 입구 문, 발매트, 확장 공사 표지 |
 | `glow.png`, `vignette.png` | 조명 빛 번짐, 화면 가장자리 어둡게 |
 | `order-bubble.png` | 손님 주문 말풍선 28×28 (안에 요리 아이콘을 얹음) |
-| `title-scene.png` | 타이틀 화면 배경 (320×180) |
+| `title-scene.png` | 타이틀 화면 배경 (480×270, 2026-12-11 품질 1차에서 다시 그림: 캐릭터를 원래 크기로 합성해 번진 의자 스프라이트를 없앰) |
+| `rug-green.png`, `rug-blue.png` | 테이블마다 색이 다른 러그 (`rug.png`와 같은 그리기 함수, 팔레트만 다름) |
+| `rug-round.png` | 벽난로 앞 둥근 자주색 러그 96×64 |
+| `fireplace.png`, `fire.png` | 홀 벽난로 64×64, 불꽃 애니메이션 3프레임 (24×22) |
+| `bar-counter.png`, `keg-rack.png`, `stool.png` | 바 카운터 96×48, 술통 선반 64×48, 둥근 의자 |
+| `barrel-table.png` | 장식용 통 탁자 32×40 (영업 테이블과 구분되는 모양) |
+| `bookshelf.png`, `notice-board.png`, `chalkboard.png` | 책장 32×48, 게시판, 오늘의 메뉴 칠판 |
+| `shield-swords.png`, `antlers.png` | 벽 장식 (방패와 칼, 사슴뿔) |
+| `firewood.png`, `fern.png` | 장작 더미, 화분 고사리 |
+| `table-items.png` | 테이블 위 소품 시트 96×16 (잔, 빵, 포도주, 수프, 주사위, 꽃병) |
+| `emotes.png` | 손님 감정 아이콘 시트 80×16 (하트, 화남, 음표, 땀, 반짝임) |
+| `cat.png` | 벽난로 앞 고양이 96×16 (잠자는 프레임) |
 
-`title-scene.png`은 위 타일·소품에 더해 팀원이 만든 캐릭터·테이블 스프라이트(`assets/generated/`의 주인장·드워프·슬라임·테이블 프레임)를 합성했다. 그 부분의 출처는 해당 스프라이트 항목을 따른다.
+`title-scene.png`은 위 타일·소품에 더해 팀원이 만든 캐릭터·테이블 스프라이트(`assets/generated/`의 주인장·드워프·슬라임·고블린·테이블 프레임)를 원래 크기 그대로 합성했다. 그 부분의 출처는 해당 스프라이트 항목을 따른다.
+
+2026-12-11 품질 1차(월드 밀도)에서 더한 위 19개 파일도 모두 `tools/draw-world-art.mjs`가 코드로 직접 그렸다. 외부 이미지·상용 게임 아트·이미지 생성 모델은 쓰지 않았다. 라이선스는 위와 같이 PROJECT_OWNED.
 
 ## 효과음·배경음악 — `assets/generated/audio/` (2026-12-11, 프로젝트 자체 제작)
 
