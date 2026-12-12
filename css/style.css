@@ -1159,6 +1159,24 @@ input[type="range"] {
   box-shadow: 0 0 0 3px rgba(6, 4, 4, 0.55), 0 18px 44px rgba(0, 0, 0, 0.8), 0 0 90px rgba(0, 0, 0, 0.45);
 }
 
+/* 설비 옆에 붙인 창(PanelManager.layoutAnchor): 창은 설비와 주인장을 비켜 방의 빈 곳에 서고,
+   뒤 배경은 설비 자리만 밝게 남겨 일하는 모습이 창 옆에서 그대로 읽힌다. */
+.panel-overlay.panel-overlay--anchored {
+  display: block;
+  background: radial-gradient(
+    circle at var(--keep-x, 50%) var(--keep-y, 30%),
+    rgba(14, 10, 8, 0) 0,
+    rgba(14, 10, 8, 0) calc(var(--keep-r, 80px) + 24px),
+    rgba(6, 4, 4, 0.34) calc(var(--keep-r, 80px) + 260px),
+    rgba(6, 4, 4, 0.5) 100%
+  );
+}
+
+.panel-overlay--anchored .panel {
+  position: absolute;
+  margin: 0;
+}
+
 .panel {
   width: 80%;
   max-width: 420px;

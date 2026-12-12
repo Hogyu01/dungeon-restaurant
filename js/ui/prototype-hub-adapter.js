@@ -170,6 +170,14 @@ function prototypeRuntimeMapDefinition() {
 
 export const PROTOTYPE_RUNTIME_MAP_DEFINITION = prototypeRuntimeMapDefinition();
 
+// 작업 설비 창이 비켜 설 칸의 여유(world logical px). 화로·선반 그림은 구역보다 한 칸 위로 솟고
+// 그 위에 조리 막대가 뜬다. 주인장 그림은 발에서 위로 1.5칸.
+const STATION_KEEP_ABOVE_PX = 44;
+const STATION_KEEP_SIDE_PX = 12;
+const STATION_KEEP_COOK_HALF_WIDTH_PX = 18;
+const STATION_KEEP_COOK_HEIGHT_PX = 52;
+const STATION_KEEP_BELOW_FOOT_PX = 6;
+
 function presentationForZone(zone) {
   const prototype = PROTOTYPE_ZONES.find((candidate) => candidate.id === zone.semantic);
   const definition = STATIC_PANEL_DEFINITIONS[zone.semantic] ?? {
@@ -1734,6 +1742,7 @@ export class PrototypeHubAdapter {
         semantic: zone.semantic,
         label: zone.label,
         renderContent: (bodyEl, root) => renderStovePanel(app, bodyEl, root),
+        anchor: () => this.stationPanelAnchor(zone),
       });
     }
     if (app && zone.semantic === "storage") {
@@ -1742,6 +1751,7 @@ export class PrototypeHubAdapter {
         semantic: zone.semantic,
         label: zone.label,
         renderContent: (bodyEl, root) => renderStoragePanel(app, bodyEl, root),
+        anchor: () => this.stationPanelAnchor(zone),
       });
     }
     if (app && zone.semantic === "counter") {
@@ -1750,6 +1760,7 @@ export class PrototypeHubAdapter {
         semantic: zone.semantic,
         label: zone.label,
         renderContent: (bodyEl, root) => renderCounterPanel(app, bodyEl, root),
+        anchor: () => this.stationPanelAnchor(zone),
       });
     }
     const builder = app ? PANEL_ACTION_BUILDERS[zone.semantic] : undefined;
@@ -1760,6 +1771,34 @@ export class PrototypeHubAdapter {
       body: zone.body,
       actions: builder ? builder(app) : [],
     });
+  }
+
+  /**
+   * 작업 설비 창이 비켜 설 칸(client px): 설비 그림(구역 위로 한 칸 솟은 화로·선반과 그 위 조리 막대)과
+   * 그 앞의 주인장을 감싼 keep, 방 그림 칸 stage. 표시 전용이라 게임 상태는 건드리지 않는다.
+   */
+  stationPanelAnchor(zone) {
+    const canvasRect = this.scene?.canvas?.getBoundingClientRect?.();
+    if (!canvasRect || !(canvasRect.width > 0 && canvasRect.height > 0)) return null;
+    const foot = this.controller.snapshot().player.footLogicalPx;
+    const worldBox = {
+      left: Math.min(zone.x - STATION_KEEP_SIDE_PX, foot.x - STATION_KEEP_COOK_HALF_WIDTH_PX),
+      top: Math.min(zone.y - STATION_KEEP_ABOVE_PX, foot.y - STATION_KEEP_COOK_HEIGHT_PX),
+      right: Math.max(zone.x + zone.w + STATION_KEEP_SIDE_PX, foot.x + STATION_KEEP_COOK_HALF_WIDTH_PX),
+      bottom: Math.max(zone.y + zone.h, foot.y + STATION_KEEP_BELOW_FOOT_PX),
+    };
+    const topLeft = this.worldToClient(worldBox.left, worldBox.top);
+    const bottomRight = this.worldToClient(worldBox.right, worldBox.bottom);
+    if (!topLeft?.ok || !bottomRight?.ok) return null;
+    // 방 그림 밖으로 나간 부분은 잘라 낸다(설비가 화면 가장자리에 걸칠 때).
+    const keep = {
+      left: Math.max(canvasRect.left, topLeft.x),
+      top: Math.max(canvasRect.top, topLeft.y),
+      right: Math.min(canvasRect.right, bottomRight.x),
+      bottom: Math.min(canvasRect.bottom, bottomRight.y),
+    };
+    const stage = { left: canvasRect.left, top: canvasRect.top, right: canvasRect.right, bottom: canvasRect.bottom };
+    return { keep, stage };
   }
 
   /** Opens the station panel for the zone the player is standing in, if any. */

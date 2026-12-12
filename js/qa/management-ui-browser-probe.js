@@ -136,7 +136,19 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     assert(root.querySelector("#panel-overlay").contains(root.activeElement), "Tab focus가 panel 밖으로 나갔습니다.");
     press(root, "Escape");
     assert(root.activeElement === app.scene.canvas, "Escape 뒤 canvas로 focus가 돌아오지 않았습니다.");
-    return { returnedToCanvas: true };
+    // 설비 옆에 붙는 작업 설비 창도 같은 focus loop와 Escape를 지키고, 닫으면 배치 흔적을 남기지 않는다.
+    const storage = app.hub.zonePresentations.find((zone) => zone.semantic === "storage");
+    app.hub.openPanel(storage);
+    const overlay = root.querySelector("#panel-overlay");
+    const anchorSide = overlay.dataset.anchorSide ?? null;
+    press(root, "Tab");
+    assert(overlay.contains(root.activeElement), "설비 창에서 Tab focus가 panel 밖으로 나갔습니다.");
+    press(root, "Escape");
+    assert(overlay.classList.contains("hidden"), "Escape로 설비 창이 닫히지 않았습니다.");
+    assert(root.activeElement === app.scene.canvas, "설비 창 Escape 뒤 canvas로 focus가 돌아오지 않았습니다.");
+    assert(!overlay.classList.contains("panel-overlay--anchored") && !overlay.querySelector(".panel").style.left,
+      "설비 창을 닫은 뒤에도 배치 style이 남았습니다.");
+    return { returnedToCanvas: true, stationAnchorSide: anchorSide };
   });
 
   await check("settings-controls-focus-and-persistence", () => {

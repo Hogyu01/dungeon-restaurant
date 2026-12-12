@@ -14,6 +14,7 @@
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // &daylight=<0..1|morning|afternoon|evening|night> holds the room's time-of-day light there (presentation only,
 // the service clock runs as usual); without it the light follows the clock (planning is morning).
+// &station=counter (with scene=storage) opens the pass instead of the storage.
 // &failFx=<ms> (with scene=service) holds an order-failure presentation over a waiting guest that many ms in.
 // &stand=fireplace puts the cook in front of the dining-room fireplace once the room has filled.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
@@ -253,7 +254,16 @@ async function setUpScene({ root, app, scene }) {
   });
   if (scene === "storage") {
     app.hub.closePanel({ returnFocus: false });
-    const storage = app.hub.zonePresentations.find((zone) => zone.semantic === "storage");
+    // &station=counter opens the pass instead (panel placement evidence). Either way the cook first walks up to
+    // the station's approach tile, where a player stands when its panel opens.
+    const semantic = searchParam(root, "station") === "counter" ? "counter" : "storage";
+    const storage = app.hub.zonePresentations.find((zone) => zone.semantic === semantic);
+    const approach = (app.hub.mapDefinition?.navigation?.approachPoints ?? [])
+      .find((point) => point.pointId === `approach.${storage.zoneId}`);
+    if (approach) {
+      app.hub.setPlayerPosition(approach.tileX * 32 + approach.offsetX, approach.tileY * 32 + approach.offsetY);
+      app.hub.closePanel({ returnFocus: false });
+    }
     app.hub.openPanel(storage);
     await wait(root, 300);
     return { scene, phase: app.store.runtimePhase, cashAfterBuying };
