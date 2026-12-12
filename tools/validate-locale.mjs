@@ -75,7 +75,7 @@ function collectKeys() {
   for (const guest of data("guests").guestArchetypes) add(guest.displayName, "data/guests.json");
   for (const facility of data("upgrades").facilities) add(facility.displayName, "data/upgrades.json");
   for (const [file, pattern] of [
-    ["js/domain/run-upgrades.js", /(?:displayName|description): "([^"]+)"/g],
+    ["js/domain/run-upgrades.js", /(?:displayName|description|label): "([^"]+)"/g],
     ["js/domain/challenge.js", /rule: "([^"]+)"/g],
     ["js/domain/quality-grade.js", /label: "([^"]+)"/g],
     ["js/domain/roguelite.js", /(?:displayName|description|label|title): "([^"]+)"/g],
