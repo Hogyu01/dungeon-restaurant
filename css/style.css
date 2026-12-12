@@ -1496,17 +1496,51 @@ input[type="range"] {
   color: #b0281e;
 }
 
-#settlement-overlay:not(.hidden) .settlement-body > * {
-  animation: ledger-line 0.35s ease-out both;
+/* 결산 줄은 juice.js tallyRows()가 하나씩 들여보내고 숫자를 굴려 올린다(--tally-delay). */
+.settlement-body .is-tallying {
+  animation: ledger-line 0.26s ease-out both;
+  animation-delay: var(--tally-delay, 0ms);
 }
 
-#settlement-overlay:not(.hidden) .settlement-body > :nth-child(n+3) { animation-delay: 0.05s; }
-#settlement-overlay:not(.hidden) .settlement-body > :nth-child(n+5) { animation-delay: 0.1s; }
-#settlement-overlay:not(.hidden) .settlement-body > :nth-child(n+7) { animation-delay: 0.15s; }
-#settlement-overlay:not(.hidden) .settlement-body > :nth-child(n+9) { animation-delay: 0.2s; }
-#settlement-overlay:not(.hidden) .settlement-body > :nth-child(n+11) { animation-delay: 0.25s; }
-#settlement-overlay:not(.hidden) .settlement-body > :nth-child(n+13) { animation-delay: 0.3s; }
-#settlement-overlay:not(.hidden) .settlement-body > :nth-child(n+15) { animation-delay: 0.35s; }
+.settlement-body dd.status-good {
+  color: #2f6b1c;
+}
+
+/* 하루의 결론(현금 변동)과 최종 점수: 다른 줄이 다 찬 뒤 도장처럼 내려앉는다. */
+.settlement-body dt.is-net {
+  align-self: center;
+  color: #3e2715;
+  font-weight: 700;
+}
+
+#settlement-body dd.is-net {
+  font-size: 1.32rem;
+}
+
+.settlement-body dd.is-net-landed {
+  animation: net-stamp 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.campaign-result-run .settlement-body dd.is-net-landed .result-score {
+  display: inline-block;
+  animation: net-glow 0.6s ease-out;
+}
+
+@keyframes net-stamp {
+  0% { transform: scale(1.5); opacity: 0.4; }
+  55% { transform: scale(0.94); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@keyframes net-glow {
+  0% { text-shadow: 0 0 0 rgba(255, 200, 90, 0); }
+  35% { text-shadow: 0 1px 0 rgba(255, 240, 200, 0.8), 0 0 22px rgba(255, 190, 80, 1); }
+  100% { text-shadow: 0 1px 0 rgba(255, 240, 200, 0.8), 0 0 12px rgba(255, 190, 80, 0.45); }
+}
+
+.settlement-body dd.is-net-landed {
+  transform-origin: right center;
+}
 
 @keyframes ledger-line {
   from { opacity: 0; transform: translateX(-6px); }

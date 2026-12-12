@@ -377,16 +377,25 @@ export class SettlementOverlay {
 
   open(result, { totalDays }) {
     this.closeButton.textContent = t("다음 날로");
+    this._tally?.finish();
     this.body.textContent = "";
+    const rows = [];
     for (const [label, field] of SETTLEMENT_LINES) {
       const dt = this.root.createElement("dt");
       dt.textContent = label;
       const dd = this.root.createElement("dd");
       const value = result[field];
-      setMoneyText(dd, typeof value === "number" ? `${value}${field.endsWith("G") ? "G" : ""}` : String(value));
+      const text = typeof value === "number" ? `${value}${field.endsWith("G") ? "G" : ""}` : String(value);
+      setMoneyText(dd, text);
       if (field === "netCashChangeG" && value < 0) dd.classList.add("status-danger");
       if (field === "operatingProfitG" && value < 0) dd.classList.add("status-danger");
+      if (field === "netCashChangeG") {
+        dt.classList.add("is-net");
+        if (value > 0) dd.classList.add("status-good");
+      }
       this.body.append(dt, dd);
+      // 하루의 결론(현금 변동)은 다른 줄이 다 채워진 뒤 마지막에 강조해서 내려앉는다.
+      rows.push({ dt, dd, text, net: field === "netCashChangeG" });
     }
     const dt = this.root.createElement("dt");
     dt.textContent = "Day";
@@ -400,10 +409,18 @@ export class SettlementOverlay {
     this.isOpen = true;
     this.#publishModalContextChange(true);
     this.focusManager.activate({ initialFocus: this.closeButton });
+    this._tally = tallyRows(this.body, rows);
+  }
+
+  /** 줄 집계 연출이 끝나면 resolve된다(연출이 없으면 바로). */
+  get settled() {
+    return this._tally?.done ?? Promise.resolve();
   }
 
   close() {
     if (!this.isOpen) return;
+    this._tally?.finish();
+    this._tally = null;
     this.isOpen = false;
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
@@ -956,12 +973,16 @@ export class CampaignResultOverlay {
     this.title.textContent = challenge?.level > 0 ? t("도전 {0}단계 · {1}", challenge.level, copy.title) : copy.title;
     this.summary.textContent = copy.summary;
     this.overlay.dataset.result = terminalResult.type;
+    this._tally?.finish();
     this.body.textContent = "";
+    const tally = [];
     for (const [label, field, format] of CAMPAIGN_RESULT_LINES) {
       const dt = this.root.createElement("dt");
       dt.textContent = label;
       const dd = this.root.createElement("dd");
-      setMoneyText(dd, format(terminalResult[field]));
+      const text = format(terminalResult[field]);
+      setMoneyText(dd, text);
+      tally.push({ dt, dd, text });
       if ((field === "debtG" && terminalResult.debtG > 0) ||
           (field === "arrearsG" && terminalResult.arrearsG > 0) ||
           (field === "terminalOperatingProfitG" && terminalResult.terminalOperatingProfitG < 0)) {
@@ -984,6 +1005,8 @@ export class CampaignResultOverlay {
             main.className = "result-score";
             main.textContent = parts.main;
             dd.append(main);
+            // 점수는 모든 줄이 채워진 뒤 마지막에 크게 내려앉는다. 명성은 그 앞에 들어온다.
+            tally.push({ dt, dd, target: main, text: parts.main, money: false, net: tally.every((row) => !row.net) });
             if (parts.detail) {
               const detail = this.root.createElement("span");
               detail.className = "result-detail";
@@ -1022,10 +1045,18 @@ export class CampaignResultOverlay {
     this.root.documentElement.dataset.modalOpen = "open";
     this.isOpen = true;
     this.focusManager.activate({ initialFocus: hasNext ? this.nextLevelButton : this.newGameButton });
+    this._tally = tallyRows(this.overlay.querySelector(".credits-panel") ?? this.body, tally);
+  }
+
+  /** 줄 집계 연출이 끝나면 resolve된다(연출이 없으면 바로). */
+  get settled() {
+    return this._tally?.done ?? Promise.resolve();
   }
 
   close() {
     if (!this.isOpen) return;
+    this._tally?.finish();
+    this._tally = null;
     this.isOpen = false;
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
