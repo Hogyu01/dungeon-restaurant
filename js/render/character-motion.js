@@ -129,11 +129,11 @@ export function directionVector(direction) {
 }
 
 /**
- * 발밑 그림자·먼지·하트·김·손 흔들기·탁자 동전. 그림자와 먼지는 캐릭터 아래 층(shadow), 나머지는
- * 머리 위 층(overlay)에 그린다. 매 프레임 begin() → 그리기 요청 → end()로 한 번에 다시 그린다.
+ * 발밑 그림자·먼지·하트·김·손 흔들기·탁자 동전. 그림자와 먼지는 캐릭터 아래 층(shadow), 탁자 동전은
+ * 머리 위 층(overlay), 하트·김·손은 말풍선 위 층(gesture, 기본은 overlay)에 그린다. 매 프레임 begin() → 그리기 요청 → end()로 한 번에 다시 그린다.
  */
 export class CharacterMotionFx {
-  constructor({ shadowLayer, overlayLayer, coinTexture = null }) {
+  constructor({ shadowLayer, overlayLayer, gestureLayer = overlayLayer, coinTexture = null }) {
     this.shadowGraphics = new PIXI.Graphics();
     this.shadowGraphics.label = "character-shadows";
     this.dustGraphics = new PIXI.Graphics();
@@ -141,7 +141,8 @@ export class CharacterMotionFx {
     shadowLayer.addChild(this.shadowGraphics, this.dustGraphics);
     this.overlayGraphics = new PIXI.Graphics();
     this.overlayGraphics.label = "character-gestures";
-    overlayLayer.addChild(this.overlayGraphics);
+    // 하트·김·손은 말풍선보다 위에 그린다(말풍선이 같은 순간에 뜨기 때문).
+    gestureLayer.addChild(this.overlayGraphics);
     this.coinLayer = new PIXI.Container();
     this.coinLayer.label = "table-coins";
     overlayLayer.addChild(this.coinLayer);
@@ -200,7 +201,7 @@ export class CharacterMotionFx {
     if (this.calm) return;
     for (let index = 0; index < count; index += 1) {
       const side = index - (count - 1) / 2;
-      this.#push({ kind: "heart", born: this.tick + index * 6, ticks: 56, x: x + side * 8, y, vx: side * 0.08, vy: -0.42, size: 1, phase: index * 1.7 });
+      this.#push({ kind: "heart", born: this.tick + index * 6, ticks: 56, x: x + side * 12, y: y + 6, vx: side * 0.3, vy: -0.4, size: 1, phase: index * 1.7 });
     }
   }
 

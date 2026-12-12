@@ -6,7 +6,7 @@ import { RECIPE_TEXTURE_PATH, resolveCarriedDishTexturePath } from "./carried-ov
 import { GUEST_BADGE_PIXEL, GUEST_BADGE_SIZE, guestBadgeFor, guestTintFor } from "./guest-badges.js";
 import { StationFx } from "./station-fx.js";
 import {
-  CharacterMotionFx, LOOK_AROUND_TICKS, PLAYER_STRIDE_PX, SETTLE_TICKS, WALK_FRAMES, WAVE_TICKS,
+  CharacterMotionFx, LOOK_AROUND_TICKS, PLAYER_STRIDE_PX, WALK_FRAMES, WAVE_TICKS,
   directionToward, directionVector, hopPose, impatience, kitchenGlanceDirection, lookAroundDirection,
   settlePose, shakeOffset, turnSquash, walkStepPose,
 } from "./character-motion.js";
@@ -902,6 +902,7 @@ export class PixiWorldRenderer {
     this._motionFx ??= new CharacterMotionFx({
       shadowLayer: this._containers.shadow,
       overlayLayer: this._containers.overlay,
+      gestureLayer: this._containers.vfx,
       coinTexture: this._textures.get(HUD_ICON_PATH["hud.gold"]) ?? null,
     });
     this._motionFx.begin(this._renderTick, this._calm);
@@ -1046,6 +1047,17 @@ export class PixiWorldRenderer {
       if (!player.moving && atStorage) faceDir = directionToward(player, storageCenter);
     }
 
+    // 한동안 가만히 서 있으면 가끔 고개를 돌려 오래 기다린 손님(없으면 화면 쪽)을 본다.
+    const idleAge = player.moving ? 0 : tick - m.stopTick;
+    if (!player.moving && faceDir === dir && idleAge > 200 && ((idleAge - 200) % 280) < 50) {
+      let waiting = null;
+      for (const guest of snapshot.guests ?? []) {
+        if (!guest.waitingOrder || !Number.isFinite(guest.patienceRatio) || guest.patienceRatio > 0.5) continue;
+        if (Math.hypot(guest.x - player.x, guest.y - player.y) > 220) continue;
+        if (!waiting || guest.patienceRatio < waiting.patienceRatio) waiting = guest;
+      }
+      faceDir = waiting ? directionToward(player, waiting) : "DOWN";
+    }
     if (calm) {
       lift = 0;
       squashY = 1;
@@ -1685,7 +1697,7 @@ export class PixiWorldRenderer {
     const sprite = this._carriedDishSprite;
     // 요리는 머리 위로 받쳐 든다. 걸음에 맞춰 같이 들썩이고, 몸이 기울거나 눌리면 머리를 따라간다.
     const targetX = Math.round(player.x + (pose?.headDx ?? 0));
-    const targetY = Math.round(player.y - 41 - (pose?.lift ?? 0) + (pose?.headDy ?? 0));
+    const targetY = Math.round(player.y - 47 - (pose?.lift ?? 0) + (pose?.headDy ?? 0));
     const age = this._renderTick - (sprite._bornTick ?? -Infinity);
     if (!this._calm && age >= 0 && age < CARRIED_DISH_POP_TICKS) {
       const t = age / CARRIED_DISH_POP_TICKS;

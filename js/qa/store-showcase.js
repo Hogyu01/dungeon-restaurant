@@ -334,12 +334,13 @@ async function showHearthCook({ root, app }) {
   return { started, result: result ?? "running", state: after?.state ?? null, judgment: after?.judgment ?? null, frozen };
 }
 
-// &life=favorite|leave|angry (QA only, with scene=hearth&cookResult=perfect): after the cook, plays one guest
+// &life=favorite|leave|angry|walk (QA only, with scene=hearth&cookResult=perfect): after the cook, plays one guest
 // moment in the room and stops drawing &lifeTicks frames later so the capture holds it mid-motion.
 // favorite serves the dish to the first guest (on the showcase day a regular ordering their favourite: hop,
 // hearts); leave serves it and skips the meal so the guest walks out happy (wave, coins on the table); angry lets
 // another order run out of patience (shake, steam, stomping walk). These are real serves and timeouts in a
-// showcase day; the clock then holds so the guest stays in view while the room keeps drawing.
+// showcase day; the clock then holds so the guest stays in view while the room keeps drawing. walk has the cook
+// carry the dish off to the right (step bob, dust, lean).
 async function showLifeMoment({ root, app, moment }) {
   const loop = app.simulationLoop;
   const renderer = app.hub.scene?._renderer ?? app.hub.scene;
@@ -368,6 +369,20 @@ async function showLifeMoment({ root, app, moment }) {
   loop.clock.resume();
   let snapshot = app.store.getSnapshot();
   const result = { moment };
+  if (moment === "walk") {
+    // The cook walks off to the right with the finished dish held up, as a held arrow key does.
+    const view = root.defaultView;
+    // Start in the dining room, below the first row of tables.
+    const firstSeat = seatPoints.find((point) => app.store.getSnapshot().service.guests.some((guest) => guest.seatId === point.seatId)) ?? seatPoints[0];
+    standAtTable(firstSeat);
+    // Let the dish finish rising out of the pot onto the cook's head first.
+    await waitTicks(24);
+    view.dispatchEvent(new view.KeyboardEvent("keydown", { code: "KeyD", key: "d", bubbles: true }));
+    await waitTicks(ticks);
+    app.hub.stop();
+    view.dispatchEvent(new view.KeyboardEvent("keyup", { code: "KeyD", key: "d", bubbles: true }));
+    return { ...result, ok: true };
+  }
   if (moment === "angry") {
     const carried = snapshot.inventory.completedDishes.find((dish) => dish.dishId === snapshot.service.carriedDishId);
     const order = snapshot.service.orders
