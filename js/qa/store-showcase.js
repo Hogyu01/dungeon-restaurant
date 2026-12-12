@@ -1,5 +1,5 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
-// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|incident|treasure|result|map|legacy>.
+// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|upgraded|upgrade-board|incident|treasure|result|map|legacy>.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -17,6 +17,7 @@ import {
   rogueliteRecordForNewRun,
 } from "../domain/roguelite.js";
 import { bestRoutePlan, routeFor } from "../domain/route-map.js";
+import { GROWTH_DECOR } from "../render/world-decor.js";
 
 const wait = (root, ms) => new Promise((resolve) => root.defaultView.setTimeout(resolve, ms));
 
@@ -59,6 +60,24 @@ async function setUpScene({ root, app, scene }) {
   app.hub.openPanel(board);
   await wait(root, 60);
   if (scene === "board") return { scene, phase: app.store.runtimePhase };
+
+  // Growth scenes: buy the decor the starting cash allows with the board's own buttons.
+  let boughtDecor = [];
+  if (scene === "upgraded" || scene === "upgrade-board") {
+    boughtDecor = await buyAffordableDecor(root, app);
+  }
+  if (scene === "upgrade-board") {
+    // Scroll the board to the facility and decor rows.
+    const facilityList = root.querySelector("#panel-body .facility-card")?.closest("ul");
+    facilityList?.previousElementSibling?.scrollIntoView({ block: "start" });
+    await wait(root, 120);
+    return { scene, phase: app.store.runtimePhase, boughtDecor };
+  }
+  if (scene === "upgraded") {
+    // Rest of a late-run tavern: draw the facilities and decor not bought yet as a render-only
+    // preview (hub.growthPreview). Game state keeps only what the buttons bought.
+    app.hub.growthPreview = Object.keys(GROWTH_DECOR);
+  }
 
   // Buy what the unlocked dishes need for a few servings each, cheapest dishes first,
   // so the room fills with orders. Market buttons are drawn in market.offers order.
@@ -120,6 +139,15 @@ async function setUpScene({ root, app, scene }) {
     app.hub.setPlayerPosition(x, y);
     await wait(root, 300);
   }
+  if (scene === "upgraded" && seats.length >= 6) {
+    // The growth shot stands in the gap between the two right tables of the top row, so the
+    // camera shows the top wall (flower boxes, bench), the hearth chairs, lanterns and the rug.
+    const topY = Math.min(...seats.map((seat) => seat.y));
+    const topRow = seats.filter((seat) => seat.y === topY).sort((a, b) => a.x - b.x);
+    const x = (topRow[3].x + topRow[4].x) / 2;
+    app.hub.setPlayerPosition(x, topY);
+    await wait(root, 300);
+  }
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   for (let waited = 0; waited < 60_000; waited += 500) {
@@ -134,6 +162,7 @@ async function setUpScene({ root, app, scene }) {
   return {
     scene,
     phase: app.store.runtimePhase,
+    boughtDecor,
     cashAfterBuying,
     menuConfirmed,
     serviceStarted,
@@ -142,6 +171,21 @@ async function setUpScene({ root, app, scene }) {
     clockPaused: app.simulationLoop?.clock.paused ?? null,
     activeOrders: Number(root.querySelector("#hud-order-count")?.textContent ?? 0),
   };
+}
+
+/** Presses each enabled decor button on the open board, cheapest first (board order). */
+async function buyAffordableDecor(root, app) {
+  const bought = [];
+  for (let tries = 0; tries < 8; tries += 1) {
+    const button = [...root.querySelectorAll('#panel-body [data-board-action^="decor:"]')].find((candidate) => !candidate.disabled);
+    if (!button) break;
+    const decorId = button.dataset.boardAction.slice("decor:".length);
+    button.click();
+    await wait(root, 80);
+    if (app.tavernDecorSystem?.project(app.store.getSnapshot()).items.find((item) => item.decorId === decorId)?.owned) bought.push(decorId);
+    else break;
+  }
+  return bought;
 }
 
 // A mid-run map (day 6-8) waiting for today's pick. Of a bold and a careful line through the

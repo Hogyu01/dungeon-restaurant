@@ -271,8 +271,8 @@ export const GROWTH_DECOR = Object.freeze({
   "decor.standing_lanterns": Object.freeze({
     solid: [{ art: "standingLantern", x: 28.5, footY: 5.9 }, { art: "standingLantern", x: 28.5, footY: 12.9 }],
     lights: [
-      { x: 28.5, y: 4.9, color: CANDLE, radius: 3.4, strength: 0.5 },
-      { x: 28.5, y: 11.9, color: CANDLE, radius: 3.4, strength: 0.5 },
+      { x: 28.5, y: 4.9, color: CANDLE, radius: 3, strength: 0.8, pulse: true },
+      { x: 28.5, y: 11.9, color: CANDLE, radius: 3, strength: 0.8, pulse: true },
     ],
     focus: { x: 28.5, y: 9 },
   }),
