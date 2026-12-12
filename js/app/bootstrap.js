@@ -143,6 +143,10 @@ const SALE_POPUP_HEAD_OFFSET_PX = 48;
 const SALE_POPUP_GAP_PX = 2;
 const SALE_POPUP_STAGGER_MS = 130;
 const SALE_POPUP_MS = 1300;
+// 주문 실패 연기: 시트(6칸 12fps = 0.5초)보다 조금 길게 남아 먹구름이 걷힌 뒤에도 실패가 읽힌다.
+const ORDER_FAILURE_PUFF_MS = 720;
+// 실패 글자는 먹구름(손님 자리에서 64px 높이) 위에 띄워 X를 가리지 않는다.
+const ORDER_FAILURE_TEXT_OFFSET_PX = 66;
 
 const PROTOTYPE_QA_ROUTE = "prototype-baseline";
 const DETERMINISTIC_CORE_QA_ROUTE = "deterministic-core";
@@ -1347,19 +1351,10 @@ export class AppBootstrap {
           this.vfxSystem.spawn({ vfxId: "vfx.cooking_waste", x: world.x, y: world.y, atMs: event.simulationTimeMs });
         });
         this.commandBus.subscribeEvent("order.stockout", (event) => {
-          const world = seatWorldPointForGuest(event.payload.guestId);
-          this.vfxSystem.spawn({ vfxId: "vfx.order_failure", x: world.x, y: world.y, atMs: event.simulationTimeMs });
+          this.presentOrderFailure({ guestId: event.payload.guestId }, event.simulationTimeMs, seatWorldPointForGuest(event.payload.guestId));
         });
         this.commandBus.subscribeEvent("order.timed-out", (event) => {
-          const world = seatWorldPointForGuest(event.payload.guestId);
-          this.vfxSystem.spawn({ vfxId: "vfx.order_failure", x: world.x, y: world.y, atMs: event.simulationTimeMs });
-          if (Number.isFinite(event.payload.reputationDelta) && event.payload.reputationDelta < 0) {
-            this.vfxSystem.spawnText({
-              text: t("화났어요… 평판 {0}", event.payload.reputationDelta),
-              x: world.x, y: world.y - SALE_POPUP_HEAD_OFFSET_PX, atMs: event.simulationTimeMs, color: 0xff7a6a,
-              ownerId: event.payload.guestId ?? null,
-            });
-          }
+          this.presentOrderFailure(event.payload, event.simulationTimeMs, seatWorldPointForGuest(event.payload.guestId));
         });
         const win = this.root.defaultView;
         const AudioContextCtor = win?.AudioContext ?? win?.webkitAudioContext ?? null;
@@ -2241,6 +2236,23 @@ export class AppBootstrap {
       lineBottom -= line.height + SALE_POPUP_GAP_PX;
     });
     this.#flyPayout(world, payload, { perfect, tipped });
+  }
+
+  /**
+   * 주문 실패(품절·인내심 바닥) 연출. 시트의 먹구름+X에 코드로 그린 붉은 연기와 깨진 접시 조각을
+   * 겹쳐, 판매 성공(금빛 반짝임+동전)과 한눈에 반대로 읽히게 한다. 평판이 깎였으면 머리 위에 글자를 띄운다.
+   */
+  presentOrderFailure(payload, atMs, world) {
+    if (!this.vfxSystem || !payload) return;
+    this.vfxSystem.spawn({ vfxId: "vfx.order_failure", x: world.x, y: world.y, atMs });
+    this.vfxSystem.spawnShape({ shape: "puff", x: world.x, y: world.y, atMs, durationMs: ORDER_FAILURE_PUFF_MS, color: 0xd8443a });
+    if (Number.isFinite(payload.reputationDelta) && payload.reputationDelta < 0) {
+      this.vfxSystem.spawnText({
+        text: t("화났어요… 평판 {0}", payload.reputationDelta),
+        x: world.x, y: world.y - ORDER_FAILURE_TEXT_OFFSET_PX, atMs, color: 0xff7a6a,
+        ownerId: payload.guestId ?? null,
+      });
+    }
   }
 
   /**

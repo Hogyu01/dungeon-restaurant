@@ -46,6 +46,10 @@ const shots = [
   { name: "qa-life-leave", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=leave&lifeTicks=24", waitMs: 120000, qaOnly: true },
   { name: "qa-life-walk", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=walk&lifeTicks=8", waitMs: 120000, qaOnly: true },
   { name: "qa-life-angry", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=angry&lifeTicks=20", waitMs: 120000, qaOnly: true },
+  // Order-failure evidence: the timeout presentation over a waiting guest, held early (cloud and X popping in,
+  // red puff, plate shards) and late (fading out, where the old sheet showed a blurred grey frame).
+  { name: "qa-order-failure", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&failFx=170", waitMs: 150000, qaOnly: true },
+  { name: "qa-order-failure-late", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&failFx=440", waitMs: 150000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },

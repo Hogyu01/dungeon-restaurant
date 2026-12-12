@@ -20,6 +20,13 @@ const VFX_TEXTURE_PATH = Object.freeze({
   "vfx.cooking_waste": "assets/generated/vfx/cooking-waste.png",
   "vfx.order_failure": "assets/generated/vfx/order-failure.png",
 });
+// 시트 칸 중 실제로 보여 줄 칸(진행도 순). order-failure 시트는 첫 칸과 마지막 칸이 흐릿한 회색 덩어리라
+// 깨끗한 가운데 칸(1~4)만 돌리고, 마지막 칸 대신 X 칸을 잠깐 붙든 채 오그라들며 사라진다. 없으면 시트 칸 그대로.
+// 실패 연기 중심: 손님 자리에서 먹구름 한가운데까지 올린 높이(px).
+const FAILURE_PUFF_RISE_PX = 38;
+const VFX_FRAME_PLAN = Object.freeze({
+  "vfx.order_failure": Object.freeze({ frames: Object.freeze([1, 2, 3, 4, 4, 4]), fadeFrom: 0.7, popUntil: 0.22 }),
+});
 const HUD_ICON_PATH = Object.freeze({
   "hud.gold": "assets/generated/ui/gold.png",
   "hud.reputation": "assets/generated/ui/reputation.png",
@@ -1875,7 +1882,7 @@ export class PixiWorldRenderer {
       }
       sprite.x = Math.round(event.x);
       sprite.y = Math.round(event.y);
-      this._applyFrame(sprite, event.frame);
+      this._applyFrame(sprite, this._plannedFrame(sprite, event));
     }
     for (const [instanceId, sprite] of [...this._vfxSprites]) {
       if (!seen.has(instanceId)) {
@@ -1884,6 +1891,27 @@ export class PixiWorldRenderer {
       }
     }
     this._updateCoins();
+  }
+
+  /**
+   * VFX_FRAME_PLAN이 있는 시트는 진행도로 칸을 다시 고르고, 처음엔 톡 커지며 나타났다가 끝에서 오그라든다.
+   * 진행도는 simulationTimeMs에서 나오므로 시계가 멈추면 연출도 그 칸에 멈춘다.
+   */
+  _plannedFrame(sprite, event) {
+    const plan = VFX_FRAME_PLAN[event.vfxId];
+    if (!plan || !Number.isFinite(event.progress)) return event.frame;
+    const p = event.progress;
+    const index = plan.frames[Math.min(plan.frames.length - 1, Math.floor(p * plan.frames.length))];
+    const { width, height } = event.frame;
+    const columns = Math.max(1, Math.round(sprite.texture.source.width / width));
+    // 끝은 반투명하게 옅어지면 흐린 회색 덩어리처럼 보이므로, 또렷한 채로 작게 오그라들며 사라진다.
+    const out = p < plan.fadeFrom ? 0 : (p - plan.fadeFrom) / (1 - plan.fadeFrom);
+    let scale = 1;
+    if (!this._calm && p < plan.popUntil) scale = 0.6 + 0.4 * easeOutBack(p / plan.popUntil);
+    else if (out > 0) scale = Math.max(0, 1 - out * out);
+    sprite.alpha = this._calm && out > 0 ? 1 - out : 1;
+    sprite.scale.set(scale);
+    return { x: (index % columns) * width, y: Math.floor(index / columns) * height, width, height };
   }
 
   /** 시트 프레임 스프라이트만 자기 프레임 텍스처를 가진다. 글자·도형·요리 그림은 공유 텍스처라 그대로 둔다. */
@@ -1983,6 +2011,10 @@ export class PixiWorldRenderer {
       node.circle(0, 0, radius * 0.45).fill({ color: 0xffffff, alpha: 0.8 * Math.max(0, 1 - p * 2) });
       return;
     }
+    if (event.shape === "puff") {
+      this._drawFailurePuff(node, event, p);
+      return;
+    }
     if (event.shape === "burst") {
       // 팁: 주황 빛살 여덟 줄이 바깥으로 튀며 짧아진다.
       const rays = 8;
@@ -1995,6 +2027,52 @@ export class PixiWorldRenderer {
         node.moveTo(cos * inner, sin * inner).lineTo(cos * (inner + length), sin * (inner + length));
       }
       node.stroke({ color: event.color, width: 2, alpha: 1 - p * 0.8 });
+    }
+  }
+
+  /**
+   * 주문 실패: 판매 성공의 금빛 반짝임과 짝을 이루는 붉은 연기. 테두리 있는 붉은 연기 덩이가 먹구름
+   * 둘레로 부풀며 옅어지고, 깨진 접시 조각 세 개가 튀어 올랐다 떨어진다. 위치·모양은 진행도로만
+   * 정해져 난수가 없고, 시계가 멈추면 그 순간에 멈춘다.
+   */
+  _drawFailurePuff(node, event, p) {
+    const OUTLINE = 0x1a0e08;
+    // 먹구름 시트(바닥 기준 64px)의 구름 한가운데에 맞춘다.
+    node.y = Math.round(event.y - FAILURE_PUFF_RISE_PX);
+    const grow = easeOutCubic(Math.min(1, p / 0.55));
+    const fade = p < 0.45 ? 1 : Math.max(0, 1 - (p - 0.45) / 0.55);
+    // 연기 덩이 아홉 개가 서로 겹쳐 먹구름 둘레에 울퉁불퉁한 고리를 만든다. 아래쪽은 짙게 그늘져 공처럼
+    // 반짝이지 않고 연기처럼 보인다.
+    const puffs = 9;
+    const ring = [];
+    for (let index = 0; index < puffs; index += 1) {
+      const angle = (index / puffs) * Math.PI * 2 - Math.PI / 2 + 0.25;
+      const distance = 16 + 10 * grow;
+      const size = [6, 4.5, 5.5, 4, 6.5, 4.5, 5, 4, 5.5][index];
+      const radius = Math.max(1, size * (0.55 + 0.45 * grow) * (1 - 0.45 * Math.max(0, p - 0.5)));
+      // 연기는 살짝 위로 피어오른다.
+      ring.push({ x: Math.cos(angle) * distance, y: Math.sin(angle) * distance * 0.85 - 5 * grow, radius });
+    }
+    for (const puff of ring) node.circle(puff.x, puff.y, puff.radius + 1.5).fill({ color: OUTLINE, alpha: 0.8 * fade });
+    for (const puff of ring) node.circle(puff.x, puff.y, puff.radius).fill({ color: 0x8a2a24, alpha: fade });
+    for (const puff of ring) node.circle(puff.x - puff.radius * 0.15, puff.y - puff.radius * 0.25, puff.radius * 0.8).fill({ color: event.color, alpha: fade });
+    // 깨진 접시 조각: 크림색 삼각형이 구름 양옆에서 튀어 올랐다가 중력으로 떨어지며 돈다.
+    const shards = [
+      { x0: -13, vx: -1.6, vy: -2.0, spin: -5 },
+      { x0: 13, vx: 1.7, vy: -1.8, spin: 6 },
+      { x0: -4, vx: -0.5, vy: -2.6, spin: 4 },
+    ];
+    const tt = p * 26;
+    const shardAlpha = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
+    for (const shard of shards) {
+      const sx = shard.x0 + shard.vx * tt;
+      const sy = 6 + shard.vy * tt + 0.14 * tt * tt;
+      const turn = shard.spin * p;
+      const points = [[-4, -2.5], [4, -1.5], [-0.5, 3.5]].map(([x, y]) => [
+        sx + x * Math.cos(turn) - y * Math.sin(turn),
+        sy + x * Math.sin(turn) + y * Math.cos(turn),
+      ]);
+      node.poly(points.flat()).fill({ color: 0xf2e6c8, alpha: shardAlpha }).stroke({ color: OUTLINE, width: 1.5, alpha: shardAlpha });
     }
   }
 

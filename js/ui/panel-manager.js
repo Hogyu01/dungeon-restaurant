@@ -98,6 +98,8 @@ export class PanelManager {
       this.overlay.querySelector(".panel")?.classList.remove("panel--rich");
       this.#renderBody(body ?? resolved.body, actions);
     }
+    // CSS가 설비 종류에 따라 뒤 배경을 다르게 어둡게 한다(작업 설비는 방이 보이게 옅게).
+    this.overlay.dataset.semantic = semantic;
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.onContextChange?.(true, this.snapshot());
@@ -159,6 +161,7 @@ export class PanelManager {
     this.openState = false;
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
+    delete this.overlay.dataset.semantic;
     this.onContextChange?.(false, previous);
     this.focusManager.deactivate({ returnFocus });
     return previous;
