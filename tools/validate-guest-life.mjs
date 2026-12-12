@@ -1,0 +1,329 @@
+#!/usr/bin/env node
+// 손님 생활(docs/quality-rubric.md 6번 기둥) 검증: 일행·손님 종류·단골 장부·자리 고르기·
+// 말풍선 문장이 결정적이고, 1일차는 순하게 가르치며, 예전 계획도 그대로 읽히는지 본다.
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { createRngRegistryState, RngRegistry } from "../js/core/rng.js";
+import {
+  bestDishFromGuestBook,
+  GUEST_BOOK_NAMESPACE,
+  GUEST_KIND,
+  GUEST_KIND_RULES,
+  GUEST_KINDS,
+  GUEST_MEAL_DWELL_MS,
+  guestKindOfPlan,
+  guestKindSaleAdjustment,
+  guestMealDwellMs,
+  planGuestBookRecord,
+  planGuestParties,
+  readGuestBook,
+  REGULAR_CAST,
+  regularArchetypeId,
+  regularsPerDay,
+} from "../js/domain/guest-kinds.js";
+import { ORDER_PATIENCE_LIMITS } from "../js/domain/orders.js";
+import { SCHEDULED_GUEST_LIMITS, validateScheduledGuestPlan } from "../js/domain/guest-plans.js";
+import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
+import { chooseSeatPoint } from "../js/world/guest-flow.js";
+import { CHATTER_MOMENT, guestChatterLines, guestKindLabel, regularDisplayName } from "../js/ui/guest-chatter.js";
+import { GUEST_BADGE, GUEST_TINT_VARIANTS, guestBadgeFor, guestTintFor } from "../js/render/guest-badges.js";
+import { EN_STRINGS } from "../js/ui/locale-en.js";
+import { setLocaleForTesting } from "../js/ui/i18n.js";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const balance = JSON.parse(await readFile(resolve(ROOT, "data/balance.json"), "utf8"));
+
+const results = [];
+function check(name, fn) {
+  try {
+    const detail = fn();
+    results.push(true);
+    console.log(`PASS  ${name}${detail ? ` (${detail})` : ""}`);
+  } catch (error) {
+    results.push(false);
+    console.log(`FAIL  ${name} — ${error.message}`);
+  }
+}
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+// 시드마다 같은 결과가 나오는 작은 정수 RNG(검증용).
+function seededNextInt(seed) {
+  let state = seed >>> 0;
+  return (bound) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state % bound;
+  };
+}
+
+function partiesFor(day, guestCount, seed) {
+  return planGuestParties({ day, guestCount, nextInt: seededNextInt(seed) });
+}
+
+check("party-plan-is-deterministic-and-adds-up", () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    for (const day of [1, 2, 3, 5, 8, 14]) {
+      for (const count of [4, 6, 9, 12, 16]) {
+        const first = partiesFor(day, count, seed);
+        const second = partiesFor(day, count, seed);
+        assert(JSON.stringify(first) === JSON.stringify(second), `시드 ${seed} ${day}일차 ${count}명이 두 번 다릅니다.`);
+        const total = first.reduce((sum, party) => sum + party.size, 0);
+        assert(total === count, `시드 ${seed} ${day}일차: 손님 합 ${total} ≠ ${count}`);
+        for (const party of first) {
+          assert(party.kinds.length === party.size, "일행 크기와 종류 수가 다릅니다.");
+          assert(party.size <= 2, "테이블이 2인용인데 3명 일행이 나왔습니다.");
+          assert(party.kinds.every((kind) => GUEST_KINDS.includes(kind)), `모르는 종류: ${party.kinds}`);
+          if (party.size > 1) assert(party.kinds.every((kind) => kind === GUEST_KIND.PARTY), "일행인데 종류가 party가 아닙니다.");
+        }
+        checked += 1;
+      }
+    }
+  }
+  return `${checked} plans`;
+});
+
+check("day-one-teaches-gently", () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    for (const count of [4, 6, 8]) {
+      const parties = partiesFor(1, count, seed);
+      const pairs = parties.filter((party) => party.size === 2);
+      assert(pairs.length === 1, `1일차 일행이 ${pairs.length}쌍입니다(1쌍이어야 함).`);
+      assert(parties.indexOf(pairs[0]) === 2, "1일차 일행은 세 번째로 와야 합니다.");
+      const solos = parties.filter((party) => party.size === 1).map((party) => party.kinds[0]);
+      assert(solos.every((kind) => kind === GUEST_KIND.NORMAL), `1일차에 특별 손님이 있습니다: ${solos}`);
+    }
+  }
+  assert(regularsPerDay(1) === 0, "1일차에 단골이 옵니다.");
+  return "pair at #3, plain solos";
+});
+
+check("kinds-arrive-on-their-days-with-limits", () => {
+  const seen = new Map();
+  for (let seed = 1; seed <= 200; seed += 1) {
+    for (const day of [2, 3, 6, 9]) {
+      const parties = partiesFor(day, 12, seed);
+      const kinds = parties.flatMap((party) => party.kinds);
+      const critics = kinds.filter((kind) => kind === GUEST_KIND.CRITIC).length;
+      const regulars = kinds.filter((kind) => kind === GUEST_KIND.REGULAR).length;
+      if (day < GUEST_KIND_RULES[GUEST_KIND.CRITIC].firstDay) assert(critics === 0, `${day}일차에 평론가가 왔습니다.`);
+      assert(critics <= 2, `${day}일차 평론가 ${critics}명(최대 2명).`);
+      assert(regulars <= regularsPerDay(day), `${day}일차 단골 ${regulars}명 > ${regularsPerDay(day)}명.`);
+      // 단골 자리가 남았다면 바꿀 보통 손님(두 번째 이후 혼자 온 손님)이 없었어야 한다.
+      if (regulars < regularsPerDay(day)) {
+        assert(!parties.slice(1).some((party) => party.size === 1 && party.kinds[0] === GUEST_KIND.NORMAL),
+          `${day}일차 단골이 모자란데 보통 손님이 남았습니다.`);
+      }
+      assert(parties[0].kinds[0] !== GUEST_KIND.REGULAR, "첫 손님이 단골입니다.");
+      for (const kind of kinds) seen.set(kind, (seen.get(kind) ?? 0) + 1);
+    }
+  }
+  for (const kind of GUEST_KINDS) assert((seen.get(kind) ?? 0) > 0, `${kind} 손님이 한 번도 오지 않았습니다.`);
+  return [...seen].map(([kind, count]) => `${kind} ${count}`).join(", ");
+});
+
+check("party-plan-runs-on-the-demand-stream", () => {
+  const draw = (seed) => {
+    const registry = new RngRegistry(createRngRegistryState(seed));
+    return planGuestParties({ day: 4, guestCount: 10, nextInt: (bound) => registry.nextInt("demand", bound) });
+  };
+  assert(JSON.stringify(draw(0x51)) === JSON.stringify(draw(0x51)), "같은 시드인데 일행 계획이 다릅니다.");
+  const distinct = new Set(Array.from({ length: 12 }, (_unused, index) => JSON.stringify(draw(index + 1))));
+  assert(distinct.size > 1, "시드가 달라도 일행 계획이 모두 같습니다.");
+  return `${distinct.size} distinct of 12 seeds`;
+});
+
+const basePlan = Object.freeze({
+  guestId: "guest.qa.0001",
+  entityId: "entity.qa.0001",
+  archetypeId: "guest.human_adventurer",
+  planSequence: 0,
+  arrivalAtMs: 1_000,
+  recipePreference: ["recipe.a", "recipe.b"],
+});
+
+function planValid(plan) {
+  return validateScheduledGuestPlan(plan, { durationMs: 180_000 }).ok;
+}
+
+check("plan-kind-fields-validate-and-old-plans-still-read", () => {
+  assert(planValid(basePlan), "종류 없는 예전 계획이 거절되었습니다.");
+  assert(guestKindOfPlan(basePlan) === GUEST_KIND.NORMAL, "예전 계획은 보통 손님이어야 합니다.");
+  assert(planValid({ ...basePlan, guestKind: GUEST_KIND.HURRIED }), "급한 손님 계획이 거절되었습니다.");
+  assert(planValid({ ...basePlan, guestKind: GUEST_KIND.PARTY, partyId: "party.4.2" }), "일행 계획이 거절되었습니다.");
+  assert(planValid({
+    ...basePlan, guestKind: GUEST_KIND.REGULAR, regularId: "regular.bram", favoriteRecipeId: "recipe.b",
+  }), "단골 계획이 거절되었습니다.");
+  const rejected = [
+    { ...basePlan, guestKind: "vip" },
+    { ...basePlan, guestKind: GUEST_KIND.PARTY },
+    { ...basePlan, guestKind: GUEST_KIND.NORMAL, partyId: "party.4.2" },
+    { ...basePlan, guestKind: GUEST_KIND.REGULAR, regularId: "regular.bram" },
+    { ...basePlan, guestKind: GUEST_KIND.REGULAR, regularId: "regular.bram", favoriteRecipeId: "recipe.z" },
+    { ...basePlan, guestKind: GUEST_KIND.CRITIC, favoriteRecipeId: "recipe.a" },
+  ];
+  rejected.forEach((plan, index) => assert(!planValid(plan), `잘못된 계획 ${index + 1}번이 통과했습니다.`));
+  return `${rejected.length} bad plans rejected`;
+});
+
+check("guest-cap-leaves-room-for-route-bonuses", () => {
+  assert(SCHEDULED_GUEST_LIMITS.maximumCount === 16, `손님 한도 ${SCHEDULED_GUEST_LIMITS.maximumCount}`);
+  assert(balance.service.maximumGuestCount === 16,
+    "balance.json 손님 한도가 16이 아닙니다.");
+  return "16 guests, 12 seats";
+});
+
+check("kind-patience-and-sale-effects", () => {
+  // orders.js가 기본 인내심에 종류 보정을 더한 뒤 20~60초로 자른다. 기본값에서 자르지 않고도 차이가 나야 한다.
+  const patience = (kind) => ORDER_PATIENCE_LIMITS.baseMs + GUEST_KIND_RULES[kind].patienceDeltaMs;
+  assert(patience(GUEST_KIND.HURRIED) < patience(GUEST_KIND.NORMAL), "급한 손님이 더 오래 기다립니다.");
+  assert(patience(GUEST_KIND.PARTY) > patience(GUEST_KIND.NORMAL), "일행이 보통 손님보다 빨리 떠납니다.");
+  for (const kind of GUEST_KINDS) {
+    const value = patience(kind);
+    assert(value >= ORDER_PATIENCE_LIMITS.minimumMs && value <= ORDER_PATIENCE_LIMITS.maximumMs,
+      `${kind} 인내심 ${value}ms가 ${ORDER_PATIENCE_LIMITS.minimumMs}~${ORDER_PATIENCE_LIMITS.maximumMs}ms 밖입니다.`);
+  }
+  const hurried = guestKindSaleAdjustment({ plan: { guestKind: GUEST_KIND.HURRIED }, recipeId: "recipe.a", cookJudgment: COOK_JUDGMENT.SUCCESS });
+  assert(hurried.salePriceBonusBp > 0, "급한 손님 팁이 없습니다.");
+  const criticGood = guestKindSaleAdjustment({ plan: { guestKind: GUEST_KIND.CRITIC }, recipeId: "recipe.a", cookJudgment: COOK_JUDGMENT.SUCCESS });
+  const criticPlain = guestKindSaleAdjustment({ plan: { guestKind: GUEST_KIND.CRITIC }, recipeId: "recipe.a", cookJudgment: "NORMAL" });
+  assert(criticGood.reputationDelta > 0 && criticPlain.reputationDelta < 0, "평론가 평판이 조리 결과를 따르지 않습니다.");
+  const regular = { guestKind: GUEST_KIND.REGULAR, regularId: "regular.mira", favoriteRecipeId: "recipe.b" };
+  const favorite = guestKindSaleAdjustment({ plan: regular, recipeId: "recipe.b", cookJudgment: "NORMAL" });
+  const other = guestKindSaleAdjustment({ plan: regular, recipeId: "recipe.a", cookJudgment: "NORMAL" });
+  assert(favorite.favorite && favorite.reputationDelta > other.reputationDelta, "단골 요리 보너스가 없습니다.");
+  const old = guestKindSaleAdjustment({ plan: basePlan, recipeId: "recipe.a", cookJudgment: COOK_JUDGMENT.SUCCESS });
+  assert(old.salePriceBonusBp === 0 && old.reputationDelta === 0, "예전 계획에 효과가 붙었습니다.");
+  return `patience hurried ${patience(GUEST_KIND.HURRIED)} / normal ${patience(GUEST_KIND.NORMAL)} / party ${patience(GUEST_KIND.PARTY)}`;
+});
+
+check("meal-dwell-is-hashed-and-bounded", () => {
+  const values = Array.from({ length: 50 }, (_unused, index) => guestMealDwellMs(`guest.${index}`));
+  for (const value of values) {
+    assert(value >= GUEST_MEAL_DWELL_MS.minimumMs && value <= GUEST_MEAL_DWELL_MS.minimumMs + GUEST_MEAL_DWELL_MS.spreadMs,
+      `체류 시간 ${value}ms가 범위 밖입니다.`);
+  }
+  assert(guestMealDwellMs("guest.7") === guestMealDwellMs("guest.7"), "같은 손님 체류 시간이 다릅니다.");
+  assert(new Set(values).size > 10, "손님마다 체류 시간이 거의 같습니다.");
+});
+
+check("regular-faces-are-stable-per-run", () => {
+  const archetypes = ["guest.b", "guest.a", "guest.c", "guest.d"];
+  for (const member of REGULAR_CAST) {
+    const face = regularArchetypeId("campaign.qa", member.regularId, archetypes);
+    assert(face === regularArchetypeId("campaign.qa", member.regularId, [...archetypes].reverse()), "단골 얼굴이 목록 순서를 탑니다.");
+    assert(archetypes.includes(face), "단골 얼굴이 목록 밖입니다.");
+  }
+});
+
+check("guest-book-records-once-and-remembers-best-dish", () => {
+  const campaign = { day: 3 };
+  const sales = {
+    day: 3,
+    sales: [
+      { recipeId: "recipe.b", cookJudgment: COOK_JUDGMENT.SUCCESS },
+      { recipeId: "recipe.a", cookJudgment: "NORMAL" },
+      { recipeId: "recipe.a", cookJudgment: "NORMAL" },
+      { recipeId: "recipe.b", cookJudgment: COOK_JUDGMENT.SUCCESS },
+    ],
+  };
+  assert(readGuestBook(undefined).recordedDays.length === 0, "예전 저장(장부 없음)을 읽지 못합니다.");
+  assert(readGuestBook({ [GUEST_BOOK_NAMESPACE]: { broken: true } }).recordedDays.length === 0, "깨진 장부를 빈 장부로 보지 않습니다.");
+  const first = planGuestBookRecord({ campaign, sales, extensions: { other: { keep: 1 } } });
+  assert(first.ok, `장부 기록 실패: ${first.code}`);
+  assert(first.plan.extensions.other?.keep === 1, "다른 extensions 값을 지웠습니다.");
+  const book = first.plan.book;
+  assert(book.soldByRecipe["recipe.a"] === 2 && book.perfectByRecipe["recipe.b"] === 2, "판매 수를 잘못 셌습니다.");
+  assert(bestDishFromGuestBook(book) === "recipe.b", "완벽 조리 요리를 최고 요리로 고르지 않았습니다.");
+  assert(bestDishFromGuestBook(book, ["recipe.a"]) === "recipe.a", "메뉴에 있는 요리 안에서 고르지 않았습니다.");
+  assert(bestDishFromGuestBook(book, ["recipe.z"]) === null, "메뉴에 없는 요리를 골랐습니다.");
+  const again = planGuestBookRecord({ campaign, sales, extensions: first.plan.extensions });
+  assert(!again.ok && again.code === "GUEST_BOOK_DAY_ALREADY_RECORDED", "같은 날을 두 번 기록했습니다.");
+  return "best dish recipe.b";
+});
+
+const seats = Object.freeze([
+  { seatId: "seat.01.a", tableId: "table.01", tileX: 4, tileY: 4 },
+  { seatId: "seat.01.b", tableId: "table.01", tileX: 6, tileY: 4 },
+  { seatId: "seat.02.a", tableId: "table.02", tileX: 10, tileY: 4 },
+  { seatId: "seat.02.b", tableId: "table.02", tileX: 12, tileY: 4 },
+  { seatId: "seat.03.a", tableId: "table.03", tileX: 4, tileY: 10 },
+  { seatId: "seat.03.b", tableId: "table.03", tileX: 6, tileY: 10 },
+]);
+
+check("party-shares-a-table-and-solos-spread-out", () => {
+  const plans = [
+    { guestId: "g1", partyId: "party.2.1", guestKind: GUEST_KIND.PARTY },
+    { guestId: "g2", partyId: "party.2.1", guestKind: GUEST_KIND.PARTY },
+    { guestId: "g3", guestKind: GUEST_KIND.NORMAL },
+  ];
+  const solo = chooseSeatPoint(seats, [], plans, plans[2]);
+  assert(solo.seatId === "seat.01.a", `첫 손님 자리 ${solo.seatId}`);
+  const afterSolo = [{ guestId: "g3", seatId: "seat.01.a", state: "SEATED" }];
+  const leader = chooseSeatPoint(seats, afterSolo, plans, plans[0]);
+  assert(leader.tableId === "table.02", `일행 첫 사람이 빈 테이블에 앉지 않았습니다: ${leader.seatId}`);
+  const withLeader = [...afterSolo, { guestId: "g1", seatId: leader.seatId, state: "SEATED" }];
+  const follower = chooseSeatPoint(seats, withLeader, plans, plans[1]);
+  assert(follower.tableId === leader.tableId, `일행 둘째가 다른 테이블에 앉았습니다: ${follower.seatId}`);
+  const nextSolo = chooseSeatPoint(seats, withLeader, plans, { guestId: "g4" });
+  assert(nextSolo.tableId === "table.03", `혼자 온 손님이 빈 테이블을 두고 합석했습니다: ${nextSolo.seatId}`);
+  return `${leader.seatId} + ${follower.seatId}`;
+});
+
+check("chatter-lines-are-deterministic-translated-and-quiet", () => {
+  const counts = { arrive: 0 };
+  for (const locale of ["ko", "en"]) {
+    setLocaleForTesting(locale);
+    for (const kind of GUEST_KINDS) {
+      for (let index = 0; index < 40; index += 1) {
+        const guestId = `guest.chat.${index}`;
+        const lines = guestChatterLines({ guestId, kind, favoriteName: kind === GUEST_KIND.REGULAR ? "Stew" : null });
+        const again = guestChatterLines({ guestId, kind, favoriteName: kind === GUEST_KIND.REGULAR ? "Stew" : null });
+        assert(JSON.stringify(lines) === JSON.stringify(again), "같은 손님인데 말이 다릅니다.");
+        assert(lines[CHATTER_MOMENT.ANGRY] && lines[CHATTER_MOMENT.WAIT_LONG], `${kind} 손님이 화나도 말이 없습니다.`);
+        for (const text of Object.values(lines)) {
+          if (text === null) continue;
+          assert(text.length <= 24, `말풍선이 너무 깁니다: ${text}`);
+          if (locale === "en") assert(!/[가-힣]/.test(text), `영어 화면에 한글 말풍선: ${text}`);
+        }
+        if (kind === GUEST_KIND.NORMAL && locale === "ko" && lines.arrive) counts.arrive += 1;
+      }
+    }
+    for (const kind of GUEST_KINDS) {
+      const label = guestKindLabel(kind);
+      if (kind === GUEST_KIND.NORMAL) assert(label === null, "보통 손님에게 종류 이름이 붙었습니다.");
+      else assert(label && (locale === "ko" || !/[가-힣]/.test(label)), `${kind} 종류 이름: ${label}`);
+    }
+    for (const member of REGULAR_CAST) {
+      const name = regularDisplayName(member.regularId);
+      assert(name, `단골 ${member.regularId} 이름이 없습니다.`);
+      if (locale === "ko") assert(name === member.name, `단골 이름이 domain과 다릅니다: ${name} ≠ ${member.name}`);
+    }
+  }
+  setLocaleForTesting("ko");
+  assert(counts.arrive > 5 && counts.arrive < 35, `보통 손님 도착 인사가 ${counts.arrive}/40명(절반쯤이어야 함).`);
+  assert(EN_STRINGS["역시 이 집 {0}!"].includes("{0}"), "단골 요리 문장 영어에 자리 표시가 없습니다.");
+  return `plain guests greet ${counts.arrive}/40`;
+});
+
+check("kind-badges-and-tints-are-distinct", () => {
+  const specials = GUEST_KINDS.filter((kind) => kind !== GUEST_KIND.NORMAL);
+  assert(guestBadgeFor(GUEST_KIND.NORMAL) === null, "보통 손님에게 배지가 있습니다.");
+  const colors = new Set(specials.map((kind) => guestBadgeFor(kind)?.color));
+  assert(colors.size === specials.length, "종류 배지 색이 겹칩니다.");
+  for (const kind of specials) {
+    const glyph = GUEST_BADGE[kind].glyph;
+    assert(glyph.length === 5 && glyph.every((row) => row.length === 5), `${kind} 배지 그림이 5×5가 아닙니다.`);
+  }
+  const tints = new Set(Array.from({ length: 60 }, (_unused, index) => guestTintFor(`guest.${index}`)));
+  assert(tints.size >= GUEST_TINT_VARIANTS.length - 1, "손님 색조가 몇 가지로만 나옵니다.");
+  assert(guestTintFor("guest.9") === guestTintFor("guest.9"), "같은 손님 색조가 다릅니다.");
+  return `${specials.length} badges, ${tints.size} tints`;
+});
+
+const passed = results.filter(Boolean).length;
+console.log(`Guest life validation: ${passed === results.length ? "PASS" : "FAIL"} (${passed}/${results.length})`);
+process.exit(passed === results.length ? 0 : 1);
