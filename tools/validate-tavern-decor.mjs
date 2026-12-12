@@ -179,7 +179,8 @@ await check("growth-ids-cover-facilities-and-decor", () => {
     const pieces = (spec.wall?.length ?? 0) + (spec.floor?.length ?? 0) + (spec.solid?.length ?? 0) +
       (spec.rugs?.length ?? 0) + (spec.seatArt ? 1 : 0) + (spec.overlays?.length ?? 0);
     assert(pieces > 0, `${id} 배치에 그릴 것이 없습니다.`);
-    assert(spec.focus && Number.isFinite(spec.focus.x) && Number.isFinite(spec.focus.y), `${id}에 반짝임 위치가 없습니다.`);
+    const foci = Array.isArray(spec.focus) ? spec.focus : [spec.focus];
+    assert(foci.length > 0 && foci.every((focus) => focus && Number.isFinite(focus.x) && Number.isFinite(focus.y)), `${id}에 반짝임 위치가 없습니다.`);
   }
   return `${facilityIds.length}개 시설 + ${DECOR_CATALOG.length}개 장식이 모두 방에 보입니다`;
 });

@@ -1,5 +1,5 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
-// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|upgraded|upgrade-board|incident|treasure|result|map|legacy>.
+// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|upgraded|upgrade-board|upgrade-reveal|incident|treasure|result|map|legacy>.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -63,8 +63,15 @@ async function setUpScene({ root, app, scene }) {
 
   // Growth scenes: buy the decor the starting cash allows with the board's own buttons.
   let boughtDecor = [];
-  if (scene === "upgraded" || scene === "upgrade-board") {
+  if (scene === "upgraded" || scene === "upgrade-board" || scene === "upgrade-reveal") {
     boughtDecor = await buyAffordableDecor(root, app);
+  }
+  if (scene === "upgrade-reveal") {
+    // The moment after closing the board: what was just bought pops in with sparkles.
+    app.hub.setPlayerPosition(...hallTopViewPoint(app));
+    app.hub.closePanel({ returnFocus: false });
+    await wait(root, 320);
+    return { scene, phase: app.store.runtimePhase, boughtDecor };
   }
   if (scene === "upgrade-board") {
     // Scroll the board to the facility and decor rows.
@@ -140,12 +147,7 @@ async function setUpScene({ root, app, scene }) {
     await wait(root, 300);
   }
   if (scene === "upgraded" && seats.length >= 6) {
-    // The growth shot stands in the gap between the two right tables of the top row, so the
-    // camera shows the top wall (flower boxes, bench), the hearth chairs, lanterns and the rug.
-    const topY = Math.min(...seats.map((seat) => seat.y));
-    const topRow = seats.filter((seat) => seat.y === topY).sort((a, b) => a.x - b.x);
-    const x = (topRow[3].x + topRow[4].x) / 2;
-    app.hub.setPlayerPosition(x, topY);
+    app.hub.setPlayerPosition(...hallTopViewPoint(app));
     await wait(root, 300);
   }
   // Let real guests walk in, sit and order.
@@ -171,6 +173,17 @@ async function setUpScene({ root, app, scene }) {
     clockPaused: app.simulationLoop?.clock.paused ?? null,
     activeOrders: Number(root.querySelector("#hud-order-count")?.textContent ?? 0),
   };
+}
+
+/**
+ * Where the growth shots stand: the gap between the two right tables of the top row, so the
+ * camera shows the top wall (flower boxes, bench), the hearth chairs, lanterns and the rug.
+ */
+function hallTopViewPoint(app) {
+  const seats = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).map(navigationPointToWorld);
+  const topY = Math.min(...seats.map((seat) => seat.y));
+  const topRow = seats.filter((seat) => seat.y === topY).sort((a, b) => a.x - b.x);
+  return [(topRow[3].x + topRow[4].x) / 2, topY];
 }
 
 /** Presses each enabled decor button on the open board, cheapest first (board order). */

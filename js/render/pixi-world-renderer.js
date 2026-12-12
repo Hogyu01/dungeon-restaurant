@@ -1154,7 +1154,9 @@ export class PixiWorldRenderer {
   _syncGrowth(ids, { panelOpen = false } = {}) {
     const key = ids.join("|");
     if (key !== this._growthKey) {
-      const fresh = this._growthKnown ? ids.filter((id) => !this._growthKnown.has(id)) : [];
+      // 창이 열린 채 여러 개를 사도, 아직 안 보여 준 것은 모두 창을 닫을 때 나타난다.
+      const waiting = new Set(this._growthPending.map((pending) => pending.id));
+      const fresh = this._growthKnown ? ids.filter((id) => !this._growthKnown.has(id) || waiting.has(id)) : [];
       this._clearGrowth();
       const placedById = new Map();
       for (const id of ids) {
@@ -1275,11 +1277,16 @@ export class PixiWorldRenderer {
       entry.sprite.alpha = 0;
     }
     this._growthReveals.push({ ...reveal, sprites: reveal.sprites.map((entry) => entry.sprite), entries: reveal.sprites });
-    const sheet = this._textures.get(ART_PATH.emotes);
-    const glowTexture = this._textures.get(ART_PATH.glow);
     if (!focus) return;
-    const cx = focus.x * TILE_SIZE;
-    const cy = focus.y * TILE_SIZE;
+    const foci = Array.isArray(focus) ? focus : [focus];
+    for (const point of foci) this._burstSparkles(point, born, Math.max(6, Math.round(REVEAL_SPARKLE_COUNT / foci.length)));
+  }
+
+  /** 한 자리에서 금빛 고리와 작은 별이 퍼진다. */
+  _burstSparkles(point, born, count) {
+    const glowTexture = this._textures.get(ART_PATH.glow);
+    const cx = point.x * TILE_SIZE;
+    const cy = point.y * TILE_SIZE;
     if (glowTexture) {
       const ring = new PIXI.Sprite(glowTexture);
       ring.anchor.set(0.5);
@@ -1290,13 +1297,16 @@ export class PixiWorldRenderer {
       this._containers.vfx.addChild(ring);
       this._sparkles.push({ sprite: ring, born, ring: true });
     }
-    if (!sheet) return;
-    for (let index = 0; index < REVEAL_SPARKLE_COUNT; index += 1) {
-      const texture = new PIXI.Texture({ source: sheet.source, frame: new PIXI.Rectangle(EMOTE.SPARKLE * 16, 0, 16, 16) });
-      const star = new PIXI.Sprite(texture);
-      star.anchor.set(0.5);
-      const angle = (index / REVEAL_SPARKLE_COUNT) * Math.PI * 2 + (index % 2) * 0.26;
-      const speed = 0.9 + (index % 3) * 0.35;
+    for (let index = 0; index < count; index += 1) {
+      // 작은 네 갈래 별(픽셀 십자). 금색 몸통에 흰 심.
+      const big = index % 3 === 0;
+      const arm = big ? 4 : 3;
+      const star = new PIXI.Graphics()
+        .rect(-1, -arm, 2, arm * 2).fill(0xffd76a)
+        .rect(-arm, -1, arm * 2, 2).fill(0xffd76a)
+        .rect(-1, -1, 2, 2).fill(0xffffff);
+      const angle = (index / count) * Math.PI * 2 + (index % 2) * 0.26;
+      const speed = 1.5 + (index % 3) * 0.55;
       this._containers.vfx.addChild(star);
       this._sparkles.push({ sprite: star, born: born + (index % 4) * 3, x0: cx, y0: cy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * 0.7 - 0.6 });
     }
@@ -1340,8 +1350,10 @@ export class PixiWorldRenderer {
         sparkle.sprite.height = size;
         sparkle.sprite.alpha = 0.75 * fade;
       } else {
-        sparkle.sprite.x = Math.round(sparkle.x0 + sparkle.vx * tick);
-        sparkle.sprite.y = Math.round(sparkle.y0 + sparkle.vy * tick + 0.012 * tick * tick);
+        // 처음엔 빠르게 퍼지고 곧 느려진다(끌림). 끝에 살짝 가라앉는다.
+        const spread = 22 * (1 - Math.exp(-tick / 22));
+        sparkle.sprite.x = Math.round(sparkle.x0 + sparkle.vx * spread);
+        sparkle.sprite.y = Math.round(sparkle.y0 + sparkle.vy * spread + 0.006 * tick * tick);
         sparkle.sprite.alpha = fade;
         const twinkle = 0.75 + 0.25 * Math.abs(Math.sin(tick * 0.4 + sparkle.x0));
         sparkle.sprite.scale.set(twinkle);

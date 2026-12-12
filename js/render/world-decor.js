@@ -240,7 +240,7 @@ export const DECOR = Object.freeze({
  * - wall: 위쪽 벽 소품(x 타일, dy 픽셀 아래로). floor/solid: DECOR와 같은 규칙.
  * - overlays: 설비에 덧붙이는 작은 그림(월드 픽셀 기준, 아래 가운데 anchor, above 층).
  * - rugs: RUGS와 같은 모양. seatArt: 손님 의자 그림 바꾸기. hides: 감출 기본 가구 id.
- * - lights: DECOR.lights와 같은 모양. focus: 반짝임이 터지는 타일 좌표.
+ * - lights: DECOR.lights와 같은 모양. focus: 반짝임이 터지는 타일 좌표(여러 곳이면 배열).
  */
 export const GROWTH_DECOR = Object.freeze({
   // 화로 온도계: 화로(5,2) 오른쪽 위에 놋쇠 눈금판, 화로 불빛이 조금 더 커진다.
@@ -262,7 +262,7 @@ export const GROWTH_DECOR = Object.freeze({
   }),
   "decor.window_flowers": Object.freeze({
     wall: [{ art: "flowerBox", x: 14.06, dy: 23 }, { art: "flowerBox", x: 25.81, dy: 23 }],
-    focus: { x: 20, y: 0.9 },
+    focus: [{ x: 14.5, y: 0.9 }, { x: 26.25, y: 0.9 }],
   }),
   "decor.gold_rug": Object.freeze({
     rugs: [{ art: "rugGold", x: 18.5, y: 10.25, width: 4, height: 2.5 }],
@@ -274,12 +274,12 @@ export const GROWTH_DECOR = Object.freeze({
       { x: 28.5, y: 4.9, color: CANDLE, radius: 3, strength: 0.8, pulse: true },
       { x: 28.5, y: 11.9, color: CANDLE, radius: 3, strength: 0.8, pulse: true },
     ],
-    focus: { x: 28.5, y: 9 },
+    focus: [{ x: 28.5, y: 5 }, { x: 28.5, y: 12 }],
   }),
   "decor.hearth_armchairs": Object.freeze({
     hides: ["hearth-stool-left", "hearth-stool-right"],
     solid: [{ art: "armchair", x: 19.55, footY: 4.1 }, { art: "armchair", x: 22.45, footY: 4.1, flipX: true }],
-    focus: { x: 21, y: 3.3 },
+    focus: [{ x: 19.55, y: 3.5 }, { x: 22.45, y: 3.5 }],
   }),
 });
 
