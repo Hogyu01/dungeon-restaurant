@@ -523,7 +523,7 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
   {
     cardId: "relic.mercenary_tab",
     displayName: "용병 외상장부",
-    description: "원정대 연회·축제 러시·결산의 날 판매가 +9%. 다른 날은 판매가 -3%.",
+    description: "판매가 -3%. 대신 원정대 연회·축제 러시·결산의 날에는 판매가가 12% 더 올라요(합쳐서 +9%).",
     rarity: "legendary",
     tags: ["ledger"],
     effects: [{ type: E.SALE_PRICE_BONUS_BP, value: -300 }],
@@ -533,7 +533,7 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
   {
     cardId: "relic.harvest_charm",
     displayName: "수확달 부적",
-    description: "10일차부터 판매가 +6%, 손님 +1명. 그 전에는 판매가 -4%.",
+    description: "판매가 -4%. 대신 10일차부터는 판매가가 10% 더 오르고 손님 +1명(합쳐서 +6%).",
     rarity: "legendary",
     tags: ["ledger"],
     effects: [{ type: E.SALE_PRICE_BONUS_BP, value: -400 }],

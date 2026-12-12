@@ -1,10 +1,11 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
 // Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|incident|treasure|result|map|legacy>.
+// incident and treasure take an optional &pick=<incidentId> or &pick=<cardId>,<cardId>,<cardId> to show other content.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
 import { servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
-import { projectRunUpgrades } from "../domain/run-upgrades.js";
+import { getRunUpgradeCard, projectRunUpgrades } from "../domain/run-upgrades.js";
 import {
   computeRunScore,
   emptyLegacyProgress,
@@ -54,7 +55,7 @@ async function setUpScene({ root, app, scene }) {
     await wait(root, 150);
   }
   if (scene === "title") return { scene };
-  if (scene === "incident" || scene === "treasure" || scene === "result" || scene === "map") return showRogueliteScene({ app, scene });
+  if (scene === "incident" || scene === "treasure" || scene === "result" || scene === "map") return showRogueliteScene({ root, app, scene });
   const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
   app.hub.openPanel(board);
   await wait(root, 60);
@@ -175,14 +176,21 @@ function showcaseRouteProjection(snapshot) {
   return best;
 }
 
-function showRogueliteScene({ app, scene }) {
+/** ?pick=a,b,c — 사건·보물 장면에서 다른 콘텐츠를 보여 줄 때(QA 전용). */
+function pickedIds(root) {
+  const value = new URLSearchParams(root.defaultView?.location?.search ?? "").get("pick");
+  return value ? value.split(",").map((id) => id.trim()).filter(Boolean) : [];
+}
+
+function showRogueliteScene({ root, app, scene }) {
   const snapshot = app.store.getSnapshot();
+  const picks = pickedIds(root);
   if (scene === "map") {
     const projection = showcaseRouteProjection(snapshot);
     return { scene, pendingPick: projection?.pendingPick ?? false, opened: app.routeMapOverlay.open(projection) };
   }
   if (scene === "incident") {
-    const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === "incident.alley_festival") ?? INCIDENT_CATALOG[0];
+    const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === (picks[0] ?? "incident.alley_festival")) ?? INCIDENT_CATALOG[0];
     return { scene, opened: app.incidentOverlay.open({ pendingPick: true, incident, pickedOption: null }) };
   }
   if (scene === "treasure") {
@@ -193,7 +201,11 @@ function showRogueliteScene({ app, scene }) {
       campaign: { ...snapshot.campaign, day: 8 },
       extensions: { ...snapshot.extensions, [ROGUELITE_NAMESPACE]: record },
     });
-    return { scene, opened: app.upgradeCardOverlay.open(projection) };
+    const chosen = picks.map((cardId) => getRunUpgradeCard(cardId)).filter(Boolean);
+    const offers = chosen.length > 0
+      ? chosen.map((card) => ({ ...card, effect: card.effect ?? card.effects?.[0] ?? null, stacks: 0 }))
+      : projection.offers;
+    return { scene, opened: app.upgradeCardOverlay.open({ ...projection, offers, treasureDay: offers.some((card) => card.rarity !== "common") }) };
   }
   const terminalResult = { type: "VICTORY", days: 14, debtG: 0, reputation: 74, cashG: 412, arrearsG: 0, revenueG: 6120, terminalOperatingProfitG: 3212 };
   const scoreResult = computeRunScore({ terminalResult, startDebtG: 2800, soldTotal: 286, challengeLevel: 1 });

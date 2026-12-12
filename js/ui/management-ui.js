@@ -675,6 +675,13 @@ export class IncidentOverlay {
       return button;
     });
     this.options.append(...buttons);
+    // 판 끝까지 남는 선택지가 있으면 안내 문장도 바꾼다.
+    const hint = this.overlay.querySelector(".incident-hint");
+    if (hint) {
+      hint.textContent = incident.options.some((option) => option.lastingEffects)
+        ? t("'판 내내' 효과는 판이 끝날 때까지 남고, 나머지는 오늘 하루만 적용돼요.")
+        : t("고른 효과는 오늘 하루만 적용돼요.");
+    }
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
