@@ -24,6 +24,7 @@ import {
   offerIncident,
   rogueliteRecordForNewRun,
 } from "../js/domain/roguelite.js";
+import { bestRoutePlan, getRouteNodeType, routeFor } from "../js/domain/route-map.js";
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { ORDER_TIMEOUT_REPUTATION_DELTA } from "../js/domain/orders.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
@@ -107,6 +108,14 @@ const RUN_EFFECT_FIELD_BY_TYPE = Object.freeze({
   PERFECT_COOK_REPUTATION_BONUS: "perfectCookReputationBonus",
 });
 
+// 지도 칸 고르는 방식. 카드 성향과 짝을 맞춘다: 손님 욕심 = 대담한 길(엘리트·축제), 평판 = 안전한 길(정비·장날).
+// 점수는 칸 하나가 아니라 앞길 전체의 합으로 비교한다(bestRoutePlan).
+export const ROUTE_SCORES = Object.freeze({
+  bold: { elite: 6, festival: 4, critic: 3, guild: 3, event: 2, market: 2, service: 1, rest: 0 },
+  safe: { rest: 4, market: 4, guild: 3, service: 2, event: 2, critic: 1, festival: 1, elite: 0 },
+});
+const ROUTE_POLICY_BY_CARDS = Object.freeze({ greedyGuests: "bold", reputation: "safe" });
+
 export function chooseIncidentOption(incident, policy) {
   const weights = INCIDENT_WEIGHTS[policy] ?? INCIDENT_WEIGHTS.greedyGuests;
   const value = (option) => option.reputationDelta * weights.reputationDelta +
@@ -161,6 +170,11 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const target = balance.campaign.targetReputation;
   const picks = [];
   const incidents = [];
+  const routePicks = [];
+  // 지도: overrides.route === false면 지도 없이 예전처럼 매일 사건이 온다(전후 비교용).
+  const useRoute = roguelite && overrides.route !== false;
+  const route = useRoute ? routeFor(campaignId) : null;
+  const routeScores = overrides.routeScores ?? ROUTE_SCORES[overrides.routePolicy ?? ROUTE_POLICY_BY_CARDS[cardPriority] ?? "bold"];
   const log = [];
   let debtClearedDay = null;
   let reputationReachedDay = null;
@@ -168,18 +182,28 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   let arrearsStreak = 0;
 
   for (let day = 1; day <= days; day += 1) {
+    let routeType = null;
+    if (route && day >= 2) {
+      const node = bestRoutePlan(route, routePicks, day, (entry) => routeScores[entry.type] ?? 0);
+      routePicks.push({ day, nodeId: node.nodeId, type: node.type });
+      routeType = getRouteNodeType(node.type);
+      reputation = Math.max(0, Math.min(100, reputation + routeType.reputationDelta));
+    }
     if (day >= 2) {
+      const yesterday = routePicks.find((entry) => entry.day === day - 1);
       const offers = offerRunUpgrades({
         campaignId,
         day,
         state: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
         relicPool: record.relicPool,
         ownedRelicIds: record.startRelicIds,
+        relicDay: Boolean(yesterday && getRouteNodeType(yesterday.type).grantsRelicNextDay),
       });
       const chosen = [...offers].sort((a, b) => cardRank(cardPriority, a) - cardRank(cardPriority, b))[0];
       if (chosen) picks.push(chosen);
     }
-    const incidentId = roguelite && overrides.incidents !== false ? offerIncident({ campaignId, day }) : null;
+    const incidentDay = route ? routeType?.type === "event" : true;
+    const incidentId = roguelite && overrides.incidents !== false && incidentDay ? offerIncident({ campaignId, day }) : null;
     if (incidentId) {
       const incident = getIncident(incidentId);
       // 사건 하나의 선택지 값어치를 재려고 고정할 수 있다(overrides.incidentChoices[incidentId] = optionId).
@@ -192,7 +216,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     const upgradeEffects = roguelite
       ? aggregateRunUpgradeEffects({
         runUpgrades: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
-        roguelite: { ...record, incidents },
+        roguelite: { ...record, incidents, routePicks },
       }, { day })
       : plainCardEffects(picks);
     const effects = {
@@ -200,7 +224,10 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       patienceMs: upgradeEffects.patienceBonusMs,
       timingMs: Math.max(0, upgradeEffects.timingWindowBonusMs),
     };
-    const unlocked = dishes.filter((dish) => reputation >= dish.threshold);
+    // 장날 같은 시장값 보정은 오늘 산 재료(= 오늘 낸 요리의 원가)에만 붙는다.
+    const marketBp = upgradeEffects.marketPriceBonusBp ?? 0;
+    const unlocked = dishes.filter((dish) => reputation >= dish.threshold)
+      .map((dish) => (marketBp === 0 ? dish : { ...dish, costG: Math.max(1, Math.round((dish.costG * (10_000 + marketBp)) / 10_000)) }));
     const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked);
     const eventDelta = overrides.eventGuestDelta ?? 0;
     const guests = calculateScheduledGuestCount(eventDelta + calculateReputationGuestBonus(reputation) + effects.guests);
@@ -288,7 +315,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const soldTotal = log.reduce((sum, entry) => sum + entry.served, 0);
   return {
     victory, bankrupt, debtClearedDay, reputationReachedDay, finalReputation: reputation, finalCashG: cashG, finalDebtG: debtG,
-    days: log.length, soldTotal, picks, incidents, log,
+    days: log.length, soldTotal, picks, incidents, routePicks, log,
   };
 }
 

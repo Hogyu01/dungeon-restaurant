@@ -57,6 +57,11 @@ export function createRuntimeComposition(app) {
       ));
     },
 
+    pickRoute({ nodeId }) {
+      const day = app.store.getSnapshot().campaign.day;
+      return app.rogueliteSystem.pickRoute(commandInput(app, "runtime:roguelite.route.pick", { day, nodeId }));
+    },
+
     purchaseFacility({ facilityId }) {
       const day = app.store.getSnapshot().campaign.day;
       return app.facilitySystem.purchase(commandInput(

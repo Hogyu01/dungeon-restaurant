@@ -22,12 +22,16 @@ const shots = [
   { name: "05-incident", query: "newGame=1&qa=store-showcase&scene=incident", waitMs: 20000 },
   { name: "06-treasure", query: "newGame=1&qa=store-showcase&scene=treasure", waitMs: 20000 },
   { name: "07-result", query: "newGame=1&qa=store-showcase&scene=result", waitMs: 20000 },
+  { name: "08-map", query: "newGame=1&qa=store-showcase&scene=map", waitMs: 20000 },
 ];
 // CAPTURE_LOCALES=ko limits a run to one language.
 const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");
+// CAPTURE_SHOTS=08-map captures only the named shots (comma-separated).
+const onlyShots = process.env.CAPTURE_SHOTS ? new Set(process.env.CAPTURE_SHOTS.split(",")) : null;
 
 for (const locale of locales) {
   for (const shot of shots) {
+    if (onlyShots && !onlyShots.has(shot.name)) continue;
     const file = path.join(outDir, `${locale}-${shot.name}.png`);
     const query = [`lang=${locale}`, shot.query].filter(Boolean).join("&");
     const run = spawnSync("xvfb-run", [

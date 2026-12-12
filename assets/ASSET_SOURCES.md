@@ -233,6 +233,7 @@ assets/
 | `divider.png`, `pin.png` | 96×7, 7×7 | 섹션 구분 장식 줄, 주문 쪽지 압정 |
 | `logo-ko.png` | 66×23 | 타이틀 로고 "던전 식당" — 한글 네 글자를 13×15 격자에 손으로 찍은 픽셀 글자 |
 | `logo-en.png` | 212×18 | 영어 로고 "DUNGEON RESTAURANT" — 아래 Silkscreen 글꼴(OFL)을 안티에일리어싱 없이 찍은 뒤 같은 외곽선·그라데이션을 입힘 |
+| `map-icons.png` | 192×16 (16×16 × 12칸) | 판의 길 지도 아이콘: 개업, 평범한 영업, 장날, 소문, 길드 단체 예약, 축제 러시(등불), 미식 평론가, 정비하는 날(찻주전자), 원정대 연회(교차한 칼), 보물 상자, 결산의 날(장부와 왕관), 지금 위치(요리사 모자). `tools/draw-map-icons.py`(Python + PIL)가 문자 격자로 그린다 — 다시 돌리면 같은 PNG(`python3 tools/draw-map-icons.py`). 그리는 코드는 Claude가 작성, 이미지 생성 모델 미사용, PROJECT_OWNED |
 
 ## 글꼴 — `assets/fonts/` (2026-12-11, SIL Open Font License 1.1)
 

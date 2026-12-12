@@ -104,6 +104,7 @@ import {
   ContractRevealOverlay,
 } from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
+import { RouteMapOverlay } from "../ui/route-map-overlay.js";
 import { CONTRACT_RISK_LABEL, INGREDIENT_ICON_PATH, PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
 import { SimulationLoop } from "./simulation-loop.js";
@@ -1590,6 +1591,7 @@ export class AppBootstrap {
     const panelCloseButton = requireElement(this.root, "#btn-panel-close");
     const pauseButton = requireElement(this.root, "#btn-pause");
     const settingsButton = requireElement(this.root, "#btn-settings");
+    const routeMapButton = this.root.querySelector("#btn-route-map");
 
     let storage = null;
     try {
@@ -1644,6 +1646,29 @@ export class AppBootstrap {
         this.hub?.render?.();
       },
     });
+    // 판의 길: 준비를 시작할 때 오늘 갈 칸을 고르고(고르기), HUD 지도 버튼으로 언제든 본다(보기).
+    this.routeMapOverlay = new RouteMapOverlay({
+      root: this.root,
+      overlay: requireElement(this.root, "#route-map-overlay"),
+      board: requireElement(this.root, "#route-map-board"),
+      title: requireElement(this.root, "#route-map-title"),
+      subtitle: requireElement(this.root, "#route-map-subtitle"),
+      detail: requireElement(this.root, "#route-map-detail"),
+      legend: requireElement(this.root, "#route-map-legend"),
+      status: requireElement(this.root, "#route-map-status"),
+      closeButton: requireElement(this.root, "#btn-route-map-close"),
+      onPick: ({ nodeId }) => createRuntimeComposition(this).pickRoute({ nodeId }),
+      onClose: ({ mode }) => {
+        canvas.focus({ preventScroll: true });
+        if (this.routeMapPausedService) {
+          this.routeMapPausedService = false;
+          this.simulationLoop?.resume?.();
+        }
+        this.hub?.render?.();
+        // 칸을 고른 뒤에는 오늘의 카드(보물 상자 날·엘리트 다음 날은 유물), 그다음 소문 칸의 사건.
+        if (mode === "pick") this.offerRunUpgradeIfPending?.();
+      },
+    });
     this.contractRevealOverlay = new ContractRevealOverlay({
       root: this.root,
       overlay: requireElement(this.root, "#contract-reveal-overlay"),
@@ -1693,7 +1718,7 @@ export class AppBootstrap {
     };
     this.offerNextDayOverlays = () => {
       if (this.contractRevealOverlay.isOpen || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen ||
-          this.incidentOverlay?.isOpen) return false;
+          this.incidentOverlay?.isOpen || this.routeMapOverlay?.isOpen) return false;
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
       const reveals = this.pendingContractReveals();
       if (reveals.length > 0) {
@@ -1707,17 +1732,26 @@ export class AppBootstrap {
       }
       return this.offerRunUpgradeIfPending();
     };
+    // 다음 날 아침 순서: 의뢰 결과 → 판의 길(오늘 갈 칸) → 3택1 카드 → 소문 칸이면 갈림길 사건.
+    this.offerRouteIfPending = () => {
+      if (!this.rogueliteSystem || this.routeMapOverlay.isOpen || this.upgradeCardOverlay.isOpen ||
+          this.settlementOverlay?.isOpen || this.contractRevealOverlay?.isOpen || this.incidentOverlay?.isOpen) return false;
+      if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
+      const projection = this.rogueliteSystem.projectRoute(this.store.getSnapshot());
+      return projection?.pendingPick ? this.routeMapOverlay.open(projection) : false;
+    };
     this.offerRunUpgradeIfPending = () => {
       if (!this.runUpgradeSystem || this.upgradeCardOverlay.isOpen || this.settlementOverlay?.isOpen ||
-          this.contractRevealOverlay?.isOpen) return false;
+          this.contractRevealOverlay?.isOpen || this.routeMapOverlay?.isOpen) return false;
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
       if (this.incidentOverlay?.isOpen) return false;
+      if (this.offerRouteIfPending()) return true;
       if (this.upgradeCardOverlay.open(this.runUpgradeSystem.project(this.store.getSnapshot()))) return true;
       return this.offerIncidentIfPending();
     };
     this.offerIncidentIfPending = () => {
       if (!this.rogueliteSystem || this.incidentOverlay.isOpen || this.upgradeCardOverlay.isOpen ||
-          this.settlementOverlay?.isOpen || this.contractRevealOverlay?.isOpen) return false;
+          this.settlementOverlay?.isOpen || this.contractRevealOverlay?.isOpen || this.routeMapOverlay?.isOpen) return false;
       if (this.store.runtimePhase !== RUNTIME_PHASE.PLANNING) return false;
       return this.incidentOverlay.open(this.rogueliteSystem.projectIncident(this.store.getSnapshot()));
     };
@@ -1880,6 +1914,18 @@ export class AppBootstrap {
       this.shell.credits.close();
       this.settingsOverlay.open(settingsButton);
     };
+    // HUD 지도 버튼: 오늘 칸을 아직 안 골랐으면 고르기, 아니면 보기. 영업 중에 열면 잠깐 멈춘다.
+    this.openRouteMap = async () => {
+      if (!this.rogueliteSystem || this.routeMapOverlay.isOpen) return false;
+      if (this.offerRouteIfPending()) return true;
+      const projection = this.rogueliteSystem.projectRoute(this.store.getSnapshot());
+      if (!projection) return false;
+      if (this.store.runtimePhase === RUNTIME_PHASE.SERVICE) {
+        await this.simulationLoop?.pause?.();
+        this.routeMapPausedService = this.store.runtimePhase === RUNTIME_PHASE.PAUSED;
+      }
+      return this.routeMapOverlay.open(projection, { mode: "view" });
+    };
     this.startNewCampaign = (level) => {
       const win = this.root.defaultView;
       if (!win) return;
@@ -1897,6 +1943,7 @@ export class AppBootstrap {
     panelCloseButton.addEventListener("click", this.closePanel);
     pauseButton.addEventListener("click", this.togglePause);
     settingsButton.addEventListener("click", this.openSettings);
+    routeMapButton?.addEventListener("click", this.openRouteMap);
     this.root.defaultView.addEventListener("pagehide", this.handlePageHide, { once: true });
     this._interactionsBound = true;
   }
@@ -2271,6 +2318,7 @@ export class AppBootstrap {
     this.settlementOverlay?.destroy();
     this.upgradeCardOverlay?.destroy();
     this.contractRevealOverlay?.destroy();
+    this.routeMapOverlay?.destroy();
     this.onboardingGuide?.destroy();
     this.audioDirector?.stop();
     this.uninstallUiSounds?.();
@@ -2286,6 +2334,7 @@ export class AppBootstrap {
       panelCloseButton?.removeEventListener("click", this.closePanel);
       pauseButton?.removeEventListener("click", this.togglePause);
       settingsButton?.removeEventListener("click", this.openSettings);
+      this.root.querySelector("#btn-route-map")?.removeEventListener("click", this.openRouteMap);
       this.root.defaultView?.removeEventListener("pagehide", this.handlePageHide);
     }
   }

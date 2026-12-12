@@ -13,7 +13,7 @@ export const CHALLENGE_LEVELS = Object.freeze([
   Object.freeze({ level: 2, rule: "재료값 15% 비싸짐", changes: Object.freeze({ ingredientPriceDeltaBp: 1_500 }) }),
   Object.freeze({ level: 3, rule: "고정비가 하루에 4G 더 오름", changes: Object.freeze({ fixedCostGrowthDeltaG: 4 }) }),
   Object.freeze({ level: 4, rule: "시작 현금 -150G", changes: Object.freeze({ startCashDeltaG: -150 }) }),
-  Object.freeze({ level: 5, rule: "시작 빚 600G 더", changes: Object.freeze({ startDebtDeltaG: 600 }) }),
+  Object.freeze({ level: 5, rule: "시작 빚 800G 더", changes: Object.freeze({ startDebtDeltaG: 800 }) }),
 ]);
 
 export const MAX_CHALLENGE_LEVEL = CHALLENGE_LEVELS.length - 1;

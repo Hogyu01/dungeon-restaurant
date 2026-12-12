@@ -122,6 +122,8 @@ function createHarness({
       generationId: QA_GENERATION_ID,
     }),
     rng: createRngRegistryState(seed),
+    // 시장 구매는 지도 칸(장날) 할인을 읽으려고 extensions도 읽는다. 기록이 없으면 할인 없음.
+    extensions: {},
     untouched: { marker: "task-15-structural-sharing" },
   });
   const bus = new CommandBus({ store });

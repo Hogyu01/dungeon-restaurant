@@ -26,11 +26,14 @@ import {
   validateInventoryAccountingState,
 } from "./inventory-accounting.js";
 import { validateInventoryState } from "./inventory.js";
+import { aggregateRunUpgradeEffects } from "./run-upgrades.js";
 
 export const MARKET_RNG_STREAM = "market";
 export const MARKET_PRICE_VARIANCE_PERCENT = 20;
 export const MARKET_PURCHASE_COMMAND = "market.offer.purchase";
-export const MARKET_PURCHASE_READ_SET = Object.freeze(["campaign"]);
+export const MARKET_PURCHASE_READ_SET = Object.freeze(["campaign", "extensions"]);
+/** 지도 "장날" 칸 같은 오늘 시장값 보정의 한계(±50%). */
+export const MARKET_PRICE_BONUS_LIMIT_BP = 5_000;
 export const MARKET_PURCHASE_WRITE_SET = Object.freeze([
   "economy",
   "market",
@@ -105,6 +108,23 @@ function checkedMultiplyG(left, right, field) {
 function expectedMarketUnitPriceG(basePriceG, deltaPercent) {
   const rounded = multiplyDivideHalfUp(basePriceG, 100 + deltaPercent, 100);
   return Math.max(1, rounded);
+}
+
+/**
+ * 오늘 실제로 내는 개당 값. 시장 offer의 unitPriceG는 아침에 정해진 값 그대로 두고,
+ * 지도 칸 효과(marketPriceBonusBp, 음수면 할인)는 사는 순간에 곱한다. 장부·원가도 이 값을 쓴다.
+ */
+export function effectiveMarketUnitPriceG(unitPriceG, priceBonusBp = 0) {
+  const bonus = Number.isSafeInteger(priceBonusBp)
+    ? Math.max(-MARKET_PRICE_BONUS_LIMIT_BP, Math.min(MARKET_PRICE_BONUS_LIMIT_BP, priceBonusBp))
+    : 0;
+  if (bonus === 0) return unitPriceG;
+  return Math.max(1, multiplyDivideHalfUp(unitPriceG, 10_000 + bonus, 10_000));
+}
+
+/** 오늘 시장값 보정(지도 칸·카드 효과 합계). extensions가 없으면 0. */
+export function marketPriceBonusBpFor(extensions, day) {
+  return aggregateRunUpgradeEffects(extensions ?? {}, { day }).marketPriceBonusBp ?? 0;
 }
 
 export function createMarketOfferId(day, ingredientId) {
@@ -376,8 +396,11 @@ export function generateDailyMarket({ rngState, day, ingredients, purchaseLimitQ
   });
 }
 
-/** Read-only Planning projection; Available_Cash remains derived and is never persisted. */
-export function projectMarket(market, economy = null) {
+/**
+ * Read-only Planning projection; Available_Cash remains derived and is never persisted.
+ * priceBonusBp(지도 칸 할인 등)를 주면 unitPriceG가 오늘 내는 값이 되고 원래 값은 baseUnitPriceG에 남는다.
+ */
+export function projectMarket(market, economy = null, { priceBonusBp = 0 } = {}) {
   const validation = validateMarketState(market);
   if (!validation.ok) throw new TypeError(`Market projection이 유효하지 않습니다: ${validation.code}`);
   let availableCashG = null;
@@ -390,9 +413,10 @@ export function projectMarket(market, economy = null) {
     remainingPurchaseLimitQuantity,
     availableCashG,
     offers: market.offers.map((offer) => {
+      const unitPriceG = effectiveMarketUnitPriceG(offer.unitPriceG, priceBonusBp);
       const affordableQuantity = availableCashG === null
         ? offer.availableQuantity
-        : Math.floor(availableCashG / offer.unitPriceG);
+        : Math.floor(availableCashG / unitPriceG);
       const maximumPurchasableQuantity = Math.min(
         offer.availableQuantity,
         remainingPurchaseLimitQuantity,
@@ -400,6 +424,8 @@ export function projectMarket(market, economy = null) {
       );
       return {
         ...offer,
+        baseUnitPriceG: offer.unitPriceG,
+        unitPriceG,
         maximumPurchasableQuantity,
         purchaseEnabled: maximumPurchasableQuantity > 0,
       };
@@ -489,6 +515,7 @@ export function planMarketPurchase({
   inventoryAccounting,
   idCounters,
   campaign,
+  extensions = null,
   runtimePhase,
   generationId,
 }, payload) {
@@ -528,11 +555,12 @@ export function planMarketPurchase({
   }
 
   let totalCostG;
+  const unitPriceG = effectiveMarketUnitPriceG(offer.unitPriceG, marketPriceBonusBpFor(extensions, market.day));
   try {
-    totalCostG = checkedMultiplyG(offer.unitPriceG, payload.quantity, "market purchase total");
+    totalCostG = checkedMultiplyG(unitPriceG, payload.quantity, "market purchase total");
   } catch {
     return failure("MARKET_PURCHASE_TOTAL_OVERFLOW", {
-      unitPriceG: offer.unitPriceG,
+      unitPriceG,
       quantity: payload.quantity,
     });
   }
@@ -599,6 +627,7 @@ export function planMarketPurchase({
     movementId: ids.plan.movementId,
     eventId: ids.plan.eventId,
     totalCostG,
+    unitPriceG,
     quantity: payload.quantity,
     offerBefore: offer,
     offerAfter: normalizedMarket.offers[offerIndex],
@@ -695,6 +724,7 @@ export function createPurchaseMarketOfferAtomicTransaction() {
         inventoryAccounting: ctx.read("inventoryAccounting"),
         idCounters: ctx.read("idCounters"),
         campaign: ctx.read("campaign"),
+        extensions: ctx.read("extensions"),
         runtimePhase: ctx.phase,
         generationId: ctx.generationId,
       }, ctx.command.payload);
@@ -707,6 +737,7 @@ export function createPurchaseMarketOfferAtomicTransaction() {
         inventoryAccounting: draft.read("inventoryAccounting"),
         idCounters: draft.read("idCounters"),
         campaign: draft.read("campaign"),
+        extensions: draft.read("extensions"),
         runtimePhase: "PLANNING",
         generationId: draft.command.generationId,
       }, draft.command.payload);
@@ -722,6 +753,7 @@ export function createPurchaseMarketOfferAtomicTransaction() {
         inventoryAccounting: before.inventoryAccounting,
         idCounters: before.idCounters,
         campaign: before.campaign,
+        extensions: before.extensions,
         runtimePhase: before.runtimePhase,
         generationId: before.generationId,
       }, ctx.command.payload);
@@ -736,6 +768,7 @@ export function createPurchaseMarketOfferAtomicTransaction() {
         inventoryAccounting: before.inventoryAccounting,
         idCounters: before.idCounters,
         campaign: before.campaign,
+        extensions: before.extensions,
         runtimePhase: before.runtimePhase,
         generationId: before.generationId,
       }, ctx.command.payload);
@@ -749,7 +782,7 @@ export function createPurchaseMarketOfferAtomicTransaction() {
           offerId: ctx.command.payload.offerId,
           ingredientId: planned.plan.lot.ingredientId,
           quantity: planned.plan.quantity,
-          unitPriceG: planned.plan.offerBefore.unitPriceG,
+          unitPriceG: planned.plan.unitPriceG,
           totalCostG: planned.plan.totalCostG,
           remainingOfferQuantity: planned.plan.offerAfter.availableQuantity,
           remainingPurchaseLimitQuantity:

@@ -1,0 +1,329 @@
+import { getRouteNodeType, ROUTE_DAYS, ROUTE_LEGEND_ORDER, ROUTE_SLOTS, ROUTE_TREASURE_DAYS } from "../domain/route-map.js";
+import { FocusManager } from "./focus-manager.js";
+import { t } from "./i18n.js";
+
+/**
+ * 판의 길(경로 지도) 창. Slay the Spire 지도처럼 14일을 왼쪽→오른쪽으로 펼치고,
+ * 걸어온 길·오늘 갈 수 있는 칸·앞으로의 갈래를 한 화면에 보여 준다.
+ *
+ * - 고르기: 준비 단계에서 아직 오늘 칸을 안 골랐으면 열린다. 빛나는 칸을 눌러 자세히 보고
+ *   "이 길로 간다"를 눌러야 닫힌다(Esc로 닫히지 않음).
+ * - 보기: HUD의 지도 버튼으로 언제든 연다. 칸을 눌러 효과를 볼 수 있고 Esc·닫기로 닫는다.
+ *
+ * 아이콘은 assets/ui-art/map-icons.png(tools/draw-map-icons.py) 한 장을 CSS로 잘라 쓴다.
+ * 이 파일은 DOM만 그린다. 고르기는 onPick(command 경로)으로 넘긴다.
+ */
+
+/** map-icons.png 시트 안의 순서(tools/draw-map-icons.py의 ICONS 순서와 같다). */
+export const ROUTE_ICON_INDEX = Object.freeze({
+  start: 0, service: 1, market: 2, event: 3, guild: 4, festival: 5, critic: 6, rest: 7, elite: 8, treasure: 9, boss: 10, here: 11,
+});
+
+const riskLabel = (risk) => [t("안전"), t("조금 위험"), t("위험"), t("매우 위험")][risk] ?? t("위험");
+
+/** 지도 좌표(%). 하루 = 한 열, 갈래 = 한 줄. 한 칸짜리 첫날·마지막 날은 가운데에 둔다. */
+export function routeNodePosition(node, dayNodeCount) {
+  const x = 4 + ((node.day - 1) / (ROUTE_DAYS - 1)) * 92;
+  const slot = dayNodeCount === 1 && (node.day === 1 || node.day === ROUTE_DAYS) ? (ROUTE_SLOTS - 1) / 2 : node.slot;
+  const y = 12 + (slot / (ROUTE_SLOTS - 1)) * 76;
+  return { x, y };
+}
+
+function pips(count, max = 3) {
+  return "●".repeat(count) + "○".repeat(Math.max(0, max - count));
+}
+
+export class RouteMapOverlay {
+  constructor({ root, overlay, board, title, subtitle, detail, legend, status, closeButton, onPick, onClose = () => undefined }) {
+    for (const [field, value] of Object.entries({ root, overlay, board, title, subtitle, detail, legend, status, closeButton })) {
+      if (!value) throw new TypeError(`RouteMapOverlay ${field} 요소가 필요합니다.`);
+    }
+    if (typeof onPick !== "function") throw new TypeError("RouteMapOverlay에는 onPick 함수가 필요합니다.");
+    Object.assign(this, { root, overlay, board, title, subtitle, detail, legend, status, closeButton, onPick, onClose });
+    this.isOpen = false;
+    this.busy = false;
+    this.mode = "view";
+    this.projection = null;
+    this.selectedNodeId = null;
+    this.focusManager = new FocusManager({
+      root,
+      container: overlay,
+      onEscape: () => {
+        if (this.mode === "view") this.close();
+      },
+    });
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.handleClose = () => this.close();
+    this.closeButton.addEventListener("click", this.handleClose);
+    this.#renderLegend();
+  }
+
+  /** projection: roguelite.projectRoute(snapshot). 고를 칸이 있으면 고르기, 아니면 보기. */
+  open(projection, { mode = null } = {}) {
+    if (!projection?.days) return false;
+    this.projection = projection;
+    this.mode = mode ?? (projection.pendingPick ? "pick" : "view");
+    if (this.mode === "pick" && projection.reachableNodeIds.length === 0) this.mode = "view";
+    this.status.textContent = "";
+    this.title.textContent = this.mode === "pick" ? t("{0}일차 — 오늘 갈 곳을 고르세요", projection.day) : t("판의 길 — {0}일차", projection.day);
+    this.subtitle.textContent = this.mode === "pick"
+      ? t("빛나는 칸이 어제 온 길에서 이어지는 곳이에요. 칸을 눌러 효과를 보고 정하세요.")
+      : t("걸어온 길과 앞으로의 갈래예요. 칸을 누르면 효과가 보여요.");
+    this.closeButton.classList.toggle("hidden", this.mode === "pick");
+    this.overlay.dataset.mode = this.mode;
+    const firstChoice = this.mode === "pick" ? projection.reachableNodeIds[0] : projection.currentNodeId;
+    this.selectedNodeId = firstChoice ?? null;
+    this.#renderBoard();
+    this.#renderDetail();
+    this.overlay.classList.remove("hidden");
+    this.overlay.setAttribute("aria-hidden", "false");
+    this.root.documentElement.dataset.modalOpen = "open";
+    this.isOpen = true;
+    this.#publish(true);
+    const initial = this.board.querySelector(`[data-node-id="${this.selectedNodeId}"]`) ?? this.closeButton;
+    this.focusManager.activate({ initialFocus: initial });
+    return true;
+  }
+
+  #nodeById(nodeId) {
+    for (const day of this.projection?.days ?? []) {
+      const found = day.nodes.find((node) => node.nodeId === nodeId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  #renderBoard() {
+    const { days, takenNodeIds, reachableNodeIds, currentNodeId, day: today } = this.projection;
+    const taken = new Set(takenNodeIds);
+    const reachable = new Set(reachableNodeIds);
+    const doc = this.root;
+    this.board.textContent = "";
+    const positions = new Map();
+    for (const { nodes } of days) {
+      for (const node of nodes) positions.set(node.nodeId, routeNodePosition(node, nodes.length));
+    }
+    // 날짜 머리줄
+    const header = doc.createElement("ol");
+    header.className = "route-map-days";
+    for (const { day } of days) {
+      const label = doc.createElement("li");
+      label.textContent = t("{0}일", day);
+      label.style.left = `${positions.get(days[day - 1].nodes[0].nodeId).x}%`;
+      if (day === today) label.classList.add("is-today");
+      if (ROUTE_TREASURE_DAYS.includes(day)) label.classList.add("is-treasure");
+      header.append(label);
+    }
+    // 선(SVG). 걸어온 길은 금색, 오늘 갈 수 있는 길은 점선으로 빛난다.
+    const svgNs = "http://www.w3.org/2000/svg";
+    const svg = doc.createElementNS(svgNs, "svg");
+    svg.setAttribute("class", "route-map-lines");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const pendingFrom = this.mode === "pick" ? takenNodeIds.at(-1) : null;
+    for (const { nodes } of days) {
+      for (const node of nodes) {
+        for (const nextId of node.next) {
+          const from = positions.get(node.nodeId);
+          const to = positions.get(nextId);
+          const line = doc.createElementNS(svgNs, "line");
+          line.setAttribute("x1", String(from.x));
+          line.setAttribute("y1", String(from.y));
+          line.setAttribute("x2", String(to.x));
+          line.setAttribute("y2", String(to.y));
+          line.setAttribute("vector-effect", "non-scaling-stroke");
+          let kind = "route-line";
+          if (taken.has(node.nodeId) && (taken.has(nextId) || nextId === currentNodeId)) kind += " is-taken";
+          else if (node.nodeId === pendingFrom && reachable.has(nextId)) kind += " is-open";
+          line.setAttribute("class", kind);
+          svg.append(line);
+        }
+      }
+    }
+    const layer = doc.createElement("div");
+    layer.className = "route-map-nodes";
+    for (const { day, nodes } of days) {
+      for (const node of nodes) {
+        const type = getRouteNodeType(node.type);
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.className = `route-node risk-${type.risk}`;
+        button.dataset.nodeId = node.nodeId;
+        button.dataset.nodeType = node.type;
+        button.style.left = `${positions.get(node.nodeId).x}%`;
+        button.style.top = `${positions.get(node.nodeId).y}%`;
+        button.style.setProperty("--icon", String(ROUTE_ICON_INDEX[node.type]));
+        const isReachable = reachable.has(node.nodeId);
+        const isTaken = taken.has(node.nodeId);
+        if (isReachable) button.classList.add("is-reachable");
+        if (isTaken) button.classList.add("is-taken");
+        if (node.nodeId === currentNodeId) button.classList.add("is-current");
+        if (day < today && !isTaken) button.classList.add("is-past");
+        if (node.nodeId === this.selectedNodeId) button.classList.add("is-selected");
+        button.setAttribute("aria-label", t("{0}일차 {1} · {2}", day, t(type.displayName), t(type.description)));
+        const icon = doc.createElement("span");
+        icon.className = "route-node-icon";
+        icon.setAttribute("aria-hidden", "true");
+        const reward = doc.createElement("span");
+        reward.className = "route-node-reward";
+        reward.setAttribute("aria-hidden", "true");
+        reward.textContent = type.reward > 0 ? "✦".repeat(type.reward) : "";
+        button.append(icon, reward);
+        if (node.nodeId === currentNodeId) {
+          const here = doc.createElement("span");
+          here.className = "route-node-here";
+          here.setAttribute("aria-hidden", "true");
+          button.append(here);
+        }
+        button.addEventListener("click", () => this.#select(node.nodeId));
+        button.addEventListener("focus", () => this.#preview(node.nodeId));
+        button.addEventListener("mouseenter", () => this.#preview(node.nodeId));
+        layer.append(button);
+      }
+    }
+    layer.addEventListener("mouseleave", () => this.#preview(null));
+    this.board.append(header, svg, layer);
+  }
+
+  /** 마우스·포커스가 올라간 칸을 잠깐 보여 준다. null이면 고른 칸으로 돌아간다. */
+  #preview(nodeId) {
+    if (this.busy) return;
+    const shown = this.previewNodeId ?? this.selectedNodeId;
+    this.previewNodeId = nodeId;
+    if ((nodeId ?? this.selectedNodeId) !== shown) this.#renderDetail();
+  }
+
+  #select(nodeId) {
+    if (this.busy) return;
+    this.selectedNodeId = nodeId;
+    this.previewNodeId = nodeId;
+    for (const button of this.board.querySelectorAll(".route-node")) {
+      button.classList.toggle("is-selected", button.dataset.nodeId === nodeId);
+    }
+    this.#renderDetail();
+  }
+
+  #renderDetail() {
+    const doc = this.root;
+    const nodeId = this.previewNodeId ?? this.selectedNodeId;
+    const node = this.#nodeById(nodeId);
+    this.detail.textContent = "";
+    if (!node) {
+      this.detail.append(Object.assign(doc.createElement("p"), { textContent: t("칸을 누르면 효과가 보여요.") }));
+      return;
+    }
+    const type = getRouteNodeType(node.type);
+    const head = doc.createElement("div");
+    head.className = "route-detail-head";
+    const icon = doc.createElement("span");
+    icon.className = "route-detail-icon";
+    icon.style.setProperty("--icon", String(ROUTE_ICON_INDEX[node.type]));
+    icon.setAttribute("aria-hidden", "true");
+    const name = doc.createElement("strong");
+    name.textContent = t(type.displayName);
+    const day = doc.createElement("small");
+    day.textContent = t("{0}일차", node.day);
+    head.append(icon, name, day);
+    const description = doc.createElement("p");
+    description.className = "route-detail-effect";
+    description.textContent = t(type.description);
+    const meters = doc.createElement("dl");
+    meters.className = "route-detail-meters";
+    const risk = doc.createElement("div");
+    risk.className = `risk-${type.risk}`;
+    risk.append(
+      Object.assign(doc.createElement("dt"), { textContent: t("위험도") }),
+      Object.assign(doc.createElement("dd"), { textContent: `${pips(type.risk)} ${riskLabel(type.risk)}` }),
+    );
+    const reward = doc.createElement("div");
+    reward.className = "route-detail-reward";
+    reward.append(
+      Object.assign(doc.createElement("dt"), { textContent: t("보상") }),
+      Object.assign(doc.createElement("dd"), { textContent: pips(type.reward) }),
+    );
+    meters.append(risk, reward);
+    this.detail.append(head, description, meters);
+    const pickable = this.mode === "pick" && this.projection.reachableNodeIds.includes(node.nodeId);
+    if (this.mode === "pick") {
+      if (pickable && node.nodeId === this.selectedNodeId) {
+        const go = doc.createElement("button");
+        go.type = "button";
+        go.className = "btn-primary route-detail-go";
+        go.dataset.routeAction = "pick";
+        go.textContent = t("이 길로 간다");
+        go.addEventListener("click", () => this.#pick(node.nodeId, go));
+        this.detail.append(go);
+      } else {
+        this.detail.append(Object.assign(doc.createElement("p"), {
+          className: "route-detail-hint",
+          textContent: pickable ? t("한 번 더 누르면 이 칸을 고를 수 있어요.") : t("오늘은 갈 수 없는 칸이에요."),
+        }));
+      }
+    }
+  }
+
+  async #pick(nodeId, button) {
+    if (this.busy) return;
+    this.busy = true;
+    button.disabled = true;
+    let result;
+    try {
+      result = await this.onPick({ nodeId });
+    } catch (error) {
+      result = { ok: false, code: error?.code ?? "UNKNOWN" };
+    }
+    this.busy = false;
+    if (result?.ok) {
+      this.close();
+      return;
+    }
+    button.disabled = false;
+    this.status.textContent = t("선택하지 못했어요. ({0})", result?.code ?? "UNKNOWN");
+  }
+
+  #renderLegend() {
+    const doc = this.root;
+    this.legend.textContent = "";
+    for (const typeId of ROUTE_LEGEND_ORDER) {
+      const type = getRouteNodeType(typeId);
+      const item = doc.createElement("li");
+      item.className = `risk-${type.risk}`;
+      const icon = doc.createElement("span");
+      icon.className = "route-legend-icon";
+      icon.style.setProperty("--icon", String(ROUTE_ICON_INDEX[typeId]));
+      icon.setAttribute("aria-hidden", "true");
+      item.append(icon, doc.createTextNode(t(type.displayName)));
+      this.legend.append(item);
+    }
+    const key = doc.createElement("li");
+    key.className = "route-legend-key";
+    key.textContent = t("테두리 색 = 위험(초록 안전 → 빨강 매우 위험) · ✦ = 보상");
+    this.legend.append(key);
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.previewNodeId = null;
+    this.overlay.classList.add("hidden");
+    this.overlay.setAttribute("aria-hidden", "true");
+    this.root.documentElement.dataset.modalOpen = "closed";
+    this.#publish(false);
+    this.focusManager.deactivate({ returnFocus: false });
+    this.onClose({ mode: this.mode });
+  }
+
+  destroy() {
+    this.focusManager.deactivate({ returnFocus: false });
+    this.closeButton.removeEventListener("click", this.handleClose);
+  }
+
+  #publish(open) {
+    const EventConstructor = this.root.defaultView?.CustomEvent;
+    if (typeof EventConstructor !== "function") return;
+    this.root.dispatchEvent(new EventConstructor("ui:modal-context-change", {
+      detail: Object.freeze({ modal: "route-map", open }),
+    }));
+  }
+}

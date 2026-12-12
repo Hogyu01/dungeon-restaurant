@@ -1,5 +1,5 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
-// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|incident|treasure|result|legacy>.
+// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|incident|treasure|result|map|legacy>.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -11,10 +11,12 @@ import {
   formatSeed,
   INCIDENT_CATALOG,
   nextLegacyStep,
+  projectRoute,
   newlyReachedSteps,
   ROGUELITE_NAMESPACE,
   rogueliteRecordForNewRun,
 } from "../domain/roguelite.js";
+import { bestRoutePlan, routeFor } from "../domain/route-map.js";
 
 const wait = (root, ms) => new Promise((resolve) => root.defaultView.setTimeout(resolve, ms));
 
@@ -52,7 +54,7 @@ async function setUpScene({ root, app, scene }) {
     await wait(root, 150);
   }
   if (scene === "title") return { scene };
-  if (scene === "incident" || scene === "treasure" || scene === "result") return showRogueliteScene({ app, scene });
+  if (scene === "incident" || scene === "treasure" || scene === "result" || scene === "map") return showRogueliteScene({ app, scene });
   const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
   app.hub.openPanel(board);
   await wait(root, 60);
@@ -142,8 +144,43 @@ async function setUpScene({ root, app, scene }) {
   };
 }
 
+// A mid-run map (day 6-8) waiting for today's pick. Of a bold and a careful line through the
+// earlier days, it shows the one that leaves the most forks open today.
+const SHOWCASE_ROUTE_SCORES = Object.freeze([
+  Object.freeze({ elite: 6, festival: 4, critic: 3, guild: 3, event: 2, market: 2, service: 1, treasure: 2 }),
+  Object.freeze({ rest: 4, market: 4, guild: 3, event: 2, service: 2, critic: 1, festival: 1, treasure: 2 }),
+]);
+
+function showcaseRouteProjection(snapshot) {
+  const route = routeFor(snapshot.campaign.campaignId);
+  let best = null;
+  for (const day of [7, 6, 8]) {
+    for (const scores of SHOWCASE_ROUTE_SCORES) {
+      const routePicks = [];
+      for (let pickDay = 2; pickDay < day; pickDay += 1) {
+        const node = bestRoutePlan(route, routePicks, pickDay, (entry) => scores[entry.type] ?? 0);
+        if (!node) break;
+        routePicks.push({ day: pickDay, nodeId: node.nodeId, type: node.type });
+      }
+      const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), routePicks };
+      const projection = projectRoute({
+        ...snapshot,
+        runtimePhase: "PLANNING",
+        campaign: { ...snapshot.campaign, day, terminalResult: null },
+        extensions: { ...snapshot.extensions, [ROGUELITE_NAMESPACE]: record },
+      });
+      if (!best || (projection?.reachableNodeIds.length ?? 0) > best.reachableNodeIds.length) best = projection;
+    }
+  }
+  return best;
+}
+
 function showRogueliteScene({ app, scene }) {
   const snapshot = app.store.getSnapshot();
+  if (scene === "map") {
+    const projection = showcaseRouteProjection(snapshot);
+    return { scene, pendingPick: projection?.pendingPick ?? false, opened: app.routeMapOverlay.open(projection) };
+  }
   if (scene === "incident") {
     const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === "incident.alley_festival") ?? INCIDENT_CATALOG[0];
     return { scene, opened: app.incidentOverlay.open({ pendingPick: true, incident, pickedOption: null }) };

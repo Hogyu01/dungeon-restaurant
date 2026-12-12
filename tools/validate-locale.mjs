@@ -18,6 +18,7 @@ const UI_FILES = [
   "js/ui/error-screen.js",
   "js/ui/key-bindings.js",
   "js/ui/credits-shell.js",
+  "js/ui/route-map-overlay.js",
 ];
 // The language label is meant to show both languages.
 const BILINGUAL_VALUES = new Set(["언어 · Language"]);
@@ -78,6 +79,7 @@ function collectKeys() {
     ["js/domain/challenge.js", /rule: "([^"]+)"/g],
     ["js/domain/quality-grade.js", /label: "([^"]+)"/g],
     ["js/domain/roguelite.js", /(?:displayName|description|label|title): "([^"]+)"/g],
+    ["js/domain/route-map.js", /(?:displayName|description): "([^"]+)"/g],
   ]) {
     for (const match of read(file).matchAll(pattern)) add(match[1], file);
   }
