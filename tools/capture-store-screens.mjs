@@ -28,6 +28,9 @@ const shots = [
   // Onboarding evidence, not store art: only captured when CAPTURE_SHOTS names them.
   { name: "qa-hint-board", query: "newGame=1&qa=store-showcase&scene=title&hints=1", waitMs: 20000, qaOnly: true },
   { name: "qa-hint-hearth", query: "newGame=1&qa=store-showcase&scene=service&hints=1", waitMs: 90000, qaOnly: true },
+  // Catch-up (neighbourly goodwill) and challenge sale rules, shown on the map and the board.
+  { name: "qa-map-goodwill", query: "newGame=1&qa=store-showcase&scene=map&walkouts=3", waitMs: 20000, qaOnly: true },
+  { name: "qa-board-goodwill", query: "newGame=1&qa=store-showcase&scene=board&walkouts=3&ruleLevel=2", waitMs: 20000, qaOnly: true },
   { name: "qa-hint-map", query: "newGame=1&qa=store-showcase&scene=map&hints=1", waitMs: 20000, qaOnly: true },
   // Sale effect evidence: the serve scene plays a sale shortly after it reports ready, so the capture
   // lands while the popups and flying coins are on screen.

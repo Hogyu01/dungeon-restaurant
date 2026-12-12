@@ -1,9 +1,11 @@
 import { CommandBus } from "../core/command-bus.js";
 import { createCampaignId, createIdServiceState } from "../core/ids.js";
+import { challengeSaleRules, MAX_CHALLENGE_LEVEL } from "../domain/challenge.js";
 import { cloneValue, freezeDeep } from "../core/result.js";
 import { GameStore } from "../core/store.js";
 import {
   registerDirectServiceSystem,
+  saleRuleBreakdown,
   validateDirectServiceState,
   calculateSalePriceG,
   calculateSaleReputationDelta,
@@ -325,13 +327,14 @@ function createRootFixture({
   return { root, aliases, primaryRecipe, alternateRecipe };
 }
 
-function createHarness(configuration, fixtureOptions = {}, snapshot = null) {
+function createHarness(configuration, fixtureOptions = {}, snapshot = null, directServiceExtras = {}) {
   const fixture = snapshot === null
     ? createRootFixture({ ...configuration, ...fixtureOptions })
     : { root: cloneValue(snapshot), aliases: fixtureOptions.aliases };
   const store = new GameStore(fixture.root);
   const bus = new CommandBus({ store });
   const directService = registerDirectServiceSystem(bus, {
+    ...directServiceExtras,
     wrongServePenaltyMs: configuration.balance.service.wrongServePenaltyMs,
     reactionDurationMs: configuration.balance.service.reactionFrameMs *
       configuration.balance.service.reactionFrameCount,
@@ -965,6 +968,82 @@ async function repeatSaleDiscount(configuration) {
   return { menuPriceG: menuEntry.priceG, chargedG: expectedG };
 }
 
+/**
+ * 도전 판매 규칙(길드 몫: 하루 9번째 접시부터 -45%, 까다로운 손님: 완벽하지 않은 요리 -24%)이
+ * 실제 판매 commit의 cash·Revenue·sale record에 같은 값으로 들어간다.
+ */
+async function challengeSaleRulesApply(configuration) {
+  const fixture = createRootFixture(configuration);
+  // 다른 요리를 8접시 팔아 둔다(같은 요리 반복 할인과 섞이지 않게).
+  const priorSales = Array.from({ length: 8 }, (_unused, index) => ({
+    saleId: `qa.direct.levy.sale.${index}`,
+    transactionId: `qa.direct.levy.sale.${index}`,
+    cogsMovementId: `qa.direct.levy.cogs.${index}`,
+    causeId: `qa.direct.levy.cause.${index}`,
+    day: fixture.root.sales.day,
+    orderId: `qa.direct.levy.order.${index}`,
+    guestId: `qa.direct.levy.guest.${index}`,
+    recipeId: fixture.aliases.alternateRecipeId,
+    dishId: `qa.direct.levy.dish.${index}`,
+    saleSlotId: `qa.direct.levy.slot.${index}`,
+    priceG: 10,
+    bookCostG: 0,
+    quality: 50,
+    cookJudgment: COOK_JUDGMENT.NORMAL,
+    reputationDelta: 1,
+    committedAtMs: 0,
+  }));
+  fixture.root.sales = {
+    ...fixture.root.sales,
+    sales: priorSales,
+    processedSaleIds: priorSales.map((sale) => sale.saleId),
+    soldQuantity: priorSales.length,
+    revenueG: 80,
+  };
+  const rules = challengeSaleRules(MAX_CHALLENGE_LEVEL);
+  const harness = createHarness(configuration, fixture, fixture.root, { challengeSale: rules });
+  harness.primaryRecipe = fixture.primaryRecipe;
+  await startPrimaryCook(harness, "sale.levy");
+  await completePrimaryCook(harness, "sale.levy", COOK_JUDGMENT.NORMAL);
+  const before = harness.store.getSnapshot();
+  const menuEntry = before.menu.confirmedEntries.find((entry) => entry.recipeId === harness.aliases.primaryRecipeId);
+  const result = await harness.directService.serve(commandInput(
+    harness,
+    "qa.direct.sale.levy.serve",
+    { targetOrderId: harness.aliases.primaryOrder0 },
+    5_000,
+  ));
+  assert(result.ok, `도전 규칙 판매 실패: ${result.code}`);
+  const after = harness.store.getSnapshot();
+  const carried = before.inventory.completedDishes.find((dish) => dish.dishId === before.service.carriedDishId);
+  const breakdown = saleRuleBreakdown({
+    campaign: before.campaign,
+    extensions: before.extensions,
+    saleIndexToday: 8,
+    cookJudgment: COOK_JUDGMENT.NORMAL,
+    challengeSale: rules,
+  });
+  assert(breakdown.levyBp === -rules.guildLevyBp && breakdown.pickyBp === rules.nonPerfectPriceDeltaBp,
+    `9번째 보통 조리 접시 규칙이 ${JSON.stringify(breakdown)}입니다.`);
+  const expectedG = calculateSalePriceG({
+    menuPriceG: menuEntry.priceG,
+    priorSameRecipeSalesToday: 0,
+    dishQuality: carried.quality,
+    cookJudgment: COOK_JUDGMENT.NORMAL,
+    upgradeEffects: { salePriceBonusBp: breakdown.totalBp },
+  });
+  const fullG = calculateSalePriceG({ menuPriceG: menuEntry.priceG, priorSameRecipeSalesToday: 0, dishQuality: carried.quality });
+  const sale = after.sales.sales.at(-1);
+  assert(expectedG < fullG, "길드 몫·까다로운 손님 값이 규칙 없는 값보다 낮지 않습니다.");
+  assert(after.economy.cashG === before.economy.cashG + expectedG, "Cash inflow가 규칙을 적용한 값과 다릅니다.");
+  assert(sale.priceG === expectedG && after.sales.revenueG === 80 + expectedG, "판매 기록과 매출이 규칙을 적용한 값과 다릅니다.");
+  // 판매 연출이 값 옆에 규칙 한 줄을 띄울 수 있게 이벤트에 같은 내역이 실린다.
+  const saleRules = result.events[0]?.payload?.saleRules;
+  assert(saleRules?.levyBp === breakdown.levyBp && saleRules?.pickyBp === breakdown.pickyBp && saleRules?.catchUpBp === 0,
+    `판매 이벤트의 규칙 내역이 ${JSON.stringify(saleRules)}입니다.`);
+  return { fullG, chargedG: expectedG };
+}
+
 /** 같은 요리를 하루 3번 넘게 팔면 평판이 더 안 오르고, 평판이 오르면 손님이 는다. */
 function varietyAndGuestScaling() {
   const normal = [0, 1, 2, 3, 4].map((prior) =>
@@ -1015,6 +1094,12 @@ export async function runDirectServiceProbe({ recipes, facilities, balance }) {
       "같은 요리를 한도 넘게 팔면 깎인 값이 cash·Revenue·sale record에 같이 들어간다",
       "Balance repeat-sale rule",
       () => repeatSaleDiscount(configuration),
+    ],
+    [
+      "challenge-sale-rules",
+      "도전 단계 길드 몫·까다로운 손님이 cash·Revenue·sale record에 같은 값으로 들어간다",
+      "Challenge sale rules",
+      () => challengeSaleRulesApply(configuration),
     ],
     [
       "wrong-serve-preservation-timeout",

@@ -7,6 +7,8 @@ import {
   CHALLENGE_STORAGE_KEY,
   challengeModifiers,
   challengeRules,
+  challengeSaleAdjustment,
+  challengeSaleRules,
   emptyChallengeProgress,
   MAX_CHALLENGE_LEVEL,
   readChallengeProgress,
@@ -14,6 +16,15 @@ import {
   unlockedChallengeLevel,
   writeChallengeProgress,
 } from "../js/domain/challenge.js";
+import {
+  CATCH_UP_RULES,
+  catchUpForCampaign,
+  catchUpForWalkouts,
+  catchUpSalePriceBonusBp,
+  countWalkoutsOnDay,
+} from "../js/domain/catch-up.js";
+import { saleRuleBreakdown } from "../js/domain/direct-service.js";
+import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { InMemoryStorage } from "../js/infrastructure/storage-adapter.js";
 import { loadContent } from "./balance-sim.mjs";
 import { challengeResultNote } from "../js/ui/management-ui.js";
@@ -40,8 +51,10 @@ const loss = { type: "GOAL_NOT_MET", cashG: 80, debtG: 600 };
 check("modifiers-accumulate", () => {
   assert(challengeModifiers(0).startDebtDeltaG === 0, "0단계에 규칙이 붙었습니다.");
   const top = challengeModifiers(MAX_CHALLENGE_LEVEL);
-  assert(top.startDebtDeltaG === 1_700 && top.ingredientPriceDeltaBp === 800 &&
-    top.fixedCostGrowthDeltaG === 2 && top.startCashDeltaG === -200, `누적값이 ${JSON.stringify(top)}입니다.`);
+  assert(top.startDebtDeltaG === 600 && top.startCashDeltaG === -150 && top.guildLevyFromPlate === 9 &&
+    top.guildLevyBp === 4_500 && top.nonPerfectPriceDeltaBp === -2_400, `누적값이 ${JSON.stringify(top)}입니다.`);
+  assert(challengeModifiers(1).guildLevyFromPlate === 9 && challengeModifiers(0).guildLevyFromPlate === null, "길드 몫 시작 접시가 다릅니다.");
+  assert(challengeModifiers(3).nonPerfectPriceDeltaBp === -1_400, "까다로운 손님 값이 누적되지 않았습니다.");
   assert(challengeRules(3).length === 3 && challengeRules(0).length === 0, "규칙 문구 개수가 다릅니다.");
   assert(challengeModifiers(99).startDebtDeltaG === top.startDebtDeltaG, "범위 밖 단계를 막지 않았습니다.");
 });
@@ -50,16 +63,55 @@ check("copies-leave-canonical-data-alone", () => {
   const before = JSON.stringify(content.balance);
   const applied = applyChallengeToBalance(content.balance, MAX_CHALLENGE_LEVEL);
   assert(JSON.stringify(content.balance) === before, "원본 balance가 바뀌었습니다.");
-  assert(applied.campaign.startDebtG === content.balance.campaign.startDebtG + 1_700, "시작 빚이 안 바뀌었습니다.");
-  assert(applied.campaign.startCashG === content.balance.campaign.startCashG - 200, "시작 현금이 안 바뀌었습니다.");
-  assert(applied.economy.fixedCostGrowthG === content.balance.economy.fixedCostGrowthG + 2, "고정비 증가가 안 바뀌었습니다.");
-  assert(applyChallengeToIngredients(content.ingredients, 2) === content.ingredients, "2단계에서 재료값이 바뀌었습니다.");
-  const pricey = applyChallengeToIngredients(content.ingredients, 3);
-  for (const [index, ingredient] of content.ingredients.entries()) {
-    assert(pricey[index].basePriceG === Math.max(1, Math.round(ingredient.basePriceG * 1.08)),
-      `${ingredient.ingredientId} 가격이 ${pricey[index].basePriceG}G입니다.`);
-  }
+  assert(applied.campaign.startDebtG === content.balance.campaign.startDebtG + 600, "시작 빚이 안 바뀌었습니다.");
+  assert(applied.campaign.startCashG === content.balance.campaign.startCashG - 150, "시작 현금이 안 바뀌었습니다.");
+  assert(applied.economy.fixedCostGrowthG === content.balance.economy.fixedCostGrowthG, "고정비 증가가 바뀌었습니다.");
+  assert(applied.challengeSale.guildLevyBp === 4_500 && applied.challengeSale.nonPerfectPriceDeltaBp === -2_400,
+    `판매 규칙이 ${JSON.stringify(applied.challengeSale)}입니다.`);
+  assert(applyChallengeToBalance(content.balance, 0).challengeSale.guildLevyFromPlate === null, "0단계에 길드 몫이 붙었습니다.");
+  assert(applyChallengeToIngredients(content.ingredients, MAX_CHALLENGE_LEVEL) === content.ingredients, "재료값이 바뀌었습니다.");
   return `빚 ${applied.campaign.startDebtG}G, 현금 ${applied.campaign.startCashG}G`;
+});
+
+check("challenge-sale-rules", () => {
+  const none = challengeSaleRules(0);
+  assert(challengeSaleAdjustment(none, { saleIndexToday: 20, perfect: false }).totalBp === 0, "0단계에 판매 규칙이 붙었습니다.");
+  const l1 = challengeSaleRules(1);
+  assert(challengeSaleAdjustment(l1, { saleIndexToday: 7, perfect: false }).totalBp === 0, "8번째 접시에 길드 몫이 붙었습니다.");
+  assert(challengeSaleAdjustment(l1, { saleIndexToday: 8, perfect: true }).levyBp === -4_500, "9번째 접시에 길드 몫이 없습니다.");
+  const top = challengeSaleRules(MAX_CHALLENGE_LEVEL);
+  assert(challengeSaleAdjustment(top, { saleIndexToday: 0, perfect: true }).totalBp === 0, "완벽한 첫 접시가 깎였습니다.");
+  assert(challengeSaleAdjustment(top, { saleIndexToday: 0, perfect: false }).pickyBp === -2_400, "까다로운 손님 값이 다릅니다.");
+  return `L1 levy ${l1.guildLevyBp / 100}% from plate ${l1.guildLevyFromPlate}, L5 picky ${top.nonPerfectPriceDeltaBp / 100}%`;
+});
+
+check("catch-up-helps-after-walkouts-on-calm-days", () => {
+  const timeout = (day, index) => ({ causeId: `timeout:order.${day}.${index}`, day, requestedDelta: -1, appliedDelta: -1,
+    previousReputation: 40, reputation: 39 });
+  const sale = (day, index) => ({ causeId: `sale.cause.${day}.${index}`, day, requestedDelta: 1, appliedDelta: 1,
+    previousReputation: 39, reputation: 40 });
+  const campaign = (day, history) => ({ day, reputationHistory: history });
+  const history = [timeout(3, 0), timeout(3, 1), timeout(3, 2), sale(3, 0), timeout(2, 0)];
+  assert(countWalkoutsOnDay(campaign(4, history), 3) === 3, "어제 떠난 손님 수를 잘못 셌습니다.");
+  const pick = (day, type) => ({ roguelite: { routePicks: [{ day, nodeId: `d${day}s0`, type }] } });
+  const calm = catchUpForCampaign(campaign(4, history), pick(4, "service"));
+  assert(calm.patienceBonusMs === 3 * CATCH_UP_RULES.patiencePerWalkoutMs && calm.priceBonusBp === CATCH_UP_RULES.priceHelpBp,
+    `조용한 날 도움이 ${JSON.stringify(calm)}입니다.`);
+  assert(catchUpSalePriceBonusBp(calm, 7) === CATCH_UP_RULES.priceHelpBp && catchUpSalePriceBonusBp(calm, 8) === 0,
+    "값 도움이 첫 8접시에만 붙지 않습니다.");
+  const busy = catchUpForCampaign(campaign(4, history), pick(4, "festival"));
+  assert(!busy.active && busy.waiting && busy.patienceBonusMs === 0 && busy.priceBonusBp === 0, "북새통인 날에도 도움이 붙었습니다.");
+  const one = catchUpForCampaign(campaign(3, history), pick(3, "rest"));
+  assert(one.patienceBonusMs === CATCH_UP_RULES.patiencePerWalkoutMs && one.priceBonusBp === 0, "한 명만 떠났는데 값 도움이 붙었습니다.");
+  assert(!catchUpForCampaign(campaign(1, history)).active, "1일차에 도움이 붙었습니다.");
+  assert(catchUpForWalkouts(99).patienceBonusMs === CATCH_UP_RULES.maxPatienceBonusMs, "인내심 도움 상한이 없습니다.");
+  assert(catchUpForCampaign(campaign(4, history), {}).active, "지도 기록이 없는 예전 저장을 조용한 날로 보지 않았습니다.");
+  // 직판 시스템이 쓰는 합계: 동네 인심 +30%와 도전 규칙이 함께 더해진다.
+  const breakdown = saleRuleBreakdown({ campaign: campaign(4, history), extensions: pick(4, "market"), saleIndexToday: 0,
+    cookJudgment: COOK_JUDGMENT.NORMAL, challengeSale: challengeSaleRules(2) });
+  assert(breakdown.catchUpBp === 3_000 && breakdown.pickyBp === -700 && breakdown.totalBp === 2_300,
+    `판매 합계가 ${JSON.stringify(breakdown)}입니다.`);
+  return `walkouts 3 → +${calm.patienceBonusMs / 1000}s, first ${calm.plateLimit} plates +${calm.priceBonusBp / 100}%`;
 });
 
 check("only-next-level-unlocks", () => {

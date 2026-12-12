@@ -132,7 +132,8 @@ check("rush-pressures-slow-hands-more", () => {
 
 check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
   // 단계마다 가장 좋은 전략의 승률. 오를수록 내려가야 하고, 마지막 단계는 잘하는 사람만 깨야 한다.
-  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+  // 8시드는 한 시드가 12.5%라 목표 범위(10~15%p 폭)를 잴 수 없어서 24시드로 잰다(docs/roguelite-plan.md 12절).
+  const seeds = Array.from({ length: 24 }, (_unused, index) => index + 1);
   const best = [];
   for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
     const ladderRows = runMatrix(content, { seeds, overrides: challengeSimOverrides(content.balance, level) });
@@ -145,17 +146,23 @@ check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
         `${level}단계 ${skill} 승률(${best[level][skill]})이 앞 단계보다 높습니다.`);
     }
   }
+  const pct = (value) => `${Math.round(value * 100)}%`;
+  const within = (value, low, high, label) => assert(value >= low - 1e-9 && value <= high + 1e-9,
+    `${label}이 ${pct(value)}입니다(목표 ${Math.round(low * 100)}~${Math.round(high * 100)}%).`);
+  // 처음 하는 사람: 0단계는 대부분, 1단계는 가끔, 2단계는 드물게 깬다(0→1단계 절벽이 돌아오지 않게).
+  within(best[0].casual, 0.6, 0.85, "0단계 처음 하는 사람");
+  within(best[1].casual, 0.2, 0.45, "1단계 처음 하는 사람");
+  assert(best[2].casual > 0, "2단계를 처음 하는 사람이 한 판도 못 깹니다.");
+  // 익숙한 사람: 1단계부터 조금씩 진다(예전엔 1단계까지 100%). 목표 1단계 70~85, 2단계 55~70, 3단계 40~55, 5단계 10~30.
+  within(best[1].steady, 0.7, 0.85, "1단계 익숙한 사람");
+  within(best[2].steady, 0.55, 0.71, "2단계 익숙한 사람");
+  within(best[3].steady, 0.4, 0.55, "3단계 익숙한 사람");
+  // 잘하는 사람: 앞 단계는 거의 다 깨고(한 시드 여유), 마지막 단계는 50~80%.
+  assert(best[1].expert >= 0.9 && best[2].expert >= 0.875, `잘하는 사람이 1~2단계를 ${pct(best[1].expert)}/${pct(best[2].expert)}만 깹니다.`);
   const top = best[MAX_CHALLENGE_LEVEL];
-  assert(top.casual === 0 && top.steady <= 0.25, `마지막 단계를 익숙한 사람이 ${Math.round(top.steady * 100)}% 깹니다.`);
-  assert(top.expert >= 0.5, `마지막 단계를 잘하는 사람도 ${Math.round(top.expert * 100)}%만 깹니다.`);
-  // 1단계 하한 0.6은 그대로 둔다. 1단계를 작게 바꿔(빚 +400G) 지금은 steady가 1단계를 다 이기고 2단계에서 처음 크게 진다.
-  assert(best[1].steady >= 0.6, "1단계부터 익숙한 사람이 막힙니다.");
-  // 0단계 70% → 1단계 0%로 떨어지던 처음 하는 사람의 절벽이 돌아오지 않게 한다(8시드 25%, 24시드 29%).
-  assert(best[1].casual >= 0.125, `1단계를 처음 하는 사람이 ${Math.round(best[1].casual * 100)}%만 깹니다.`);
-  // steady가 크게 지는 단계는 2단계다. 2단계까지 다 이기는 곡선이 되지 않게 한다(8시드 63%, 24시드 71%).
-  assert(best[2].steady <= 0.75, `2단계를 익숙한 사람이 ${Math.round(best[2].steady * 100)}% 깹니다.`);
-  // 익숙한 사람이 3단계까지 다 이기던 곡선(L0~L3 100%)으로 돌아가지 않게 한다.
-  assert(best[3].steady <= 0.625, `3단계를 익숙한 사람이 ${Math.round(best[3].steady * 100)}% 깹니다.`);
+  assert(top.casual === 0, `마지막 단계를 처음 하는 사람이 ${pct(top.casual)} 깹니다.`);
+  within(top.steady, 0.1, 0.3, "마지막 단계 익숙한 사람");
+  within(top.expert, 0.5, 0.8, "마지막 단계 잘하는 사람");
   return best.map((entry, level) => `${level}단계 ${Math.round(entry.casual * 100)}/${Math.round(entry.steady * 100)}/${Math.round(entry.expert * 100)}%`).join(", ");
 });
 

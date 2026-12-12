@@ -186,7 +186,7 @@ export async function runManagementUiBrowserProbe({ root, app }) {
       const select = root.querySelector("#challenge-level-select");
       assert(!picker.classList.contains("hidden"), "깬 기록이 있는데 단계 선택이 안 보입니다.");
       assert(select.options.length === 3 && select.value === "2", `선택지 ${select.options.length}개, 기본 ${select.value}`);
-      assert(root.querySelector("#challenge-level-rules").textContent.includes("시작 빚 1300G 더"), "2단계 규칙 문구가 없습니다.");
+      assert(root.querySelector("#challenge-level-rules").textContent.includes("까다로운 손님"), "2단계 규칙 문구가 없습니다.");
       assert(app.selectedChallengeLevel() === 2, "새 게임 단계가 선택값과 다릅니다.");
 
       app.challengeLevel = 3;

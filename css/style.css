@@ -1306,6 +1306,23 @@ input[type="range"] {
   color: #ffd166;
 }
 
+/* 동네 인심·도전 판매 규칙 줄: 글 뒤에 효과 칩을 붙인다. */
+.catch-up-guide,
+.challenge-sale-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.catch-up-guide > span:first-child {
+  color: #a8e07a;
+}
+
+.catch-up-guide.is-waiting > span:first-child {
+  color: #e0b07a;
+}
+
 .cook-timing-progress {
   width: 100%;
   height: 20px;

@@ -68,6 +68,8 @@ import {
 import { validateProgressionState } from "./unlocks.js";
 import { guestKindSaleAdjustment } from "./guest-kinds.js";
 import { qualityGradeInfo } from "./quality-grade.js";
+import { challengeSaleAdjustment, isValidChallengeSaleRules, NO_CHALLENGE_SALE_RULES } from "./challenge.js";
+import { catchUpForCampaign, catchUpSalePriceBonusBp } from "./catch-up.js";
 
 export const DIRECT_SERVICE_COMMAND = Object.freeze({
   START_COOK: "direct-service.cook.start",
@@ -289,8 +291,11 @@ function normalizeConfiguration(configuration = {}) {
     varietyReputationSalesPerRecipe: configuration.varietyReputationSalesPerRecipe ??
       DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe,
     repeatSalePriceBp: configuration.repeatSalePriceBp ?? DIRECT_SERVICE_DEFAULTS.repeatSalePriceBp,
+    // 도전 단계 판매 규칙(길드 몫, 까다로운 손님). 0단계와 예전 설정은 규칙 없음.
+    challengeSale: configuration.challengeSale ?? NO_CHALLENGE_SALE_RULES,
   };
-  if (normalized.wrongServePenaltyMs !== DIRECT_SERVICE_DEFAULTS.wrongServePenaltyMs ||
+  if (!isValidChallengeSaleRules(normalized.challengeSale) ||
+      normalized.wrongServePenaltyMs !== DIRECT_SERVICE_DEFAULTS.wrongServePenaltyMs ||
       normalized.reactionDurationMs !== ORDER_REACTION_DURATION_MS ||
       !Number.isSafeInteger(normalized.saleReputationDelta) ||
       !Number.isSafeInteger(normalized.perfectCookReputationBonus) ||
@@ -939,6 +944,26 @@ export function planCookCancellationAtZero(context, payload = {}) {
   });
 }
 
+/**
+ * 이번 접시(오늘 context.sales.sales.length번째)에 붙는 동네 인심 + 도전 판매 규칙(만분율).
+ * UI가 판매 말풍선에 같은 이유를 보여 줄 수 있게 내보낸다.
+ */
+export function saleRuleBreakdown({ campaign, extensions, saleIndexToday, cookJudgment, challengeSale = NO_CHALLENGE_SALE_RULES }) {
+  const catchUpBp = catchUpSalePriceBonusBp(catchUpForCampaign(campaign, extensions), saleIndexToday);
+  const challenge = challengeSaleAdjustment(challengeSale, { saleIndexToday, perfect: cookJudgment === COOK_JUDGMENT.SUCCESS });
+  return Object.freeze({ catchUpBp, levyBp: challenge.levyBp, pickyBp: challenge.pickyBp, totalBp: catchUpBp + challenge.totalBp });
+}
+
+function saleRulesForPlate(context, config, cookJudgment) {
+  return saleRuleBreakdown({
+    campaign: context.campaign,
+    extensions: context.extensions,
+    saleIndexToday: context.sales.sales.length,
+    cookJudgment,
+    challengeSale: config.challengeSale,
+  });
+}
+
 /** Matching Recipe sale planner. Every result-affecting slice is returned for one commit. */
 export function planMatchingSale(context, payload, configuration = {}) {
   let config;
@@ -1022,9 +1047,12 @@ export function planMatchingSale(context, payload, configuration = {}) {
     recipeId: target.plan.order.recipeId,
     cookJudgment: timingCook.judgment,
   });
-  const upgradeEffects = guestAdjustment.salePriceBonusBp === 0 ? runEffects : {
+  // 동네 인심(어제 손님을 놓쳤으면 오늘 첫 접시 값 +, catch-up.js)과 도전 판매 규칙도 이 접시에만 붙는다.
+  const saleRules = saleRulesForPlate(context, config, timingCook.judgment);
+  const extraPriceBp = guestAdjustment.salePriceBonusBp + saleRules.totalBp;
+  const upgradeEffects = extraPriceBp === 0 ? runEffects : {
     ...runEffects,
-    salePriceBonusBp: (runEffects.salePriceBonusBp ?? 0) + guestAdjustment.salePriceBonusBp,
+    salePriceBonusBp: (runEffects.salePriceBonusBp ?? 0) + extraPriceBp,
   };
   const salePriceG = calculateSalePriceG({
     menuPriceG: menuEntry.plan.entry.priceG,
@@ -1166,6 +1194,8 @@ export function planMatchingSale(context, payload, configuration = {}) {
         reputationDelta: saleRecord.reputationDelta,
         guestKind: guestAdjustment.kind,
         favoriteServed: guestAdjustment.favorite,
+        // 화면 표시용: 이 접시 값에 붙은 동네 인심·길드 몫·까다로운 손님(만분율).
+        saleRules: { catchUpBp: saleRules.catchUpBp, levyBp: saleRules.levyBp, pickyBp: saleRules.pickyBp },
       },
     },
   });

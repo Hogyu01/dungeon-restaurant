@@ -17,6 +17,7 @@
 // &stand=fireplace puts the cook in front of the dining-room fireplace once the room has filled.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
+import { isCalmRouteType } from "../domain/catch-up.js";
 import { navigationPointToWorld } from "../world/map-schema.js";
 import { INGREDIENT_ICON_PATH, servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
 import { getRunUpgradeCard, projectRunUpgrades, RUN_UPGRADE_NAMESPACE } from "../domain/run-upgrades.js";
@@ -166,7 +167,18 @@ async function setUpScene({ root, app, scene }) {
   const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
   app.hub.openPanel(board);
   await wait(root, 60);
-  if (scene === "board") return { scene, phase: app.store.runtimePhase };
+  if (scene === "board") {
+    // ?walkouts=N&ruleLevel=L: 동네 인심과 도전 판매 규칙 줄을 보여 주는 게시판(표시 전용, 저장은 그대로).
+    const walkouts = showcaseWalkouts(root);
+    const challenge = Number(new URLSearchParams(root.defaultView?.location?.search ?? "").get("ruleLevel") ?? 0);
+    if (walkouts > 0 || challenge > 0) {
+      showcaseBoardRules(app, { walkouts, challenge });
+      app.hub.closePanel({ returnFocus: false });
+      app.hub.openPanel(board);
+      await wait(root, 60);
+    }
+    return { scene, phase: app.store.runtimePhase, walkouts, challenge };
+  }
   if (scene === "buy") return showBuyScene({ root, app });
 
   // Growth scenes: buy the decor the starting cash allows with the board's own buttons.
@@ -557,6 +569,61 @@ const SHOWCASE_ROUTE_SCORES = Object.freeze([
   Object.freeze({ rest: 4, market: 4, guild: 3, event: 2, service: 2, critic: 1, festival: 1, treasure: 2 }),
 ]);
 
+function showcaseWalkouts(root) {
+  const value = Number(new URLSearchParams(root.defaultView?.location?.search ?? "").get("walkouts") ?? 0);
+  return Number.isSafeInteger(value) && value > 0 ? Math.min(value, 9) : 0;
+}
+
+/**
+ * 게시판 화면만 바꾼다: 2일차 아침에 어제 손님 walkouts명을 놓쳤고 도전 challenge단계인 것처럼 그린다.
+ * store의 저장 상태는 건드리지 않고, 화면이 읽는 스냅샷에만 기록을 덧붙인다(QA 캡처 전용).
+ */
+function showcaseBoardRules(app, { walkouts, challenge }) {
+  if (challenge > 0) app.challengeLevel = challenge;
+  if (walkouts <= 0) return;
+  const getSnapshot = app.store.getSnapshot.bind(app.store);
+  app.store.getSnapshot = () => {
+    const snapshot = getSnapshot();
+    const day = Math.max(2, snapshot.campaign.day);
+    const timeouts = Array.from({ length: walkouts }, (_, index) => ({
+      causeId: `timeout:showcase.${index}`, day: day - 1, requestedDelta: -1, appliedDelta: -1,
+      previousReputation: 40, reputation: 39,
+    }));
+    return { ...snapshot, campaign: { ...snapshot.campaign, day,
+      reputationHistory: [...(snapshot.campaign.reputationHistory ?? []), ...timeouts] } };
+  };
+}
+
+/** 동네 인심 장면: 조용한 칸과 북적이는 칸을 함께 고를 수 있는 날, 조용한 칸을 먼저 고른 채로 연다. */
+function showcaseCatchUpProjection(snapshot) {
+  const route = routeFor(snapshot.campaign.campaignId);
+  for (const day of [5, 6, 4, 7, 8, 3]) {
+    for (const scores of SHOWCASE_ROUTE_SCORES) {
+      const routePicks = [];
+      for (let pickDay = 2; pickDay < day; pickDay += 1) {
+        const node = bestRoutePlan(route, routePicks, pickDay, (entry) => scores[entry.type] ?? 0);
+        if (!node) break;
+        routePicks.push({ day: pickDay, nodeId: node.nodeId, type: node.type });
+      }
+      const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), routePicks };
+      const projection = projectRoute({
+        ...snapshot,
+        runtimePhase: "PLANNING",
+        campaign: { ...snapshot.campaign, day, terminalResult: null },
+        extensions: { ...snapshot.extensions, [ROGUELITE_NAMESPACE]: record },
+      });
+      const todayNodes = projection?.days?.find((entry) => entry.day === day)?.nodes ?? [];
+      const reachable = (projection?.reachableNodeIds ?? []).map((nodeId) => todayNodes.find((node) => node.nodeId === nodeId)).filter(Boolean);
+      const calm = reachable.filter((node) => isCalmRouteType(node.type));
+      if (calm.length > 0 && calm.length < reachable.length) {
+        const order = [...calm, ...reachable.filter((node) => !isCalmRouteType(node.type))].map((node) => node.nodeId);
+        return { ...projection, reachableNodeIds: order };
+      }
+    }
+  }
+  return showcaseRouteProjection(snapshot);
+}
+
 function showcaseRouteProjection(snapshot) {
   const route = routeFor(snapshot.campaign.campaignId);
   let best = null;
@@ -596,8 +663,11 @@ async function showRogueliteScene({ root, app, scene }) {
   const snapshot = app.store.getSnapshot();
   const picks = pickedIds(root);
   if (scene === "map") {
-    const projection = showcaseRouteProjection(snapshot);
-    return { scene, pendingPick: projection?.pendingPick ?? false, opened: app.routeMapOverlay.open(projection) };
+    const walkouts = showcaseWalkouts(root);
+    const projection = walkouts > 0 ? showcaseCatchUpProjection(snapshot) : showcaseRouteProjection(snapshot);
+    // ?walkouts=N: 어제 손님 N명을 놓친 아침의 지도(동네 인심 안내, 표시 전용).
+    return { scene, pendingPick: projection?.pendingPick ?? false,
+      opened: app.routeMapOverlay.open(projection, { walkoutsYesterday: walkouts }) };
   }
   if (scene === "incident") {
     const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === (picks[0] ?? "incident.alley_festival")) ?? INCIDENT_CATALOG[0];

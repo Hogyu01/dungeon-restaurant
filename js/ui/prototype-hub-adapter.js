@@ -38,6 +38,8 @@ import { ART_PATH, GROWTH_ICON_ART } from "../render/world-decor.js";
 import { InputRouter } from "./input-router.js";
 import { centerOf, flyIcons, holdStockCount } from "./craft-fx.js";
 import { updateCampaignHud } from "./management-ui.js";
+import { CATCH_UP_RULES, catchUpForCampaign } from "../domain/catch-up.js";
+import { challengeSaleRules } from "../domain/challenge.js";
 import { PanelManager, STATIC_PANEL_DEFINITIONS } from "./panel-manager.js";
 import { currentLocale, t } from "./i18n.js";
 import { guestChatterLines, guestTicketName } from "./guest-chatter.js";
@@ -472,6 +474,39 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       className: "panel-service-guide route-guide",
       textContent: t("오늘의 길: {0} — {1}", t(routeType.displayName), t(routeType.description)),
     }));
+  }
+  // 동네 인심: 어제 손님이 그냥 갔으면 조용한 날에 인내심·첫 접시 값이 붙는다(catch-up.js).
+  const catchUp = catchUpForCampaign(snapshot.campaign, snapshot.extensions);
+  if (catchUp.active || catchUp.waiting) {
+    const line = el("p", { className: `panel-service-guide catch-up-guide${catchUp.active ? "" : " is-waiting"}` });
+    line.append(el("span", {
+      textContent: catchUp.active
+        ? t("동네 인심: 어제 손님 {0}명이 그냥 가서 오늘은 이웃이 도와줘요", catchUp.walkoutsYesterday)
+        : t("동네 인심 쉼: 오늘은 북적이는 길이라 이웃 도움이 없어요 (어제 놓친 손님 {0}명)", catchUp.walkoutsYesterday),
+    }));
+    if (catchUp.active) {
+      for (const spec of effectChipSpecs({ patienceBonusMs: catchUp.patienceBonusMs })) line.append(chip(root, spec));
+      if (catchUp.priceBonusBp > 0) {
+        line.append(chip(root, { icon: EFFECT_ICON_PATH.price, tone: "good",
+          text: t("첫 {0}접시 값 +{1}%", catchUp.plateLimit, catchUp.priceBonusBp / 100) }));
+      }
+    }
+    bodyEl.append(line);
+  }
+  // 도전 단계의 판매 규칙(길드 몫, 까다로운 손님)을 장 보기 전에 다시 알려 준다.
+  const saleRules = challengeSaleRules(app.challengeLevel ?? 0);
+  if (saleRules.guildLevyFromPlate !== null || saleRules.nonPerfectPriceDeltaBp !== 0) {
+    const line = el("p", { className: "panel-service-guide challenge-sale-guide" });
+    line.append(el("span", { textContent: t("도전 규칙") }));
+    if (saleRules.guildLevyFromPlate !== null) {
+      line.append(chip(root, { icon: EFFECT_ICON_PATH.price, tone: "bad",
+        text: t("{0}번째 접시부터 길드 몫 {1}%", saleRules.guildLevyFromPlate, saleRules.guildLevyBp / 100) }));
+    }
+    if (saleRules.nonPerfectPriceDeltaBp !== 0) {
+      line.append(chip(root, { icon: EFFECT_ICON_PATH.timing, tone: "bad",
+        text: t("완벽하지 않은 요리 값 {0}%", saleRules.nonPerfectPriceDeltaBp / 100) }));
+    }
+    bodyEl.append(line);
   }
   // 오늘 고른 갈림길 사건(하루만 적용).
   const incidentView = projectIncident(snapshot);

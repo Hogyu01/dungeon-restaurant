@@ -218,6 +218,25 @@
   z-index: 3;
 }
 
+/* 동네 인심이 붙는 조용한 칸: 초록 띠를 하나 더 두른다(새 그림 없이 CSS만). */
+#route-map-overlay .route-node.has-catch-up::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+  border: 3px dashed #4f8f2a;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.route-detail-catch-up .route-detail-subhead {
+  color: #3f7a24;
+  font-weight: 700;
+}
+
+.route-detail-catch-up.is-waiting .route-detail-subhead {
+  color: #8a5a3a;
+}
+
 #route-map-overlay[data-mode="pick"] .route-node:not(.is-reachable):not(.is-taken) {
   filter: saturate(0.55);
 }
