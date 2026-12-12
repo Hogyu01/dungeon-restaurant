@@ -1781,6 +1781,8 @@ export class PrototypeHubAdapter {
         moving: world.player.moving,
       },
       animationFrame: this.animationFrame,
+      // 열려 있는 설비 창(주인장이 화로를 젓거나 창고를 뒤지는 몸짓에 쓴다, 표시 전용).
+      activePanel: this.panelManager?.activeSemantic ?? null,
       guests,
       hint: runtimeSnapshot ? this.#worldHint(app, runtimeSnapshot, guests) : null,
       carriedDish: runtimeSnapshot?.service?.carriedDishId
@@ -1925,6 +1927,8 @@ export class PrototypeHubAdapter {
             direction: motion.direction,
             moving: true,
             animationElapsedMs: motion.elapsedMs,
+            // 들어오는 중인지 나가는 중인지(나갈 때 손 흔들기·쿵쿵 걸음 같은 몸짓에 쓴다, 표시 전용).
+            guestState: guest.state,
           };
         }
       }
