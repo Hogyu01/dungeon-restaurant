@@ -103,6 +103,7 @@
         <div class="operations-objective">
           <span>현재 목표</span>
           <strong id="hud-objective">오늘 메뉴를 구성하세요</strong>
+          <button id="btn-hints-skip" class="btn-hints-skip hidden" type="button">힌트 끄기</button>
         </div>
         <ol class="phase-rail" aria-label="오늘 영업 진행 단계">
           <li data-phase-step="PLANNING">조달·메뉴</li>
@@ -196,6 +197,11 @@
         <output id="audio-bgm-value" for="audio-bgm-volume">100</output>
         <label class="audio-mute"><input id="audio-bgm-muted" type="checkbox"> 음소거</label>
       </div>
+      <h3 class="settings-section-title">도움말</h3>
+      <div class="hints-row">
+        <label class="audio-mute"><input id="hints-enabled" type="checkbox"> 첫날 안내 힌트 보기</label>
+        <span class="language-note">다시 켜면 처음부터 보여 줘요</span>
+      </div>
       <h3 class="settings-section-title">조작키</h3>
       <div id="key-binding-list" class="key-binding-list"></div>
       <p id="key-binding-status" class="key-binding-status" aria-live="polite"></p>
@@ -217,7 +223,10 @@
     <div class="credits-panel">
       <h2 id="onboarding-title">시작하기 전에</h2>
       <ol id="onboarding-list" class="onboarding-list"></ol>
-      <button id="btn-onboarding-close" class="btn-primary" type="button">확인하고 시작</button>
+      <div class="settings-actions onboarding-actions">
+        <button id="btn-onboarding-skip-hints" class="btn-secondary" type="button">안내 없이 시작</button>
+        <button id="btn-onboarding-close" class="btn-primary" type="button">확인하고 시작</button>
+      </div>
     </div>
   </div>
 
