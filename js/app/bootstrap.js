@@ -527,6 +527,7 @@ export class AppBootstrap {
     this.reputationSystem = null;
     this.runUpgradeSystem = null;
     this.rogueliteSystem = null;
+    this.tavernDecorSystem = null;
     this.unlockPublisher = null;
     this.eventSystem = null;
     this.featureRegistry = null;
@@ -990,6 +991,7 @@ export class AppBootstrap {
           settlementModule,
           runUpgradeModule,
           rogueliteModule,
+          tavernDecorModule,
         ] = await Promise.all([
           import("../core/ids.js"),
           import("../core/rng.js"),
@@ -1002,6 +1004,7 @@ export class AppBootstrap {
           import("../domain/settlement.js"),
           import("../domain/run-upgrades.js"),
           import("../domain/roguelite.js"),
+          import("../domain/tavern-decor.js"),
         ]);
         const canonicalDocuments = new Map(
           data.accepted.map((entry) => [entry.filename, entry.data]),
@@ -1218,6 +1221,7 @@ export class AppBootstrap {
         this.reputationSystem = reputationModule.registerReputationSystem(this.commandBus);
         this.runUpgradeSystem = runUpgradeModule.registerRunUpgradeSystem(this.commandBus);
         this.rogueliteSystem = rogueliteModule.registerRogueliteSystem(this.commandBus);
+        this.tavernDecorSystem = tavernDecorModule.registerTavernDecorSystem(this.commandBus);
         this.unlockPublisher = unlocksModule.registerUnlockPublisher(this.commandBus);
         this.eventSystem = eventModule.registerEventSystem(this.commandBus, eventDocument.events);
         this.settlementSystem = settlementModule.registerSettlementSystem(this.commandBus);

@@ -18,6 +18,8 @@ export const LEDGER_CATEGORY = Object.freeze({
   ARREARS_PAYMENT: "ARREARS_PAYMENT",
   FACILITY_INVESTMENT: "FACILITY_INVESTMENT",
   DEBT_PRINCIPAL: "DEBT_PRINCIPAL",
+  // 식당 장식(tavern-decor.js). 시설 투자와 같은 투자성 지출이지만 시설 기록과 따로 대사한다.
+  DECOR_PURCHASE: "DECOR_PURCHASE",
 });
 
 export const LEDGER_DIRECTION = Object.freeze({
@@ -35,6 +37,7 @@ export const LEDGER_TYPE = Object.freeze({
   ARREARS_PAYMENT: "ARREARS_PAYMENT",
   FACILITY_INVESTMENT: "FACILITY_INVESTMENT",
   DEBT_PRINCIPAL_PAYMENT: "DEBT_PRINCIPAL_PAYMENT",
+  DECOR_PURCHASE: "DECOR_PURCHASE",
 });
 
 export const LEDGER_CATEGORY_POLICY = freezeDeep({
@@ -80,6 +83,11 @@ export const LEDGER_CATEGORY_POLICY = freezeDeep({
   },
   [LEDGER_CATEGORY.DEBT_PRINCIPAL]: {
     type: LEDGER_TYPE.DEBT_PRINCIPAL_PAYMENT,
+    direction: LEDGER_DIRECTION.OUTFLOW,
+    phases: ["PLANNING"],
+  },
+  [LEDGER_CATEGORY.DECOR_PURCHASE]: {
+    type: LEDGER_TYPE.DECOR_PURCHASE,
     direction: LEDGER_DIRECTION.OUTFLOW,
     phases: ["PLANNING"],
   },

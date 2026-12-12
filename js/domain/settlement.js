@@ -127,7 +127,8 @@ export function planDaySettlement(context, payload = {}) {
       fixedCostIncurredG = checkedAddG(fixedCostIncurredG, entry.amountG, "fixedCost");
       fixedCostPaidG = checkedAddG(fixedCostPaidG, entry.amountG, "fixedCostPaid");
     }
-    else if (entry.category === "FACILITY_INVESTMENT") investmentG = checkedAddG(investmentG, entry.amountG, "investment");
+    // 장식 구매(DECOR_PURCHASE)도 시설 투자와 함께 투자 지출로 센다.
+    else if (entry.category === "FACILITY_INVESTMENT" || entry.category === "DECOR_PURCHASE") investmentG = checkedAddG(investmentG, entry.amountG, "investment");
     else if (entry.category === "DEBT_PRINCIPAL") debtPaymentG = checkedAddG(debtPaymentG, entry.amountG, "debtPayment");
     else if (entry.category === "CONTRACT_PREPAID") contractPrepaidPaymentG = checkedAddG(contractPrepaidPaymentG, entry.amountG, "contractPrepaid");
     else if (entry.category === "CONTRACT_BALANCE") contractBalancePaymentG = checkedAddG(contractBalancePaymentG, entry.amountG, "contractBalance");
