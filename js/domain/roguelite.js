@@ -900,14 +900,14 @@ export const BASE_RELIC_IDS = Object.freeze([
   "relic.hourglass",
   // 2차: 처음부터 지도 칸·재료 맛과 엮이는 유물을 하나씩 맛볼 수 있게.
   "relic.wide_awning",
-  "relic.honey_crock",
+  "relic.haggler_scales",
 ]);
 
 /** 누적 명성에 따라 열리는 것. relicIds는 이번 판 유물 풀에, perkId는 특전 선택지에 더해진다. */
 export const LEGACY_TRACK = freezeDeep([
   { renown: 4, title: "희귀 유물 3종", relicIds: ["relic.abacus", "relic.early_kettle", "relic.gilded_cloche"], perkId: null },
   { renown: 8, title: "희귀 유물 5종", relicIds: [
-    "relic.lucky_coin", "relic.tavern_songbook", "relic.festival_lanterns", "relic.brine_barrel", "relic.haggler_scales",
+    "relic.lucky_coin", "relic.tavern_songbook", "relic.festival_lanterns", "relic.brine_barrel", "relic.honey_crock",
   ], perkId: null },
   { renown: 12, title: "시작 특전: 비상금", relicIds: [], perkId: "perk.nest_egg" },
   { renown: 16, title: "희귀 유물 4종", relicIds: [
