@@ -20,6 +20,13 @@ export const CARD_ICON_PATH = Object.freeze({
   "card.seasoned_pan": `${ICON_DIR}/card-seasoned-pan.png`,
   "card.regular_menu": `${ICON_DIR}/card-regular-menu.png`,
   "card.chef_pride": `${ICON_DIR}/card-chef-pride.png`,
+  "card.greeter": `${ICON_DIR}/card-greeter.png`,
+  "card.lantern_row": `${ICON_DIR}/card-lantern-row.png`,
+  "card.prep_board": `${ICON_DIR}/card-prep-board.png`,
+  "card.spice_pouch": `${ICON_DIR}/card-spice-pouch.png`,
+  "card.tally_sticks": `${ICON_DIR}/card-tally-sticks.png`,
+  "card.bulk_order": `${ICON_DIR}/card-bulk-order.png`,
+  "card.daily_special": `${ICON_DIR}/card-daily-special.png`,
   "relic.brass_bell": `${ICON_DIR}/relic-brass-bell.png`,
   "relic.spice_rack": `${ICON_DIR}/relic-spice-rack.png`,
   "relic.price_board": `${ICON_DIR}/relic-price-board.png`,
@@ -30,6 +37,27 @@ export const CARD_ICON_PATH = Object.freeze({
   "relic.kings_ledger": `${ICON_DIR}/relic-kings-ledger.png`,
   "relic.adventurer_banner": `${ICON_DIR}/relic-adventurer-banner.png`,
   "relic.dragon_ember": `${ICON_DIR}/relic-dragon-ember.png`,
+  "relic.festival_lanterns": `${ICON_DIR}/relic-festival-lanterns.png`,
+  "relic.wide_awning": `${ICON_DIR}/relic-wide-awning.png`,
+  "relic.gossip_jar": `${ICON_DIR}/relic-gossip-jar.png`,
+  "relic.regulars_board": `${ICON_DIR}/relic-regulars-board.png`,
+  "relic.early_kettle": `${ICON_DIR}/relic-early-kettle.png`,
+  "relic.mimic_chest": `${ICON_DIR}/relic-mimic-chest.png`,
+  "relic.honey_crock": `${ICON_DIR}/relic-honey-crock.png`,
+  "relic.pepper_mill": `${ICON_DIR}/relic-pepper-mill.png`,
+  "relic.brine_barrel": `${ICON_DIR}/relic-brine-barrel.png`,
+  "relic.ferment_jar": `${ICON_DIR}/relic-ferment-jar.png`,
+  "relic.copper_pots": `${ICON_DIR}/relic-copper-pots.png`,
+  "relic.gilded_cloche": `${ICON_DIR}/relic-gilded-cloche.png`,
+  "relic.demon_cleaver": `${ICON_DIR}/relic-demon-cleaver.png`,
+  "relic.moneylender_seal": `${ICON_DIR}/relic-moneylender-seal.png`,
+  "relic.paid_stamp": `${ICON_DIR}/relic-paid-stamp.png`,
+  "relic.abacus": `${ICON_DIR}/relic-abacus.png`,
+  "relic.haggler_scales": `${ICON_DIR}/relic-haggler-scales.png`,
+  "relic.tasting_menu": `${ICON_DIR}/relic-tasting-menu.png`,
+  "relic.bottomless_pot": `${ICON_DIR}/relic-bottomless-pot.png`,
+  "relic.mercenary_tab": `${ICON_DIR}/relic-mercenary-tab.png`,
+  "relic.harvest_charm": `${ICON_DIR}/relic-harvest-charm.png`,
 });
 
 export const TAG_ICON_PATH = Object.freeze({
@@ -49,6 +77,16 @@ export const INCIDENT_ICON_PATH = Object.freeze({
   "incident.heavy_rain": `${ICON_DIR}/incident-heavy-rain.png`,
   "incident.apprentice_cook": `${ICON_DIR}/incident-apprentice-cook.png`,
   "incident.rival_opening": `${ICON_DIR}/incident-rival-opening.png`,
+  "incident.traveling_smith": `${ICON_DIR}/incident-traveling-smith.png`,
+  "incident.lost_apprentice": `${ICON_DIR}/incident-lost-apprentice.png`,
+  "incident.cellar_flood": `${ICON_DIR}/incident-cellar-flood.png`,
+  "incident.noble_banquet": `${ICON_DIR}/incident-noble-banquet.png`,
+  "incident.spice_caravan": `${ICON_DIR}/incident-spice-caravan.png`,
+  "incident.guild_tax": `${ICON_DIR}/incident-guild-tax.png`,
+  "incident.fortune_teller": `${ICON_DIR}/incident-fortune-teller.png`,
+  "incident.stray_kittens": `${ICON_DIR}/incident-stray-kittens.png`,
+  "incident.ghost_patron": `${ICON_DIR}/incident-ghost-patron.png`,
+  "incident.cooking_contest": `${ICON_DIR}/incident-cooking-contest.png`,
 });
 
 export const EFFECT_ICON_PATH = Object.freeze({
@@ -61,6 +99,7 @@ export const EFFECT_ICON_PATH = Object.freeze({
   variety: `${ICON_DIR}/fx-variety.png`,
   rare: `${ICON_DIR}/fx-rare.png`,
   arrival: `${ICON_DIR}/fx-arrival.png`,
+  market: `${ICON_DIR}/fx-market.png`,
 });
 
 export const RARITY_LABEL = Object.freeze({ common: t("일반"), rare: t("희귀"), legendary: t("전설") });
@@ -165,6 +204,8 @@ export function effectChipSpecs(effects = {}, { reputationDelta = 0 } = {}) {
     const seconds = secondsText(effects.timingWindowBonusMs);
     specs.push({ icon: EFFECT_ICON_PATH.timing, text: t("타이밍 {0}초", effects.timingWindowBonusMs > 0 ? `+${seconds}` : seconds), tone: tone(effects.timingWindowBonusMs) });
   }
+  // 시장값은 내려갈수록 좋다.
+  if (effects.marketPriceBonusBp) specs.push({ icon: EFFECT_ICON_PATH.market, text: t("재료값 {0}%", signed(Number(percentFromBp(effects.marketPriceBonusBp)))), tone: tone(-effects.marketPriceBonusBp) });
   return specs;
 }
 
@@ -180,6 +221,7 @@ const CARD_EFFECT_FIELD = Object.freeze({
   PERFECT_COOK_PRICE_BONUS_BP: "perfectCookPriceBonusBp",
   REPEAT_SALE_PRICE_BONUS_BP: "repeatSalePriceBonusBp",
   SALE_REPUTATION_BONUS: "saleReputationBonus",
+  MARKET_PRICE_BONUS_BP: "marketPriceBonusBp",
 });
 
 /** 카드 하나(effect 또는 effects 목록)를 효과 필드 객체로. */

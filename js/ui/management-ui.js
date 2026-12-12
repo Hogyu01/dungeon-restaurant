@@ -1,6 +1,6 @@
 import { isRushTime } from "../domain/demand.js";
 import { projectRunUpgrades, RUN_UPGRADE_CATALOG } from "../domain/run-upgrades.js";
-import { projectIncident } from "../domain/roguelite.js";
+import { lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
 import { t } from "./i18n.js";
 import { guestTicketName } from "./guest-chatter.js";
 import {
@@ -268,6 +268,14 @@ function safeRunProjection(snapshot) {
   }
 }
 
+function safeLastingPicks(extensions, day) {
+  try {
+    return lastingIncidentPicks(extensions, day);
+  } catch {
+    return [];
+  }
+}
+
 const CARD_DESCRIPTION = new Map(RUN_UPGRADE_CATALOG.map((card) => [card.cardId, card.description]));
 function cardDescription(cardId) {
   return CARD_DESCRIPTION.get(cardId) ?? "";
@@ -331,6 +339,15 @@ export function updateRunPresentation(root, snapshot) {
     notes.push({
       icon: INCIDENT_ICON_PATH[incident.incident.incidentId],
       text: t("오늘의 갈림길: {0} — {1}", t(incident.incident.displayName), t(incident.pickedOption.label)),
+    });
+  }
+  // 판 끝까지 남는 갈림길 효과(오늘 고른 것은 위 줄에 이미 나온다).
+  const today = snapshot.campaign?.day ?? null;
+  for (const lasting of safeLastingPicks(snapshot.extensions, today)) {
+    if (lasting.day === today || !lasting.incident) continue;
+    notes.push({
+      icon: INCIDENT_ICON_PATH[lasting.incident.incidentId],
+      text: t("계속되는 갈림길: {0} — {1}", t(lasting.incident.displayName), t(lasting.option.label)),
     });
   }
   for (const note of notes) {
@@ -480,6 +497,12 @@ export function buildUpgradeCard(doc, offer) {
   const name = span(doc, "upgrade-card-name", t(offer.displayName));
   const chips = span(doc, "upgrade-card-chips");
   for (const spec of effectChipSpecs(cardEffectFields(offer))) chips.append(chip(doc, spec));
+  // 조건부 효과: "축제·연회 날 · 인내심 +5초"처럼 조건 이름을 앞에 붙이고 색을 달리한다.
+  for (const hook of offer.hooks ?? []) {
+    for (const spec of effectChipSpecs(cardEffectFields({ effects: hook.effects }))) {
+      chips.append(chip(doc, { ...spec, text: t("{0}: {1}", t(hook.label), spec.text), className: "fx-chip--cond" }));
+    }
+  }
   const description = span(doc, "upgrade-card-desc", t(offer.description));
   const stack = span(doc, "upgrade-card-stack", upgradeCardStackText(offer));
   button.append(ribbon, art, name, tagBadges(doc, offer.tags ?? []), chips, description, stack);
@@ -605,8 +628,11 @@ export function buildIncidentOption(doc, option) {
   const name = span(doc, "upgrade-card-name", t(option.label));
   const chips = span(doc, "upgrade-card-chips");
   const specs = effectChipSpecs(option.effects ?? {}, { reputationDelta: option.reputationDelta ?? 0 });
-  if (specs.length === 0) chips.append(chip(doc, { text: t("변화 없음"), tone: "neutral" }));
+  const lasting = effectChipSpecs(option.lastingEffects ?? {});
+  if (specs.length === 0 && lasting.length === 0) chips.append(chip(doc, { text: t("변화 없음"), tone: "neutral" }));
   for (const spec of specs) chips.append(chip(doc, spec));
+  // 판 끝까지 남는 효과는 따로 표시한다.
+  for (const spec of lasting) chips.append(chip(doc, { ...spec, text: t("판 내내 {0}", spec.text), className: "fx-chip--lasting" }));
   button.append(name, chips);
   const flavor = incidentFlavor(t(option.description));
   if (flavor) button.append(span(doc, "upgrade-card-desc incident-flavor", flavor));
@@ -651,6 +677,13 @@ export class IncidentOverlay {
       return button;
     });
     this.options.append(...buttons);
+    // 판 끝까지 남는 선택지가 있으면 안내 문장도 바꾼다.
+    const hint = this.overlay.querySelector(".incident-hint");
+    if (hint) {
+      hint.textContent = incident.options.some((option) => option.lastingEffects)
+        ? t("'판 내내' 효과는 판이 끝날 때까지 남고, 나머지는 오늘 하루만 적용돼요.")
+        : t("고른 효과는 오늘 하루만 적용돼요.");
+    }
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";

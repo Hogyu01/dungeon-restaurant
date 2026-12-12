@@ -26,7 +26,7 @@ import {
   validateInventoryAccountingState,
 } from "./inventory-accounting.js";
 import { validateInventoryState } from "./inventory.js";
-import { aggregateRunUpgradeEffects } from "./run-upgrades.js";
+import { aggregateRunUpgradeEffects, marketPriceBonusBpForIngredient } from "./run-upgrades.js";
 
 export const MARKET_RNG_STREAM = "market";
 export const MARKET_PRICE_VARIANCE_PERCENT = 20;
@@ -122,8 +122,12 @@ export function effectiveMarketUnitPriceG(unitPriceG, priceBonusBp = 0) {
   return Math.max(1, multiplyDivideHalfUp(unitPriceG, 10_000 + bonus, 10_000));
 }
 
-/** 오늘 시장값 보정(지도 칸·카드 효과 합계). extensions가 없으면 0. */
-export function marketPriceBonusBpFor(extensions, day) {
+/**
+ * 오늘 시장값 보정(지도 칸·카드 효과 합계). extensions가 없으면 0.
+ * ingredientId를 주면 그 재료에만 붙는 유물 효과(꿀단지의 단맛 재료 할인 같은 것)까지 더한다.
+ */
+export function marketPriceBonusBpFor(extensions, day, ingredientId = null) {
+  if (typeof ingredientId === "string") return marketPriceBonusBpForIngredient(extensions ?? {}, day, ingredientId) ?? 0;
   return aggregateRunUpgradeEffects(extensions ?? {}, { day }).marketPriceBonusBp ?? 0;
 }
 
@@ -413,7 +417,9 @@ export function projectMarket(market, economy = null, { priceBonusBp = 0 } = {})
     remainingPurchaseLimitQuantity,
     availableCashG,
     offers: market.offers.map((offer) => {
-      const unitPriceG = effectiveMarketUnitPriceG(offer.unitPriceG, priceBonusBp);
+      // priceBonusBp는 숫자(모든 재료 같은 보정) 또는 재료별 보정을 돌려주는 함수(ingredientId => bp).
+      const bonusBp = typeof priceBonusBp === "function" ? priceBonusBp(offer.ingredientId) : priceBonusBp;
+      const unitPriceG = effectiveMarketUnitPriceG(offer.unitPriceG, bonusBp);
       const affordableQuantity = availableCashG === null
         ? offer.availableQuantity
         : Math.floor(availableCashG / unitPriceG);
@@ -555,7 +561,7 @@ export function planMarketPurchase({
   }
 
   let totalCostG;
-  const unitPriceG = effectiveMarketUnitPriceG(offer.unitPriceG, marketPriceBonusBpFor(extensions, market.day));
+  const unitPriceG = effectiveMarketUnitPriceG(offer.unitPriceG, marketPriceBonusBpFor(extensions, market.day, offer.ingredientId));
   try {
     totalCostG = checkedMultiplyG(unitPriceG, payload.quantity, "market purchase total");
   } catch {

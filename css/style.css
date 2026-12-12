@@ -1779,6 +1779,10 @@ input[type="range"] {
 .fx-chip--bad { border-color: #d24a3a; background: #3a1613; color: #ffc0b4; }
 .fx-chip--warn { border-color: #e2b14f; background: #3a2b0e; color: #ffe39a; }
 .fx-chip--info { border-color: #4f86cc; background: #142640; color: #d3e8ff; }
+/* 조건부(카드 훅)·판 내내(갈림길) 효과: 점선 테두리로 "늘 켜진 효과"와 구별한다. */
+.fx-chip--cond,
+.fx-chip--lasting { border-style: dashed; max-width: 100%; white-space: normal; text-align: left; }
+.fx-chip--lasting { box-shadow: 0 0 0 1px #140c0a, 0 0 6px rgba(240, 180, 74, 0.35); }
 
 /* ------------------------------------------------------------------ 계열 태그 */
 

@@ -7,7 +7,7 @@ import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
 import { projectIncident } from "../domain/roguelite.js";
 import { getRouteNodeType } from "../domain/route-map.js";
-import { effectiveMarketUnitPriceG } from "../domain/market.js";
+import { effectiveMarketUnitPriceG, marketPriceBonusBpFor } from "../domain/market.js";
 import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
 import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
@@ -420,7 +420,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
         root.createTextNode(t("{0} · 품질 {1} ", (definition?.flavorProfile ? t(definition.flavorProfile) : t("특제")), offer.quality)),
         gradeBadge,
       ]),
-      moneyEl("small", {}, marketPriceLabel(offer, upgradeEffects.marketPriceBonusBp)),
+      moneyEl("small", {}, marketPriceLabel(offer, marketPriceBonusBpFor(snapshot.extensions, snapshot.campaign?.day ?? null, offer.ingredientId))),
     ]);
     const controls = el("div", { className: "market-offer-controls" }, [qtyInput, buyButton]);
     const row = el("li", { className: "market-offer-card" }, [icon, details, controls]);

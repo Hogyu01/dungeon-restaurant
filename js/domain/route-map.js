@@ -72,8 +72,8 @@ export const ROUTE_NODE_CATALOG = freezeDeep([
     risk: 1, reward: 1, reputationDelta: 0, effects: { guestCountBonus: 2, salePriceBonusBp: 400, patienceBonusMs: -3_000 },
   },
   {
-    type: "rest", displayName: "정비하는 날", description: "손님 -3, 인내심 +4초, 고르면 평판 +2",
-    risk: 0, reward: 1, reputationDelta: 2, effects: { guestCountBonus: -3, patienceBonusMs: 4_000 },
+    type: "rest", displayName: "정비하는 날", description: "인내심 +5초, 고르면 평판 +2",
+    risk: 0, reward: 1, reputationDelta: 2, effects: { patienceBonusMs: 5_000 },
   },
   {
     type: "elite", displayName: "원정대 연회", description: "손님 +5, 판매가 +15%, 인내심 -8초. 다음 날 유물 3택1",

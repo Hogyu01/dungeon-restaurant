@@ -1,4 +1,4 @@
-import { aggregateRunUpgradeEffects, ZERO_RUN_UPGRADE_EFFECTS } from "./run-upgrades.js";
+import { aggregateRunUpgradeEffects, saleRunUpgradeEffects, ZERO_RUN_UPGRADE_EFFECTS } from "./run-upgrades.js";
 import { IdService } from "../core/ids.js";
 import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
@@ -1004,9 +1004,18 @@ export function planMatchingSale(context, payload, configuration = {}) {
   }
   const ids = allocateIds(context, ["saleId:tx", "cogsMovementId:tx", "causeId:cause"]);
   if (!ids.ok) return ids;
-  const runEffects = aggregateRunUpgradeEffects(context.extensions, { day: context.campaign.day });
   const priorSameRecipeSalesToday = context.sales.sales
     .filter((sale) => sale.recipeId === target.plan.order.recipeId).length;
+  // 카드·유물의 판매 조건(재료 맛, 요리별 첫 접시, 하루 몇 번째 접시, 조리 판정, 빚·연체)까지 더한 이번 접시 효과.
+  const runEffects = saleRunUpgradeEffects(context.extensions, {
+    day: context.campaign.day,
+    recipe: getRecipeDefinition(context.recipes, target.plan.order.recipeId),
+    priorSameRecipeSalesToday,
+    saleIndexToday: context.sales.sales.length,
+    cookJudgment: timingCook.judgment,
+    debtG: context.economy.debtG,
+    arrearsG: context.economy.arrearsG,
+  });
   // 손님 종류(바쁜 모험가의 팁, 평론가의 완벽 조리 값, guest-kinds.js)는 이 판매에만 붙는다.
   const guestAdjustment = guestKindSaleAdjustment({
     plan: context.service.plans.find((plan) => plan.guestId === target.plan.order.guestId),

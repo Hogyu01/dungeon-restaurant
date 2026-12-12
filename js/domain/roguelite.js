@@ -105,7 +105,7 @@ export function deriveRunSeed({ slot = 1, runCounter = 0, override = null, qa = 
 
 // --- 갈림길 사건 ------------------------------------------------------------
 /**
- * 하루 하나, 둘 중 하나를 고른다. effects는 오늘 하루만, reputationDelta는 고르는 즉시.
+ * 하루 하나, 둘(또는 셋) 중 하나를 고른다. effects는 오늘 하루만, lastingEffects는 판 끝까지, reputationDelta는 고르는 즉시.
  * 숫자는 tools/balance-sim으로 맞췄다: 어느 쪽도 늘 정답이 아니게(기대 현금 차 ±150G 안).
  */
 export const INCIDENT_CATALOG = freezeDeep([
@@ -199,6 +199,110 @@ export const INCIDENT_CATALOG = freezeDeep([
       { optionId: "hold", label: "손님을 믿고 버틴다", description: "손님 -2", reputationDelta: 0, effects: { guestCountBonus: -2 } },
     ],
   },
+  // --- 사건 2차(2026-12-12). lastingEffects는 고른 날부터 판 끝까지 남는다(지금 대가를 치르고 앞으로 받는 거래).
+  {
+    incidentId: "incident.traveling_smith",
+    displayName: "떠돌이 대장장이",
+    description: "대장장이가 하룻밤 묵는 값으로 칼을 벼려 주겠다고 합니다.",
+    options: [
+      { optionId: "sharpen", label: "칼을 맡긴다", description: "평판 -2, 판 끝까지 타이밍 구간 +0.04초 (밤새 망치 소리)",
+        reputationDelta: -2, effects: {}, lastingEffects: { timingWindowBonusMs: 40 } },
+      { optionId: "room", label: "방값만 받는다", description: "오늘 판매가 +3%", reputationDelta: 0, effects: { salePriceBonusBp: 300 } },
+    ],
+  },
+  {
+    incidentId: "incident.lost_apprentice",
+    displayName: "길 잃은 견습 모험가",
+    description: "배고픈 견습 모험가가 던전에서 길을 잃고 찾아왔습니다.",
+    options: [
+      { optionId: "feed", label: "밥을 먹여 보낸다", description: "평판 +2, 오늘 판매가 -5%", reputationDelta: 2, effects: { salePriceBonusBp: -500 } },
+      { optionId: "escort", label: "길드까지 데려다준다", description: "평판 +1, 오늘 손님 -2", reputationDelta: 1, effects: { guestCountBonus: -2 } },
+      { optionId: "ignore", label: "모른 척한다", description: "평판 -1", reputationDelta: -1, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.cellar_flood",
+    displayName: "지하 창고 침수",
+    description: "밤새 지하수가 차올라 창고 바닥이 잠겼습니다.",
+    options: [
+      { optionId: "bail", label: "물을 퍼낸다", description: "오늘 인내심 -5초 (일손이 모자람)", reputationDelta: 0, effects: { patienceBonusMs: -5_000 } },
+      { optionId: "salvage", label: "젖은 재료도 쓴다", description: "오늘 요리 품질 -12", reputationDelta: 0, effects: { dishQualityBonus: -12 } },
+      { optionId: "close", label: "반나절 문을 닫는다", description: "오늘 손님 -3, 인내심 +3초", reputationDelta: 0,
+        effects: { guestCountBonus: -3, patienceBonusMs: 3_000 } },
+    ],
+  },
+  {
+    incidentId: "incident.noble_banquet",
+    displayName: "귀족의 연회 주문",
+    description: "귀족 집사가 오늘 저녁 연회 요리를 통째로 맡기려 합니다.",
+    options: [
+      { optionId: "accept", label: "연회를 맡는다", description: "오늘 손님 -3, 판매가 +12%", reputationDelta: 0,
+        effects: { guestCountBonus: -3, salePriceBonusBp: 1_200 } },
+      { optionId: "regulars", label: "단골을 챙긴다", description: "평판 +1", reputationDelta: 1, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.spice_caravan",
+    displayName: "향신료 대상단",
+    description: "먼 사막의 대상단이 마을 앞에 짐을 풀었습니다.",
+    options: [
+      { optionId: "trade", label: "오늘 장을 크게 본다", description: "오늘 시장값 -15%, 손님 -1 (흥정하느라 바쁨)", reputationDelta: 0,
+        effects: { marketPriceBonusBp: -1_500, guestCountBonus: -1 } },
+      { optionId: "crate", label: "향신료 한 상자를 외상으로", description: "평판 -2, 판 끝까지 요리 품질 +3",
+        reputationDelta: -2, effects: {}, lastingEffects: { dishQualityBonus: 3 } },
+      { optionId: "pass", label: "구경만 한다", description: "변화 없음", reputationDelta: 0, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.guild_tax",
+    displayName: "길드 세금 징수원",
+    description: "길드 징수원이 밀린 장사 허가세를 걷으러 왔습니다.",
+    options: [
+      { optionId: "pay", label: "깎아 달라고 하고 낸다", description: "오늘 판매가 -5%", reputationDelta: 0, effects: { salePriceBonusBp: -500 } },
+      { optionId: "stall", label: "다음 주에 낸다고 버틴다", description: "평판 -3", reputationDelta: -3, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.fortune_teller",
+    displayName: "골목 점쟁이",
+    description: "점쟁이가 가게 앞에 자리를 펴도 되느냐고 묻습니다.",
+    options: [
+      { optionId: "welcome", label: "자리를 내준다", description: "평판 -2, 판 끝까지 판매가 +2% (수상하다는 소문)",
+        reputationDelta: -2, effects: {}, lastingEffects: { salePriceBonusBp: 200 } },
+      { optionId: "refuse", label: "정중히 거절한다", description: "변화 없음", reputationDelta: 0, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.stray_kittens",
+    displayName: "화로 옆 새끼고양이들",
+    description: "화로 고양이가 밤새 새끼를 낳았습니다.",
+    options: [
+      { optionId: "keep", label: "가게에서 키운다", description: "오늘 요리 품질 -6 (털), 판 끝까지 인내심 +1.5초",
+        reputationDelta: 0, effects: { dishQualityBonus: -6 }, lastingEffects: { patienceBonusMs: 1_500 } },
+      { optionId: "rehome", label: "이웃에게 입양 보낸다", description: "평판 +1", reputationDelta: 1, effects: {} },
+    ],
+  },
+  {
+    incidentId: "incident.ghost_patron",
+    displayName: "유령 손님",
+    description: "구석 자리에 반투명한 손님이 앉아 있습니다. 아무도 앉으려 하지 않네요.",
+    options: [
+      { optionId: "seat", label: "자리를 내어 준다", description: "오늘 손님 -2, 인내심 +5초 (조용해진 홀)", reputationDelta: 0,
+        effects: { guestCountBonus: -2, patienceBonusMs: 5_000 } },
+      { optionId: "exorcist", label: "퇴마사를 부른다", description: "오늘 판매가 -4%", reputationDelta: 0, effects: { salePriceBonusBp: -400 } },
+      { optionId: "rumor", label: "유령 식당으로 소문낸다", description: "평판 -2, 오늘 손님 +2", reputationDelta: -2, effects: { guestCountBonus: 2 } },
+    ],
+  },
+  {
+    incidentId: "incident.cooking_contest",
+    displayName: "광장 요리 대회",
+    description: "광장에서 요리 대회가 열립니다. 주방장 자리를 비워야 해요.",
+    options: [
+      { optionId: "enter", label: "출전한다", description: "오늘 손님 -2, 완벽 조리 평판 +1, 완벽 조리 값 +10%", reputationDelta: 0,
+        effects: { guestCountBonus: -2, perfectCookReputationBonus: 1, perfectCookPriceBonusBp: 1_000 } },
+      { optionId: "stay", label: "가게를 지킨다", description: "변화 없음", reputationDelta: 0, effects: {} },
+    ],
+  },
 ]);
 
 const INCIDENT_BY_ID = new Map(INCIDENT_CATALOG.map((incident) => [incident.incidentId, incident]));
@@ -218,7 +322,7 @@ export const INCIDENT_DAYS = Object.freeze(
 );
 
 /**
- * 이 날 사건 목록에서 차례가 오는 사건. 판마다 섞은 순서대로 한 번씩 나온다(사건 날 10일 = 사건 10종).
+ * 이 날 사건 목록에서 차례가 오는 사건. 판마다 섞은 순서대로 한 번씩 나온다(사건 날 10일, 사건 20종 중 10종).
  * 실제로 사건이 일어나는 것은 그날 지도에서 "소문" 칸을 골랐을 때뿐이다(incidentOfferedToday).
  */
 export function offerIncident({ campaignId, day }) {
@@ -309,14 +413,37 @@ export function validateRogueliteState(state, { knownRelicIds = null } = {}) {
   return validationSuccess();
 }
 
-/** 오늘 고른 사건 선택의 오늘 효과. 다른 날의 선택은 효과가 없다. */
+function pickedIncidentOption(entry) {
+  return INCIDENT_BY_ID.get(entry?.incidentId)?.options.find((candidate) => candidate.optionId === entry.optionId) ?? null;
+}
+
+/**
+ * 오늘 적용되는 사건 효과: 오늘 고른 선택의 effects(오늘 하루만) + 오늘까지 고른 선택의 lastingEffects(판 끝까지).
+ */
 export function incidentEffectsForDay(extensions, day) {
   const state = readRogueliteState(extensions);
   if (!Number.isSafeInteger(day) || !Array.isArray(state.incidents)) return {};
-  const entry = state.incidents.find((candidate) => candidate?.day === day);
-  if (!entry) return {};
-  const option = INCIDENT_BY_ID.get(entry.incidentId)?.options.find((candidate) => candidate.optionId === entry.optionId);
-  return option ? option.effects : {};
+  const total = {};
+  const add = (effects) => {
+    for (const [field, value] of Object.entries(effects ?? {})) total[field] = (total[field] ?? 0) + value;
+  };
+  for (const entry of state.incidents) {
+    if (!(entry?.day <= day)) continue;
+    const option = pickedIncidentOption(entry);
+    if (!option) continue;
+    if (entry.day === day) add(option.effects);
+    add(option.lastingEffects);
+  }
+  return total;
+}
+
+/** 지금까지 고른 선택 중 판 끝까지 남는 것(UI 표시용). */
+export function lastingIncidentPicks(extensions, day) {
+  const state = readRogueliteState(extensions);
+  if (!Number.isSafeInteger(day) || !Array.isArray(state.incidents)) return [];
+  return state.incidents
+    .filter((entry) => entry?.day <= day && pickedIncidentOption(entry)?.lastingEffects)
+    .map((entry) => ({ day: entry.day, incident: INCIDENT_BY_ID.get(entry.incidentId), option: pickedIncidentOption(entry) }));
 }
 
 // --- 사건 고르기 command ----------------------------------------------------
@@ -771,16 +898,31 @@ export const BASE_RELIC_IDS = Object.freeze([
   "relic.spice_rack",
   "relic.price_board",
   "relic.hourglass",
+  // 2차: 처음부터 지도 칸과 엮이는 유물(정비·소문 날, 장날)을 맛볼 수 있게.
+  "relic.wide_awning",
+  "relic.haggler_scales",
 ]);
 
 /** 누적 명성에 따라 열리는 것. relicIds는 이번 판 유물 풀에, perkId는 특전 선택지에 더해진다. */
 export const LEGACY_TRACK = freezeDeep([
-  { renown: 6, title: "희귀 유물 2종", relicIds: ["relic.lucky_coin", "relic.tavern_songbook"], perkId: null },
+  { renown: 4, title: "희귀 유물 3종", relicIds: ["relic.abacus", "relic.early_kettle", "relic.gilded_cloche"], perkId: null },
+  { renown: 8, title: "희귀 유물 5종", relicIds: [
+    "relic.lucky_coin", "relic.tavern_songbook", "relic.festival_lanterns", "relic.brine_barrel", "relic.honey_crock",
+  ], perkId: null },
   { renown: 12, title: "시작 특전: 비상금", relicIds: [], perkId: "perk.nest_egg" },
+  { renown: 16, title: "희귀 유물 4종", relicIds: [
+    "relic.pepper_mill", "relic.regulars_board", "relic.tasting_menu", "relic.moneylender_seal",
+  ], perkId: null },
   { renown: 20, title: "전설 유물: 황금 국자", relicIds: ["relic.golden_ladle"], perkId: null },
+  { renown: 25, title: "희귀 유물 4종", relicIds: [
+    "relic.ferment_jar", "relic.copper_pots", "relic.gossip_jar", "relic.paid_stamp",
+  ], perkId: null },
   { renown: 30, title: "시작 특전: 단골 명부", relicIds: [], perkId: "perk.regulars" },
+  { renown: 36, title: "전설 유물: 미믹 상자·마검 식칼", relicIds: ["relic.mimic_chest", "relic.demon_cleaver"], perkId: null },
   { renown: 42, title: "전설 유물 2종", relicIds: ["relic.kings_ledger", "relic.adventurer_banner"], perkId: null },
+  { renown: 49, title: "전설 유물: 끝없는 솥·용병 외상장부", relicIds: ["relic.bottomless_pot", "relic.mercenary_tab"], perkId: null },
   { renown: 56, title: "시작 특전: 물려받은 향신료 선반", relicIds: [], perkId: "perk.heirloom_spices" },
+  { renown: 64, title: "전설 유물: 수확달 부적", relicIds: ["relic.harvest_charm"], perkId: null },
   { renown: 72, title: "전설 유물: 용의 화로 불씨", relicIds: ["relic.dragon_ember"], perkId: null },
 ]);
 
