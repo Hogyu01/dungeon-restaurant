@@ -117,6 +117,7 @@ export const EXTENDED_CUE_EVENT_BINDINGS = Object.freeze({
   "order.stockout": () => [{ cueId: AUDIO_CUE.ORDER_FAIL }],
   "order.timed-out": () => [{ cueId: AUDIO_CUE.GUEST_ANGRY }],
   "facility.stage-purchased": () => [{ cueId: AUDIO_CUE.UPGRADE }],
+  "tavern.decor-purchased": () => [{ cueId: AUDIO_CUE.UPGRADE }],
   "run-upgrade.picked": () => [{ cueId: AUDIO_CUE.CARD_PICK }],
   "contract.accepted": () => [{ cueId: AUDIO_CUE.CARD_PICK }],
   "day-loop.service-started": () => [{ cueId: AUDIO_CUE.DAY_START }],

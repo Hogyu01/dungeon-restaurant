@@ -42,6 +42,9 @@ const shots = [
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },
+  { name: "09-upgraded", query: "newGame=1&qa=store-showcase&scene=upgraded", waitMs: 90000 },
+  { name: "10-upgrade-board", query: "newGame=1&qa=store-showcase&scene=upgrade-board", waitMs: 20000 },
+  { name: "11-upgrade-reveal", query: "newGame=1&qa=store-showcase&scene=upgrade-reveal", waitMs: 20000 },
 ];
 // CAPTURE_LOCALES=ko limits a run to one language.
 const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");

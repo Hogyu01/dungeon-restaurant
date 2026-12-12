@@ -81,6 +81,7 @@ function collectKeys() {
     ["js/domain/quality-grade.js", /label: "([^"]+)"/g],
     ["js/domain/roguelite.js", /(?:displayName|description|label|title): "([^"]+)"/g],
     ["js/domain/route-map.js", /(?:displayName|description): "([^"]+)"/g],
+    ["js/domain/tavern-decor.js", /(?:displayName|description): "([^"]+)"/g],
   ]) {
     for (const match of read(file).matchAll(pattern)) add(match[1], file);
   }

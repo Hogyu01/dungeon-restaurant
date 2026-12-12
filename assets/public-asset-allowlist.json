@@ -85,6 +85,15 @@
     "assets/generated/art/emotes.png",
     "assets/generated/art/cat.png",
     "assets/generated/art/barrel-table.png",
+    "assets/generated/art/stove-gauge.png",
+    "assets/generated/art/chair-cushion.png",
+    "assets/generated/art/stool-cushion.png",
+    "assets/generated/art/bench-cushion.png",
+    "assets/generated/art/copper-shelf.png",
+    "assets/generated/art/flower-box.png",
+    "assets/generated/art/standing-lantern.png",
+    "assets/generated/art/armchair.png",
+    "assets/generated/art/rug-gold.png",
     "js/libs/pixijs/pixi.min.js"
   ],
   "schemaVersion": 1

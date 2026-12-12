@@ -22,7 +22,7 @@ const review = {
   schemaVersion: 1,
   buildId: manifest.buildId,
   status: "PASS",
-  reviewer: `Claude (Anthropic, Claude Code) — AI-assisted review, ${assets.length}개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상.`,
+  reviewer: `Claude (Anthropic, Claude Code) — AI-assisted review, ${assets.length}개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상. 단, 식당 성장 장식 이미지 9종(r2-growth)은 2026-12-12 프로젝트 오너가 그림 시트를 직접 보고 통과로 승인함(확신은 없다고 했고 나중에 고칠 수 있음).`,
   criteria: ["dimensions", "frame", "foot-anchor", "dish-anchor", "clipping", "jitter", "silhouette", "grayscale", "contrast", "seat-zones", "originality"],
   assets,
 };

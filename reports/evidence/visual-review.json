@@ -11,6 +11,11 @@
       "outputHash": "76e2725ca21c76ae576e5aa972f808280a12fb9cbf3aa1bf73cd3bcdf4efdad1"
     },
     {
+      "assetId": "decor.armchair",
+      "outcome": "PASS",
+      "outputHash": "f260353cb561fc53f350f8e64d68bff4f26bc41ac05c8610b1dcfe1956e3caa6"
+    },
+    {
       "assetId": "decor.banner",
       "outcome": "PASS",
       "outputHash": "ec1448738d43667f8cfe09fefbe0939ac7f4afd23ad78c0a2702a929ff6e8c3a"
@@ -29,6 +34,11 @@
       "assetId": "decor.barrel_table",
       "outcome": "PASS",
       "outputHash": "1c61ea03a1e4ba3d17728b776284e98c85b744ecb2d8fc3ea1e4f56bbab89bd5"
+    },
+    {
+      "assetId": "decor.bench_cushion",
+      "outcome": "PASS",
+      "outputHash": "f682b12865b66a02c21958aec8a639efd373b5d9c09b992aab518d9c08fad8ad"
     },
     {
       "assetId": "decor.bookshelf",
@@ -51,9 +61,19 @@
       "outputHash": "9714819947f32347788e122677f92ba55fd24e474c6881c74470af318a160a7c"
     },
     {
+      "assetId": "decor.chair_cushion",
+      "outcome": "PASS",
+      "outputHash": "94d6bb557d7dddbce04fb3218b77fa1595e67eedef75ba9c6d869ea1edc5f1ce"
+    },
+    {
       "assetId": "decor.chalkboard",
       "outcome": "PASS",
       "outputHash": "fe1764573153d0d02394087ff4e233c34ae81b0af62f28f010c9aed71365eed5"
+    },
+    {
+      "assetId": "decor.copper_shelf",
+      "outcome": "PASS",
+      "outputHash": "80d2d4b67966092714df7b3757ef5ce69d776486adf2126c486d6ac9f7f3c6f0"
     },
     {
       "assetId": "decor.crate",
@@ -91,6 +111,11 @@
       "outputHash": "478934861a5ed246179064cafe7d00ed6e8aff28b50f9c45efcc50955e62df13"
     },
     {
+      "assetId": "decor.flower_box",
+      "outcome": "PASS",
+      "outputHash": "a6746374d5f9abaca7caa3c5af66a8a49c5197b33d39b5614cbe9b006185f023"
+    },
+    {
       "assetId": "decor.hanging_pots",
       "outcome": "PASS",
       "outputHash": "4b83c725e43bc60a57dc6a4ee0cf14170b5b371b8d975f8893618019188763a1"
@@ -119,6 +144,11 @@
       "assetId": "decor.rug_blue",
       "outcome": "PASS",
       "outputHash": "7809fe0d2f850b7325134436d347cef18ece964eb7adb05cad05f6ffecfc828b"
+    },
+    {
+      "assetId": "decor.rug_gold",
+      "outcome": "PASS",
+      "outputHash": "6dc8bf71c0dece00780fbb29ad20432e4678382b4191471b9060c1dd59d8e8cb"
     },
     {
       "assetId": "decor.rug_green",
@@ -151,9 +181,24 @@
       "outputHash": "2c00e903741f72fa7d0da8f17a413490e02435f1e31628bead3e25efef083f39"
     },
     {
+      "assetId": "decor.standing_lantern",
+      "outcome": "PASS",
+      "outputHash": "d7e603642c45e94e69aaf6994c0d35e4911ff59e7bfa3ca2b7e484f6ba9a3ee4"
+    },
+    {
       "assetId": "decor.stool",
       "outcome": "PASS",
       "outputHash": "149544b328779136087723a1e6b2f4e8361360f6a1a451230c1b5d68031496e8"
+    },
+    {
+      "assetId": "decor.stool_cushion",
+      "outcome": "PASS",
+      "outputHash": "d93826e71ae41ca4d338ff6e861f19ca00d9465d11ae154bc37dbdc0b7cf3d5e"
+    },
+    {
+      "assetId": "decor.stove_gauge",
+      "outcome": "PASS",
+      "outputHash": "0e844bfd05a8b62e2d3dc1d8ece01c0f5654efffd20606feff618633471ec705"
     },
     {
       "assetId": "decor.table_items",
@@ -442,7 +487,7 @@
     "seat-zones",
     "originality"
   ],
-  "reviewer": "Claude (Anthropic, Claude Code) — AI-assisted review, 85개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상.",
+  "reviewer": "Claude (Anthropic, Claude Code) — AI-assisted review, 94개 asset을 개별 이미지로 직접 열어 dimensions/frame/anchor/clipping/jitter/silhouette/grayscale/contrast/originality 기준으로 육안 검사함. 사람 검수 아님 — NAN 2026 AI 활용 고지 대상. 단, 식당 성장 장식 이미지 9종(r2-growth)은 2026-12-12 프로젝트 오너가 그림 시트를 직접 보고 통과로 승인함(확신은 없다고 했고 나중에 고칠 수 있음).",
   "schemaVersion": 1,
   "status": "PASS"
 }

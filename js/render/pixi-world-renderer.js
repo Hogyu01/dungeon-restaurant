@@ -5,7 +5,7 @@ import { resolveDirectionRow, resolveSpriteFrameRect } from "./sprite-animator.j
 import { RECIPE_TEXTURE_PATH, resolveCarriedDishTexturePath } from "./carried-overlay.js";
 import { GUEST_BADGE_PIXEL, GUEST_BADGE_SIZE, guestBadgeFor, guestTintFor } from "./guest-badges.js";
 import { StationFx } from "./station-fx.js";
-import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, KITCHEN_TILES, RUGS, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
+import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, GROWTH_DECOR, KITCHEN_TILES, RUGS, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
   "vfx.sale_success": "assets/generated/vfx/sale-success.png",
@@ -140,6 +140,10 @@ function reducedMotion() {
 }
 
 const ALL_ART_PATHS = Object.freeze([...new Set(Object.values(ART_PATH).flat())]);
+/** 새로 들여놓은 시설·장식이 나타나는 연출 길이(렌더 틱, 약 60틱 = 1초). */
+const REVEAL_POP_TICKS = 26;
+const REVEAL_SPARKLE_TICKS = 70;
+const REVEAL_SPARKLE_COUNT = 12;
 
 /** 타일 좌표 → 0~1 결정적 값. 바닥 변형을 고를 때만 쓴다(표시 전용, 게임 판정과 무관). */
 function tileHash(x, y) {
@@ -186,6 +190,16 @@ export class PixiWorldRenderer {
     this._calm = false;
     this._orderMarkers = new Map();
     this._lastSpeechTick = -Infinity;
+    // 식당 성장(산 시설·장식). 표시 전용 기억이다.
+    this._seatSprites = [];
+    this._hideableProps = new Map();
+    this._growthSprites = [];
+    this._growthLights = [];
+    this._growthKey = null;
+    this._growthKnown = null;
+    this._growthReveals = [];
+    this._growthPending = [];
+    this._sparkles = [];
     this._viewport = Object.freeze({ width: LOGICAL_SIZE, height: LOGICAL_SIZE });
     this._resolution = 1;
     this._worldSize = null;
@@ -387,6 +401,9 @@ export class PixiWorldRenderer {
     this._propSprites = [];
     for (const sprite of this._zoneMarkerSprites) sprite.destroy();
     this._zoneMarkerSprites = [];
+    this._clearGrowth();
+    this._seatSprites = [];
+    this._hideableProps = new Map();
     this._containers.tileGround.removeChildren();
     this._containers.above.removeChildren();
 
@@ -454,6 +471,8 @@ export class PixiWorldRenderer {
     this._lightLayer.label = "lights";
     for (const light of this._lights) this._lightLayer.addChild(light.sprite);
     this._containers.above.addChild(this._lightLayer);
+    // 맵을 다시 깔면 산 것도 다시 놓는다(반짝임 없이). 다음 render가 목록을 다시 맞춘다.
+    this._growthKey = null;
 
     this._layoutKey = "";
     this.resize();
@@ -640,6 +659,7 @@ export class PixiWorldRenderer {
       chair.y = seat.tileY * TILE_SIZE + TILE_SIZE + (art === "stool" ? -2 : 2);
       this._containers.tileBelow.addChild(chair);
       this._propSprites.push(chair);
+      this._seatSprites.push({ sprite: chair, art });
     }
     const place = (container, art, x, y, anchorX, anchorY) => {
       const texture = this._textures.get(ART_PATH[art]);
@@ -677,6 +697,7 @@ export class PixiWorldRenderer {
     sprite.y = Math.round(item.footY * TILE_SIZE);
     this._containers.entity.addChild(sprite);
     this._propSprites.push(sprite);
+    if (item.id) this._hideableProps.set(item.id, sprite);
     if (item.art === "fireplace") {
       const fireTexture = this._textures.get(ART_PATH.fire);
       if (!fireTexture) return;
@@ -943,6 +964,8 @@ export class PixiWorldRenderer {
     this._stationFx?.sync(snapshot.stations ?? null, this._renderTick, this._calm);
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null);
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
+    if (snapshot.growth) this._syncGrowth(snapshot.growth, { panelOpen: Boolean(snapshot.panelOpen) });
+    this._updateGrowthReveals();
     this._sortEntitiesByFootY();
     this._flickerLights();
     this._syncHintPointer(snapshot.hint ?? null, cameraOrigin);
@@ -1637,6 +1660,225 @@ export class PixiWorldRenderer {
     this._coins = alive;
   }
 
+
+  // ------------------------------------------------------------ 식당 성장
+
+  /**
+   * 산 시설·장식 목록(정렬된 ID)을 방에 맞춘다. 목록이 바뀔 때만 다시 놓는다. 처음 맞출 때(불러오기)는
+   * 조용히 놓고, 그 뒤 새로 생긴 것은 창이 닫혀 있을 때 반짝이며 튀어나온다.
+   */
+  _syncGrowth(ids, { panelOpen = false } = {}) {
+    const key = ids.join("|");
+    if (key !== this._growthKey) {
+      // 창이 열린 채 여러 개를 사도, 아직 안 보여 준 것은 모두 창을 닫을 때 나타난다.
+      const waiting = new Set(this._growthPending.map((pending) => pending.id));
+      const fresh = this._growthKnown ? ids.filter((id) => !this._growthKnown.has(id) || waiting.has(id)) : [];
+      this._clearGrowth();
+      const placedById = new Map();
+      for (const id of ids) {
+        const spec = GROWTH_DECOR[id];
+        if (spec) placedById.set(id, this._placeGrowth(spec));
+      }
+      this._growthKey = key;
+      this._growthKnown = new Set(ids);
+      for (const id of fresh) {
+        const placed = placedById.get(id);
+        if (!placed) continue;
+        for (const sprite of placed) sprite.visible = false;
+        this._growthPending.push({ id, sprites: placed, focus: GROWTH_DECOR[id].focus });
+      }
+    }
+    if (!panelOpen && this._growthPending.length > 0) {
+      for (const pending of this._growthPending) this._startReveal(pending);
+      this._growthPending = [];
+    }
+  }
+
+  _clearGrowth() {
+    for (const sprite of this._growthSprites) if (!sprite.destroyed) sprite.destroy({ children: true });
+    this._growthSprites = [];
+    for (const light of this._growthLights) {
+      this._lights = this._lights.filter((entry) => entry !== light);
+      light.sprite.destroy();
+      light.pool.destroy();
+    }
+    this._growthLights = [];
+    for (const sprite of this._hideableProps.values()) sprite.visible = true;
+    for (const seat of this._seatSprites) {
+      const texture = this._textures.get(ART_PATH[seat.art]);
+      if (texture && !seat.sprite.destroyed) seat.sprite.texture = texture;
+    }
+    for (const reveal of this._growthReveals) for (const sprite of reveal.sprites) if (!sprite.destroyed) sprite.visible = true;
+    this._growthReveals = [];
+    this._growthPending = [];
+  }
+
+  /** 조명판보다 아래에 그려야 같은 어둠을 받는다(above 층의 마지막 자식은 조명판과 빛). */
+  _addUnderLights(container, sprite) {
+    const lightmapSprite = this._lightmap?.sprite;
+    if (container === this._containers.above && lightmapSprite && lightmapSprite.parent === container) {
+      container.addChildAt(sprite, container.getChildIndex(lightmapSprite));
+    } else {
+      container.addChild(sprite);
+    }
+  }
+
+  /** 시설·장식 하나를 놓고, 반짝임 연출에 쓸 스프라이트 목록을 돌려준다. */
+  _placeGrowth(spec) {
+    const placed = [];
+    const sprite = (art, container, x, y, anchorX, anchorY, { flipX = false, sortY } = {}) => {
+      const texture = this._textures.get(ART_PATH[art]);
+      if (!texture) return null;
+      const result = new PIXI.Sprite(texture);
+      result.label = `growth.${art}.${Math.round(x)}.${Math.round(y)}`;
+      result.anchor.set(anchorX, anchorY);
+      if (flipX) result.scale.x = -1;
+      result.x = Math.round(x);
+      result.y = Math.round(y);
+      if (sortY !== undefined) result._sortY = sortY;
+      this._addUnderLights(container, result);
+      this._growthSprites.push(result);
+      placed.push(result);
+      return result;
+    };
+    for (const rug of spec.rugs ?? []) {
+      const texture = this._textures.get(ART_PATH[rug.art]);
+      if (!texture) continue;
+      const before = this._propSprites.length;
+      this._buildRug(texture, rug.x * TILE_SIZE, rug.y * TILE_SIZE, rug.width * TILE_SIZE, rug.height * TILE_SIZE);
+      // _buildRug은 기본 소품 목록에 넣는다. 성장 목록으로 옮겨 따로 치운다.
+      const built = this._propSprites.splice(before);
+      for (const entry of built) {
+        // 의자보다 아래에 깔려야 한다(의자도 같은 층에 있다).
+        this._containers.tileBelow.setChildIndex(entry, 0);
+        this._growthSprites.push(entry);
+        placed.push(entry);
+      }
+    }
+    for (const item of spec.wall ?? []) sprite(item.art, this._containers.tileBelow, item.x * TILE_SIZE, item.dy ?? 0, 0, 0);
+    for (const item of spec.floor ?? []) {
+      sprite(item.art, this._containers.above, item.x * TILE_SIZE + 16, item.y * TILE_SIZE + TILE_SIZE, 0.5, 1);
+    }
+    for (const item of spec.overlays ?? []) sprite(item.art, this._containers.above, item.x, item.y, 0.5, 1);
+    for (const item of spec.solid ?? []) {
+      sprite(item.art, this._containers.entity, item.x * TILE_SIZE, item.footY * TILE_SIZE, 0.5, 1, { flipX: item.flipX });
+    }
+    for (const id of spec.hides ?? []) {
+      const hidden = this._hideableProps.get(id);
+      if (hidden) hidden.visible = false;
+    }
+    if (spec.seatArt) {
+      for (const seat of this._seatSprites) {
+        const art = spec.seatArt[seat.art];
+        const texture = art ? this._textures.get(ART_PATH[art]) : null;
+        if (texture && !seat.sprite.destroyed) seat.sprite.texture = texture;
+      }
+    }
+    for (const light of spec.lights ?? []) {
+      this._addLight(light);
+      const added = this._lights[this._lights.length - 1];
+      this._growthLights.push(added);
+      this._lightLayer?.addChild(added.sprite);
+      this._lightmap?.scene.addChild(added.pool);
+    }
+    return placed;
+  }
+
+  /** 새로 들여놓은 것: 그림은 튀어 오르며 나타나고, 그 자리에 반짝이가 퍼진다. */
+  _startReveal({ sprites, focus }) {
+    const born = this._renderTick;
+    const reveal = { born, sprites: sprites.map((sprite) => ({ sprite, baseX: sprite.scale.x, baseY: sprite.scale.y })) };
+    for (const entry of reveal.sprites) {
+      entry.sprite.visible = true;
+      entry.sprite.alpha = 0;
+    }
+    this._growthReveals.push({ ...reveal, sprites: reveal.sprites.map((entry) => entry.sprite), entries: reveal.sprites });
+    if (!focus) return;
+    const foci = Array.isArray(focus) ? focus : [focus];
+    for (const point of foci) this._burstSparkles(point, born, Math.max(6, Math.round(REVEAL_SPARKLE_COUNT / foci.length)));
+  }
+
+  /** 한 자리에서 금빛 고리와 작은 별이 퍼진다. */
+  _burstSparkles(point, born, count) {
+    const glowTexture = this._textures.get(ART_PATH.glow);
+    const cx = point.x * TILE_SIZE;
+    const cy = point.y * TILE_SIZE;
+    if (glowTexture) {
+      const ring = new PIXI.Sprite(glowTexture);
+      ring.anchor.set(0.5);
+      ring.x = cx;
+      ring.y = cy;
+      ring.tint = 0xffd27a;
+      ring.blendMode = "add";
+      this._containers.vfx.addChild(ring);
+      this._sparkles.push({ sprite: ring, born, ring: true });
+    }
+    for (let index = 0; index < count; index += 1) {
+      // 작은 네 갈래 별(픽셀 십자). 금색 몸통에 흰 심.
+      const big = index % 3 === 0;
+      const arm = big ? 4 : 3;
+      const star = new PIXI.Graphics()
+        .rect(-1, -arm, 2, arm * 2).fill(0xffd76a)
+        .rect(-arm, -1, arm * 2, 2).fill(0xffd76a)
+        .rect(-1, -1, 2, 2).fill(0xffffff);
+      const angle = (index / count) * Math.PI * 2 + (index % 2) * 0.26;
+      const speed = 1.5 + (index % 3) * 0.55;
+      this._containers.vfx.addChild(star);
+      this._sparkles.push({ sprite: star, born: born + (index % 4) * 3, x0: cx, y0: cy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * 0.7 - 0.6 });
+    }
+  }
+
+  _updateGrowthReveals() {
+    if (this._growthReveals.length > 0) {
+      const alive = [];
+      for (const reveal of this._growthReveals) {
+        const age = this._renderTick - reveal.born;
+        const t = Math.min(1, Math.max(0, age / REVEAL_POP_TICKS));
+        const pop = easeOutBack(t);
+        for (const entry of reveal.entries) {
+          if (entry.sprite.destroyed) continue;
+          entry.sprite.alpha = Math.min(1, t * 2);
+          // 바닥에 세운 것(아래 가운데 anchor)만 튀어 오른다. 러그·벽 소품은 나타나기만 한다.
+          if (entry.sprite.anchor?.y === 1) {
+            const scale = 0.4 + 0.6 * pop;
+            entry.sprite.scale.set(entry.baseX * scale, entry.baseY * scale);
+          }
+        }
+        if (t < 1) alive.push(reveal);
+        else for (const entry of reveal.entries) if (!entry.sprite.destroyed) entry.sprite.scale.set(entry.baseX, entry.baseY);
+      }
+      this._growthReveals = alive;
+    }
+    if (this._sparkles.length === 0) return;
+    const alive = [];
+    for (const sparkle of this._sparkles) {
+      const age = this._renderTick - sparkle.born;
+      if (age >= REVEAL_SPARKLE_TICKS || sparkle.sprite.destroyed) {
+        if (!sparkle.sprite.destroyed) sparkle.sprite.destroy();
+        continue;
+      }
+      const tick = Math.max(0, age);
+      const fade = tick < REVEAL_SPARKLE_TICKS * 0.5 ? 1 : 1 - (tick - REVEAL_SPARKLE_TICKS * 0.5) / (REVEAL_SPARKLE_TICKS * 0.5);
+      sparkle.sprite.visible = age >= 0;
+      if (sparkle.ring) {
+        const size = TILE_SIZE * (1.2 + tick * 0.06);
+        sparkle.sprite.width = size;
+        sparkle.sprite.height = size;
+        sparkle.sprite.alpha = 0.75 * fade;
+      } else {
+        // 처음엔 빠르게 퍼지고 곧 느려진다(끌림). 끝에 살짝 가라앉는다.
+        const spread = 22 * (1 - Math.exp(-tick / 22));
+        sparkle.sprite.x = Math.round(sparkle.x0 + sparkle.vx * spread);
+        sparkle.sprite.y = Math.round(sparkle.y0 + sparkle.vy * spread + 0.006 * tick * tick);
+        sparkle.sprite.alpha = fade;
+        const twinkle = 0.75 + 0.25 * Math.abs(Math.sin(tick * 0.4 + sparkle.x0));
+        sparkle.sprite.scale.set(twinkle);
+      }
+      alive.push(sparkle);
+    }
+    this._sparkles = alive;
+  }
+
   /** design 11.1 §3.7 — map 교체·campaign restart·bootstrap failure·페이지 종료에서 호출한다. */
   destroy() {
     this._resizeObserver?.disconnect();
@@ -1647,6 +1889,10 @@ export class PixiWorldRenderer {
     this._vfxSprites.clear();
     for (const coin of this._coins) coin.sprite.destroy();
     this._coins = [];
+    this._clearGrowth();
+    for (const sparkle of this._sparkles) if (!sparkle.sprite.destroyed) sparkle.sprite.destroy();
+    this._sparkles = [];
+    this._growthKnown = null;
     this._carriedDishSprite?.destroy();
     this._carriedDishSprite = null;
     this._stationFx?.destroy();

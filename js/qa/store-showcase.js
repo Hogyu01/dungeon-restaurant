@@ -1,5 +1,5 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
-// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|serve|hearth|incident|treasure|result|map|legacy>.
+// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|serve|hearth|upgraded|upgrade-board|upgrade-reveal|incident|treasure|result|map|legacy>.
 // serve is the service room plus one sale's presentation (plate, coin number, coins flying to the HUD,
 // tip burst, perfect flash and star); &juiceLead=<ms> plays it that long after the page reports ready
 // and &juiceEvery=<ms> repeats it, so a capture can land mid-effect; &juiceAfter=<ms> reports ready that
@@ -30,6 +30,7 @@ import {
 } from "../domain/roguelite.js";
 import { bestRoutePlan, routeFor } from "../domain/route-map.js";
 import { GUEST_KIND, REGULAR_CAST } from "../domain/guest-kinds.js";
+import { GROWTH_DECOR } from "../render/world-decor.js";
 
 const wait = (root, ms) => new Promise((resolve) => root.defaultView.setTimeout(resolve, ms));
 
@@ -162,6 +163,31 @@ async function setUpScene({ root, app, scene }) {
   if (scene === "board") return { scene, phase: app.store.runtimePhase };
   if (scene === "buy") return showBuyScene({ root, app });
 
+  // Growth scenes: buy the decor the starting cash allows with the board's own buttons.
+  let boughtDecor = [];
+  if (scene === "upgraded" || scene === "upgrade-board" || scene === "upgrade-reveal") {
+    boughtDecor = await buyAffordableDecor(root, app);
+  }
+  if (scene === "upgrade-reveal") {
+    // The moment after closing the board: what was just bought pops in with sparkles.
+    app.hub.setPlayerPosition(...hallTopViewPoint(app));
+    app.hub.closePanel({ returnFocus: false });
+    await wait(root, 320);
+    return { scene, phase: app.store.runtimePhase, boughtDecor };
+  }
+  if (scene === "upgrade-board") {
+    // Scroll the board to the facility and decor rows.
+    const facilityList = root.querySelector("#panel-body .facility-card")?.closest("ul");
+    facilityList?.previousElementSibling?.scrollIntoView({ block: "start" });
+    await wait(root, 120);
+    return { scene, phase: app.store.runtimePhase, boughtDecor };
+  }
+  if (scene === "upgraded") {
+    // Rest of a late-run tavern: draw the facilities and decor not bought yet as a render-only
+    // preview (hub.growthPreview). Game state keeps only what the buttons bought.
+    app.hub.growthPreview = Object.keys(GROWTH_DECOR);
+  }
+
   // Buy what the unlocked dishes need for a few servings each, cheapest dishes first,
   // so the room fills with orders. Market buttons are drawn in market.offers order.
   const planning = app.store.getSnapshot();
@@ -231,6 +257,10 @@ async function setUpScene({ root, app, scene }) {
     app.hub.setPlayerPosition(x, y);
     await wait(root, 300);
   }
+  if (scene === "upgraded" && seats.length >= 6) {
+    app.hub.setPlayerPosition(...hallTopViewPoint(app));
+    await wait(root, 300);
+  }
   // The software renderer used for captures runs the day slowly, so skip ahead half a second at a
   // time until several guests are seated at once, then give their arrival lines a moment.
   const seatedGuests = room ? await fillRoom(root, app, 4) : null;
@@ -254,6 +284,7 @@ async function setUpScene({ root, app, scene }) {
     cook,
     servedGuestId,
     phase: app.store.runtimePhase,
+    boughtDecor,
     cashAfterBuying,
     menuConfirmed,
     serviceStarted,
@@ -366,6 +397,32 @@ async function showDeliveryScene({ root, app }) {
   await wait(root, 120);
   const frozen = freezeCraftEffects(root);
   return { scene: "delivery", frozen };
+}
+
+/**
+ * Where the growth shots stand: the gap between the two right tables of the top row, so the
+ * camera shows the top wall (flower boxes, bench), the hearth chairs, lanterns and the rug.
+ */
+function hallTopViewPoint(app) {
+  const seats = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).map(navigationPointToWorld);
+  const topY = Math.min(...seats.map((seat) => seat.y));
+  const topRow = seats.filter((seat) => seat.y === topY).sort((a, b) => a.x - b.x);
+  return [(topRow[3].x + topRow[4].x) / 2, topY];
+}
+
+/** Presses each enabled decor button on the open board, cheapest first (board order). */
+async function buyAffordableDecor(root, app) {
+  const bought = [];
+  for (let tries = 0; tries < 8; tries += 1) {
+    const button = [...root.querySelectorAll('#panel-body [data-board-action^="decor:"]')].find((candidate) => !candidate.disabled);
+    if (!button) break;
+    const decorId = button.dataset.boardAction.slice("decor:".length);
+    button.click();
+    await wait(root, 80);
+    if (app.tavernDecorSystem?.project(app.store.getSnapshot()).items.find((item) => item.decorId === decorId)?.owned) bought.push(decorId);
+    else break;
+  }
+  return bought;
 }
 
 // A mid-run map (day 6-8) waiting for today's pick. Of a bold and a careful line through the

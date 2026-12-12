@@ -71,6 +71,11 @@ export function createRuntimeComposition(app) {
       ));
     },
 
+    purchaseDecor({ decorId }) {
+      const day = app.store.getSnapshot().campaign.day;
+      return app.tavernDecorSystem.purchase(commandInput(app, "runtime:tavern.decor.purchase", { day, decorId }));
+    },
+
     confirmMenuEntry({ recipeId, enabled, priceG, plannedQuantity }) {
       return app.menuSystem.editEntry(
         commandInput(app, "runtime:menu.edit", { recipeId, enabled, priceG, plannedQuantity }),

@@ -100,6 +100,15 @@ const worldArt = [
   ["ui.emotes", "emotes.png"],
   ["decor.cat", "cat.png"],
   ["decor.barrel_table", "barrel-table.png"],
+  ["decor.stove_gauge", "stove-gauge.png"],
+  ["decor.chair_cushion", "chair-cushion.png"],
+  ["decor.stool_cushion", "stool-cushion.png"],
+  ["decor.bench_cushion", "bench-cushion.png"],
+  ["decor.copper_shelf", "copper-shelf.png"],
+  ["decor.flower_box", "flower-box.png"],
+  ["decor.standing_lantern", "standing-lantern.png"],
+  ["decor.armchair", "armchair.png"],
+  ["decor.rug_gold", "rug-gold.png"],
 ];
 
 const vfx = [

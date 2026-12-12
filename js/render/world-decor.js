@@ -59,6 +59,15 @@ export const ART_PATH = Object.freeze({
   emotes: "assets/generated/art/emotes.png",
   cat: "assets/generated/art/cat.png",
   barrelTable: "assets/generated/art/barrel-table.png",
+  stoveGauge: "assets/generated/art/stove-gauge.png",
+  chairCushion: "assets/generated/art/chair-cushion.png",
+  stoolCushion: "assets/generated/art/stool-cushion.png",
+  benchCushion: "assets/generated/art/bench-cushion.png",
+  copperShelf: "assets/generated/art/copper-shelf.png",
+  flowerBox: "assets/generated/art/flower-box.png",
+  standingLantern: "assets/generated/art/standing-lantern.png",
+  armchair: "assets/generated/art/armchair.png",
+  rugGold: "assets/generated/art/rug-gold.png",
 });
 
 export const WORLD_ART_ASSET_IDS = Object.freeze([
@@ -70,7 +79,8 @@ export const WORLD_ART_ASSET_IDS = Object.freeze([
   "decor.rug_green", "decor.rug_blue", "decor.rug_round", "decor.fireplace", "decor.fire", "decor.bar_counter",
   "decor.keg_rack", "decor.stool", "decor.bookshelf", "decor.notice_board", "decor.shield_swords", "decor.antlers",
   "decor.firewood", "decor.chalkboard", "decor.fern", "decor.table_items", "ui.emotes", "decor.cat",
-  "decor.barrel_table",
+  "decor.barrel_table", "decor.stove_gauge", "decor.chair_cushion", "decor.stool_cushion", "decor.bench_cushion",
+  "decor.copper_shelf", "decor.flower_box", "decor.standing_lantern", "decor.armchair", "decor.rug_gold",
 ]);
 
 /** table-items.png 16×16 칸 번호. */
@@ -185,8 +195,8 @@ export const DECOR = Object.freeze({
     { art: "stool", x: 7.5, footY: 10.1 },
     { art: "stool", x: 8.5, footY: 10.1 },
     { art: "chalkboard", x: 10, footY: 9.6 },
-    { art: "stool", x: 19.9, footY: 4 },
-    { art: "stool", x: 22.1, footY: 4 },
+    { art: "stool", x: 19.9, footY: 4, id: "hearth-stool-left" },
+    { art: "stool", x: 22.1, footY: 4, id: "hearth-stool-right" },
     // 아래쪽 술통 탁자(손님 자리 아님): 주사위 놀이를 하다 만 자리와 스툴 둘
     { art: "barrelTable", x: 18.5, footY: 16.1 },
     { art: "stool", x: 17.2, footY: 16.5 },
@@ -222,4 +232,67 @@ export const DECOR = Object.freeze({
    * 벽난로 주변만 원래 밝기로 돌아온다. 캐릭터가 묻히지 않게 너무 어둡게 하지 않는다.
    */
   ambient: 0xa898a8,
+});
+
+/**
+ * 식당 성장: 길드 게시판에서 산 시설(facilityId)과 장식(decorId)이 방에 나타나는 모습.
+ * 렌더러는 산 것만 골라 그리고, 새로 생긴 것은 focus 자리에서 반짝이며 튀어나온다.
+ * 모두 표시 전용이라 길·자리·충돌(맵 JSON)은 바뀌지 않는다. 바닥에 세우는 것은 벽에 붙은 칸이나
+ * 이미 막힌 설비 위에만 둔다(tools/validate-tavern-decor.mjs가 자리·접근·서빙 칸을 피하는지 본다).
+ *
+ * - wall: 위쪽 벽 소품(x 타일, dy 픽셀 아래로). floor/solid: DECOR와 같은 규칙.
+ * - overlays: 설비에 덧붙이는 작은 그림(월드 픽셀 기준, 아래 가운데 anchor, above 층).
+ * - rugs: RUGS와 같은 모양. seatArt: 손님 의자 그림 바꾸기. hides: 감출 기본 가구 id.
+ * - lights: DECOR.lights와 같은 모양. focus: 반짝임이 터지는 타일 좌표(여러 곳이면 배열).
+ */
+export const GROWTH_DECOR = Object.freeze({
+  // 화로 온도계: 화로(5,2) 오른쪽 위에 놋쇠 눈금판, 화로 불빛이 조금 더 커진다.
+  "facility.kitchen_stage_1": Object.freeze({
+    overlays: [{ art: "stoveGauge", x: 5 * 32 + 27, y: 2 * 32 + 14 }],
+    lights: [{ x: 5.5, y: 2.3, color: FIRE, radius: 2.6, strength: 0.4, pulse: true }],
+    focus: { x: 5.85, y: 1.7 },
+  }),
+  // 푹신한 긴의자: 손님 의자·걸상에 쿠션, 홀 위쪽 벽에 쿠션 긴의자.
+  "facility.hall_stage_1": Object.freeze({
+    seatArt: { chair: "chairCushion", stool: "stoolCushion" },
+    solid: [{ art: "benchCushion", x: 16.5, footY: 2.05 }],
+    focus: { x: 16.5, y: 1.4 },
+  }),
+  // 구리 선반: 배식대(8,2) 위 벽에 구리 냄비 선반.
+  "facility.storage_stage_1": Object.freeze({
+    wall: [{ art: "copperShelf", x: 8.5, dy: 0 }],
+    focus: { x: 9, y: 0.6 },
+  }),
+  "decor.window_flowers": Object.freeze({
+    wall: [{ art: "flowerBox", x: 14.06, dy: 23 }, { art: "flowerBox", x: 25.81, dy: 23 }],
+    focus: [{ x: 14.5, y: 0.9 }, { x: 26.25, y: 0.9 }],
+  }),
+  "decor.gold_rug": Object.freeze({
+    rugs: [{ art: "rugGold", x: 18.5, y: 10.25, width: 4, height: 2.5 }],
+    focus: { x: 20.5, y: 11.5 },
+  }),
+  "decor.standing_lanterns": Object.freeze({
+    solid: [{ art: "standingLantern", x: 28.5, footY: 5.9 }, { art: "standingLantern", x: 28.5, footY: 12.9 }],
+    lights: [
+      { x: 28.5, y: 4.9, color: CANDLE, radius: 3, strength: 0.8, pulse: true },
+      { x: 28.5, y: 11.9, color: CANDLE, radius: 3, strength: 0.8, pulse: true },
+    ],
+    focus: [{ x: 28.5, y: 5 }, { x: 28.5, y: 12 }],
+  }),
+  "decor.hearth_armchairs": Object.freeze({
+    hides: ["hearth-stool-left", "hearth-stool-right"],
+    solid: [{ art: "armchair", x: 19.55, footY: 4.1 }, { art: "armchair", x: 22.45, footY: 4.1, flipX: true }],
+    focus: [{ x: 19.55, y: 3.5 }, { x: 22.45, y: 3.5 }],
+  }),
+});
+
+/** 게시판 행 아이콘: 방에 나타나는 그림을 그대로 작게 보여 준다(ART_PATH 키). */
+export const GROWTH_ICON_ART = Object.freeze({
+  "facility.kitchen_stage_1": "stoveGauge",
+  "facility.hall_stage_1": "chairCushion",
+  "facility.storage_stage_1": "copperShelf",
+  "decor.window_flowers": "flowerBox",
+  "decor.gold_rug": "rugGold",
+  "decor.standing_lanterns": "standingLantern",
+  "decor.hearth_armchairs": "armchair",
 });
