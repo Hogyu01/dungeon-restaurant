@@ -4,6 +4,7 @@ import { PixiResourceOwner } from "./pixi-resource-owner.js";
 import { resolveDirectionRow, resolveSpriteFrameRect } from "./sprite-animator.js";
 import { RECIPE_TEXTURE_PATH, resolveCarriedDishTexturePath } from "./carried-overlay.js";
 import { GUEST_BADGE_PIXEL, GUEST_BADGE_SIZE, guestBadgeFor, guestTintFor } from "./guest-badges.js";
+import { StationFx } from "./station-fx.js";
 import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, KITCHEN_TILES, RUGS, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
@@ -126,6 +127,8 @@ const COIN_TICKS = 46;
 const COIN_COUNT = 5;
 // 요리를 받은 손님이 한 번 꾹 눌렸다 튀어 오르는 길이(화면 프레임).
 const GUEST_SQUASH_TICKS = 18;
+// 완성한 요리가 냄비에서 주인장 머리 위로 올라오는 길이(화면 프레임, 약 0.3초).
+const CARRIED_DISH_POP_TICKS = 18;
 
 /** 운영체제 "동작 줄이기"가 켜져 있으면 몸을 찌그러뜨리거나 번쩍이는 연출을 건너뛴다. */
 function reducedMotion() {
@@ -169,6 +172,7 @@ export class PixiWorldRenderer {
     this._vfxSprites = new Map();
     this._coins = [];
     this._carriedDishSprite = null;
+    this._stationFx = null;
     this._hintPointer = null;
     this._floorTiles = [];
     this._propSprites = [];
@@ -401,6 +405,7 @@ export class PixiWorldRenderer {
       TABLE: "assets/generated/world/table.png",
     };
     const markerTexture = this._textures.get(HUD_ICON_PATH["world.interaction_marker"]);
+    let stoveMarker = null;
     for (const object of mapDefinition.objects ?? []) {
       const relativePath = fixtureTextureByKind[object.kind];
       const texture = relativePath ? this._textures.get(relativePath) : null;
@@ -423,6 +428,7 @@ export class PixiWorldRenderer {
         marker.y = object.rect.y - 3;
         this._containers.overlay.addChild(marker);
         this._zoneMarkerSprites.push(marker);
+        if (object.kind === "STOVE") stoveMarker = marker;
       }
       if (object.kind === "TABLE") {
         const dressing = TABLE_DRESSING[object.objectId] ?? { items: [], candle: true };
@@ -443,6 +449,7 @@ export class PixiWorldRenderer {
     // 바꾸지 않으려고 above 컨테이너 안의 마지막 자식으로 둔다.
     this._worldSize = { width: mapDefinition.width * (mapDefinition.tileSize ?? TILE_SIZE), height: mapDefinition.height * (mapDefinition.tileSize ?? TILE_SIZE) };
     this._buildLightmap(this._worldSize);
+    this._bindStationFx(mapDefinition, stoveMarker);
     this._lightLayer = new PIXI.Container();
     this._lightLayer.label = "lights";
     for (const light of this._lights) this._lightLayer.addChild(light.sprite);
@@ -450,6 +457,28 @@ export class PixiWorldRenderer {
 
     this._layoutKey = "";
     this.resize();
+  }
+
+  /** 화로가 일하는 모습·보관고 재고 표시(station-fx.js). 화로 조명은 화로 칸에 가장 가까운 빛이다. */
+  _bindStationFx(mapDefinition, stoveMarker) {
+    if (!this._stationFx) {
+      this._stationFx = new StationFx({ container: this._containers.overlay, glowTexture: this._textures.get(ART_PATH.glow) ?? null });
+    }
+    const stoveZone = (mapDefinition.zones ?? []).find((zone) => zone.semantic === "stove");
+    let stoveLight = null;
+    if (stoveZone) {
+      const cx = stoveZone.rect.x + stoveZone.rect.width / 2;
+      const cy = stoveZone.rect.y + stoveZone.rect.height / 2;
+      let best = 64;
+      for (const light of this._lights) {
+        const distance = Math.hypot(light.sprite.x - cx, light.sprite.y - cy);
+        if (distance < best) {
+          best = distance;
+          stoveLight = light;
+        }
+      }
+    }
+    this._stationFx.bindStove({ light: stoveLight, marker: stoveMarker });
   }
 
   _tileSprite(texturePath, x, y) {
@@ -809,8 +838,10 @@ export class PixiWorldRenderer {
       const wobble = Math.sin(t * 7.3 + light.phase) * 0.06 + Math.sin(t * 13.1 + light.phase * 2) * 0.04;
       // 화로 불빛은 느리게 숨 쉬듯 크게 밝아졌다 어두워진다.
       const breath = light.pulse ? Math.sin(t * 2.1 + light.phase) * 0.16 + Math.sin(t * 5.3) * 0.05 : 0;
-      light.sprite.alpha = Math.max(0, light.strength * (1 + wobble + breath));
-      if (light.pool) light.pool.alpha = Math.max(0, Math.min(1, light.poolStrength * (1 + wobble * 0.6 + breath * 0.6)));
+      // boost: 조리 중인 화로처럼 잠시 더 밝아지는 빛(station-fx.js가 정한다).
+      const boost = light.boost ?? 1;
+      light.sprite.alpha = Math.max(0, light.strength * boost * (1 + wobble + breath));
+      if (light.pool) light.pool.alpha = Math.max(0, Math.min(1, light.poolStrength * Math.sqrt(boost) * (1 + wobble * 0.6 + breath * 0.6)));
     }
   }
 
@@ -909,6 +940,7 @@ export class PixiWorldRenderer {
     }
     this._syncOrderMarkers(snapshot.guests ?? []);
 
+    this._stationFx?.sync(snapshot.stations ?? null, this._renderTick, this._calm);
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null);
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
     this._sortEntitiesByFootY();
@@ -1365,10 +1397,29 @@ export class PixiWorldRenderer {
       this._carriedDishSprite.anchor.set(0.5, 0.5);
       this._carriedDishSprite.width = 24;
       this._carriedDishSprite.height = 24;
+      this._carriedDishSprite._baseScale = this._carriedDishSprite.scale.y;
+      this._carriedDishSprite._bornTick = this._renderTick;
+      // 화로 앞에서 막 완성했으면 냄비에서 주인장 머리 위로 톡 튀어 올라온다.
+      const pot = this._stationFx?.potPoint ?? null;
+      this._carriedDishSprite._from = pot && Math.hypot(pot.x - player.x, pot.y - player.y) < 96 ? pot : null;
       this._containers.overlay.addChild(this._carriedDishSprite);
     }
-    this._carriedDishSprite.x = Math.round(player.x);
-    this._carriedDishSprite.y = Math.round(player.y) - 38;
+    const sprite = this._carriedDishSprite;
+    const targetX = Math.round(player.x);
+    const targetY = Math.round(player.y) - 38;
+    const age = this._renderTick - (sprite._bornTick ?? -Infinity);
+    if (!this._calm && age >= 0 && age < CARRIED_DISH_POP_TICKS) {
+      const t = age / CARRIED_DISH_POP_TICKS;
+      const from = sprite._from ?? { x: targetX, y: targetY + 8 };
+      const e = easeOutCubic(t);
+      sprite.x = Math.round(from.x + (targetX - from.x) * e);
+      sprite.y = Math.round(from.y + (targetY - from.y) * e - Math.sin(t * Math.PI) * 14);
+      sprite.scale.set(sprite._baseScale * (0.55 + 0.45 * easeOutBack(t)));
+      return;
+    }
+    sprite.scale.set(sprite._baseScale);
+    sprite.x = targetX;
+    sprite.y = targetY;
   }
 
   /** vfxContainer 동기화 — VfxSystem.update()가 계산해준 활성 인스턴스만큼만 스프라이트를 유지한다. */
@@ -1598,6 +1649,8 @@ export class PixiWorldRenderer {
     this._coins = [];
     this._carriedDishSprite?.destroy();
     this._carriedDishSprite = null;
+    this._stationFx?.destroy();
+    this._stationFx = null;
     this._hintPointer?.destroy({ children: true });
     this._hintPointer = null;
     for (const sprite of this._floorTiles) sprite.destroy();
