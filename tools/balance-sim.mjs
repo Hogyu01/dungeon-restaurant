@@ -13,7 +13,7 @@ import path from "node:path";
 import { calculateReputationGuestBonus, calculateScheduledGuestCount, shapeArrivalForRush } from "../js/domain/demand.js";
 import { calculateSalePriceG, calculateSaleReputationDelta, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direct-service.js";
 import {
-  aggregateRunUpgradeEffects,
+  createRunEffectEvaluator,
   getRunUpgradeCard,
   offerRunUpgrades,
   ZERO_RUN_UPGRADE_EFFECTS,
@@ -68,12 +68,28 @@ function bestMargin(unlocked) {
 // 카드 고르는 방식. 실제 게임처럼 매일 3장이 나오고(보물 상자 날은 유물) 그중 하나를 고른다.
 // 유물은 늘 일반 카드보다 먼저 고르고, 유물끼리는 아래 순서를 따른다.
 const CARD_PRIORITY = Object.freeze({
-  greedyGuests: ["card.signboard", "card.regular_menu", "card.chef_pride", "card.warm_tea", "card.seasoned_pan"],
-  reputation: ["card.chef_pride", "card.regular_menu", "card.signboard", "card.seasoned_pan", "card.warm_tea"],
+  // 손님 욕심: 손님 수·제값 한도·인내심을 먼저, 값 카드는 그다음. 2차 카드는 예전 다섯 장 뒤에 둔다.
+  greedyGuests: [
+    "card.signboard", "card.regular_menu", "card.chef_pride", "card.warm_tea", "card.seasoned_pan",
+    "card.daily_special", "card.spice_pouch", "card.tally_sticks", "card.lantern_row", "card.prep_board", "card.bulk_order", "card.greeter",
+  ],
+  // 평판: 평판이 오르는 카드를 먼저.
+  reputation: [
+    "card.chef_pride", "card.regular_menu", "card.signboard", "card.seasoned_pan", "card.warm_tea",
+    "card.greeter", "card.spice_pouch", "card.daily_special", "card.prep_board", "card.tally_sticks", "card.lantern_row", "card.bulk_order",
+  ],
 });
+// 유물 순서는 "그 유물 하나를 들고 5단계를 시작했을 때 판 끝 순자산이 얼마나 느나"(익숙한·잘하는 사람 평균)로 잰 순위다.
+// 조건부 유물(지도 칸·맛·빚)은 시뮬레이션 전략이 그 조건을 노리지 않으므로 값어치가 낮게 나오는 편이다.
+// overrides.relicChoice === "value"면 고정 순서 대신 남은 날 동안의 값어치를 어림해서 고른다(비교용).
 const RELIC_PRIORITY = Object.freeze([
-  "relic.kings_ledger", "relic.golden_ladle", "relic.adventurer_banner", "relic.dragon_ember",
-  "relic.price_board", "relic.brass_bell", "relic.spice_rack", "relic.lucky_coin", "relic.hourglass", "relic.tavern_songbook",
+  "relic.demon_cleaver", "relic.golden_ladle", "relic.kings_ledger", "relic.lucky_coin", "relic.bottomless_pot",
+  "relic.dragon_ember", "relic.price_board", "relic.moneylender_seal", "relic.tasting_menu", "relic.ferment_jar",
+  "relic.honey_crock", "relic.adventurer_banner", "relic.harvest_charm", "relic.haggler_scales", "relic.abacus",
+  "relic.brine_barrel", "relic.spice_rack", "relic.brass_bell", "relic.wide_awning", "relic.early_kettle",
+  "relic.mercenary_tab", "relic.gilded_cloche", "relic.festival_lanterns", "relic.paid_stamp", "relic.pepper_mill",
+  "relic.hourglass", "relic.tavern_songbook", "relic.gossip_jar", "relic.regulars_board", "relic.mimic_chest",
+  "relic.copper_pots",
 ]);
 
 function cardRank(cardPriority, cardId) {
@@ -86,9 +102,11 @@ function cardRank(cardPriority, cardId) {
 // 갈림길 사건 고르는 방식. 카드 성향과 짝을 맞춘다: 손님 욕심 = 손님·값, 평판 = 평판을 아낀다.
 const INCIDENT_WEIGHTS = Object.freeze({
   greedyGuests: { reputationDelta: 4, guestCountBonus: 9, salePriceBonusBp: 0.08, dishQualityBonus: 0.5,
-    perfectCookPriceBonusBp: 0.04, patienceBonusMs: 0.0012, varietyLimitBonus: 5, saleReputationBonus: 6, timingWindowBonusMs: 0.05 },
+    perfectCookPriceBonusBp: 0.04, patienceBonusMs: 0.0012, varietyLimitBonus: 5, saleReputationBonus: 6, timingWindowBonusMs: 0.05,
+    perfectCookReputationBonus: 5, marketPriceBonusBp: -0.03 },
   reputation: { reputationDelta: 12, guestCountBonus: 5, salePriceBonusBp: 0.04, dishQualityBonus: 0.3,
-    perfectCookPriceBonusBp: 0.02, patienceBonusMs: 0.002, varietyLimitBonus: 6, saleReputationBonus: 10, timingWindowBonusMs: 0.05 },
+    perfectCookPriceBonusBp: 0.02, patienceBonusMs: 0.002, varietyLimitBonus: 6, saleReputationBonus: 10, timingWindowBonusMs: 0.05,
+    perfectCookReputationBonus: 8, marketPriceBonusBp: -0.02 },
 });
 
 // 로그라이트 전 규칙: 고른 카드 효과만 더한다(세트 보너스 없음).
@@ -116,11 +134,74 @@ export const ROUTE_SCORES = Object.freeze({
 });
 const ROUTE_POLICY_BY_CARDS = Object.freeze({ greedyGuests: "bold", reputation: "safe" });
 
-export function chooseIncidentOption(incident, policy) {
+export function chooseIncidentOption(incident, policy, { daysLeft = 7 } = {}) {
   const weights = INCIDENT_WEIGHTS[policy] ?? INCIDENT_WEIGHTS.greedyGuests;
-  const value = (option) => option.reputationDelta * weights.reputationDelta +
-    Object.entries(option.effects).reduce((sum, [field, amount]) => sum + amount * (weights[field] ?? 0), 0);
+  const fieldValue = (effects) => Object.entries(effects ?? {}).reduce((sum, [field, amount]) => sum + amount * (weights[field] ?? 0), 0);
+  // 판 끝까지 남는 효과는 남은 날 수만큼 값어치가 있다.
+  const value = (option) => option.reputationDelta * weights.reputationDelta + fieldValue(option.effects) +
+    fieldValue(option.lastingEffects) * daysLeft;
   return [...incident.options].sort((a, b) => value(b) - value(a))[0];
+}
+
+// 시뮬레이션이 앞으로 갈 길(지금 정책 그대로 끝까지 고른다고 볼 때). 유물 값어치 어림에 쓴다.
+function plannedRoutePicks(route, routePicks, fromDay, days, routeScores) {
+  const planned = [...routePicks];
+  for (let day = fromDay; day <= days; day += 1) {
+    if (planned.some((entry) => entry.day === day)) continue;
+    const node = bestRoutePlan(route, planned, day, (entry) => routeScores[entry.type] ?? 0);
+    if (!node) break;
+    planned.push({ day, nodeId: node.nodeId, type: node.type });
+  }
+  return planned;
+}
+
+/**
+ * 카드 하나를 지금 고르면 남은 날 동안 대략 몇 G 값어치인가. 하루 효과는 손님·인내심·타이밍·시장값을 어림 무게로,
+ * 판매 효과는 오늘 메뉴의 요리마다 실제 calculateSalePriceG/calculateSaleReputationDelta 차이로 잰다.
+ * 정확한 예측이 아니라 "조건이 맞을 날이 많은 유물"을 그렇지 않은 유물보다 앞에 두려는 정도의 어림이다.
+ */
+function estimateCardValues(cardIds, { record, picks, incidents, routePicks, day, days, menu, skill, reputation, debtG, durationMs }) {
+  const extensionsFor = (ids) => ({
+    runUpgrades: { picks: ids.map((id, index) => ({ day: index + 2, cardId: id })) },
+    roguelite: { ...record, incidents, routePicks },
+  });
+  const guests = Math.min(12, Math.floor(durationMs / (skill.secondsPerDish * 1000)));
+  const repValue = reputation < 70 ? 6 : 1;
+  const judgments = [[COOK_JUDGMENT.SUCCESS, skill.perfectRate], [COOK_JUDGMENT.NORMAL, 1 - skill.perfectRate]];
+  const share = menu.length > 0 ? guests / menu.length : 0;
+  // 요리마다 첫 접시와 질리기 직전 접시 두 번만 재고 접시 수만큼 곱한다.
+  const priors = share > 1 ? [[0, 1], [2, share - 1]] : [[0, share]];
+  const samples = menu.flatMap((dish) => priors.flatMap(([prior, plates]) => judgments.map(([cookJudgment, weight]) => ({
+    dish, prior, weight: weight * plates,
+    sale: { recipe: { ingredientRequirements: dish.requirements }, priorSameRecipeSalesToday: prior,
+      saleIndexToday: prior * menu.length, cookJudgment, debtG, arrearsG: 0 },
+  }))));
+  const ingredients = menu.flatMap((dish) => dish.requirements);
+  // 하루 효과 → G 어림. 판매 효과는 실제 가격·평판 함수로.
+  const daySummary = (evaluator) => {
+    let total = evaluator.day.guestCountBonus * 25 +
+      evaluator.day.patienceBonusMs * 0.0008 * skill.secondsPerDish +
+      Math.max(0, evaluator.day.timingWindowBonusMs) * guests * (repValue + 4) / 1000;
+    for (const { dish, prior, weight, sale } of samples) {
+      const effects = evaluator.sale(sale);
+      total += weight * (calculateSalePriceG({ menuPriceG: dish.priceG, priorSameRecipeSalesToday: prior, dishQuality: 50,
+        cookJudgment: sale.cookJudgment, upgradeEffects: effects }) +
+        calculateSaleReputationDelta({ priorSameRecipeSalesToday: prior, cookJudgment: sale.cookJudgment, upgradeEffects: effects }) * repValue);
+    }
+    for (const requirement of ingredients) total -= (evaluator.market(requirement.ingredientId) ?? 0) / 10_000 * requirement.quantity * 12 * share;
+    return total;
+  };
+  // 이틀에 하루씩 재고 두 배로 센다(어림이라 충분하고, 시뮬레이션이 느려지지 않게).
+  const sampleDays = [];
+  for (let day2 = day; day2 <= days; day2 += 2) sampleDays.push(day2);
+  const without = extensionsFor(picks);
+  const base = sampleDays.map((day2) => daySummary(createRunEffectEvaluator(without, day2)));
+  const values = new Map();
+  for (const cardId of cardIds) {
+    const withCard = extensionsFor([...picks, cardId]);
+    values.set(cardId, sampleDays.reduce((sum, day2, index) => sum + 2 * (daySummary(createRunEffectEvaluator(withCard, day2)) - base[index]), 0));
+  }
+  return values;
 }
 
 export function simulateCampaign({ content, skill, menuStrategy, cardPriority, seed = 1, overrides = {} }) {
@@ -199,7 +280,20 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         ownedRelicIds: record.startRelicIds,
         relicDay: Boolean(yesterday && getRouteNodeType(yesterday.type).grantsRelicNextDay),
       });
-      const chosen = [...offers].sort((a, b) => cardRank(cardPriority, a) - cardRank(cardPriority, b))[0];
+      const relicOffers = offers.filter((cardId) => getRunUpgradeCard(cardId).rarity !== "common");
+      let chosen;
+      if (relicOffers.length > 0 && overrides.relicChoice === "value") {
+        // 비교용: 유물을 고정 순서 대신 남은 날 동안의 값어치를 실제 규칙 함수로 어림해서 고른다.
+        const plannedRoute = route ? plannedRoutePicks(route, routePicks, day, days, routeScores) : routePicks;
+        const provisionalMenu = MENU_STRATEGIES[menuStrategy].pick(dishes.filter((dish) => reputation >= dish.threshold));
+        const context = { record, picks, incidents, routePicks: plannedRoute, day, days, menu: provisionalMenu, skill, reputation, debtG,
+          durationMs: balance.service.durationMs };
+        const values = estimateCardValues(relicOffers, context);
+        chosen = [...relicOffers].sort((a, b) => values.get(b) - values.get(a) ||
+          cardRank(cardPriority, a) - cardRank(cardPriority, b))[0];
+      } else {
+        chosen = [...offers].sort((a, b) => cardRank(cardPriority, a) - cardRank(cardPriority, b))[0];
+      }
       if (chosen) picks.push(chosen);
     }
     const incidentDay = route ? routeType?.type === "event" : true;
@@ -209,25 +303,33 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       // 사건 하나의 선택지 값어치를 재려고 고정할 수 있다(overrides.incidentChoices[incidentId] = optionId).
       const forced = overrides.incidentChoices?.[incidentId];
       const option = incident.options.find((candidate) => candidate.optionId === forced) ??
-        chooseIncidentOption(incident, cardPriority);
+        chooseIncidentOption(incident, cardPriority, { daysLeft: days - day });
       incidents.push({ day, incidentId, optionId: option.optionId });
       reputation = Math.max(0, Math.min(100, reputation + option.reputationDelta));
     }
-    const upgradeEffects = roguelite
-      ? aggregateRunUpgradeEffects({
-        runUpgrades: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
-        roguelite: { ...record, incidents, routePicks },
-      }, { day })
-      : plainCardEffects(picks);
+    const simExtensions = {
+      runUpgrades: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
+      roguelite: { ...record, incidents, routePicks },
+    };
+    const evaluator = roguelite ? createRunEffectEvaluator(simExtensions, day) : null;
+    const upgradeEffects = roguelite ? evaluator.day : plainCardEffects(picks);
     const effects = {
       guests: upgradeEffects.guestCountBonus,
       patienceMs: upgradeEffects.patienceBonusMs,
       timingMs: Math.max(0, upgradeEffects.timingWindowBonusMs),
     };
-    // 장날 같은 시장값 보정은 오늘 산 재료(= 오늘 낸 요리의 원가)에만 붙는다.
-    const marketBp = upgradeEffects.marketPriceBonusBp ?? 0;
-    const unlocked = dishes.filter((dish) => reputation >= dish.threshold)
-      .map((dish) => (marketBp === 0 ? dish : { ...dish, costG: Math.max(1, Math.round((dish.costG * (10_000 + marketBp)) / 10_000)) }));
+    // 장날 같은 시장값 보정은 오늘 산 재료(= 오늘 낸 요리의 원가)에만 붙는다. 재료별 유물 할인도 같은 함수로 본다.
+    const ingredientBp = (ingredientId) => (roguelite
+      ? evaluator.market(ingredientId) ?? 0
+      : upgradeEffects.marketPriceBonusBp ?? 0);
+    const unlocked = dishes.filter((dish) => reputation >= dish.threshold).map((dish) => {
+      const bps = dish.requirements.map((requirement) => ingredientBp(requirement.ingredientId));
+      if (bps.every((bp) => bp === 0)) return dish;
+      const costG = dish.requirements.reduce((sum, requirement, index) =>
+        sum + priceOf.get(requirement.ingredientId) * requirement.quantity * (10_000 + bps[index]) / 10_000, 0) *
+        (overrides.ingredientPriceMultiplier ?? 1);
+      return { ...dish, costG: Math.max(1, Math.round(costG)) };
+    });
     const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked);
     const eventDelta = overrides.eventGuestDelta ?? 0;
     const guests = calculateScheduledGuestCount(eventDelta + calculateReputationGuestBonus(reputation) + effects.guests);
@@ -270,11 +372,20 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       if (roll < skill.failureRate) continue; // 태운 요리: 재료만 날림
       const judgment = roll < skill.failureRate + perfectRate ? COOK_JUDGMENT.SUCCESS : COOK_JUDGMENT.NORMAL;
       const prior = soldByRecipe.get(dish.recipeId) ?? 0;
+      // 판매 조건(재료 맛, 요리별 첫 접시, 하루 몇 번째 접시, 판정, 빚·연체)이 붙은 카드·유물은 접시마다 다시 본다.
+      const saleEffects = roguelite ? evaluator.sale({
+        recipe: { ingredientRequirements: dish.requirements },
+        priorSameRecipeSalesToday: prior,
+        saleIndexToday: served,
+        cookJudgment: judgment,
+        debtG,
+        arrearsG: Math.max(0, -cashG),
+      }) : upgradeEffects;
       reputationDelta += calculateSaleReputationDelta({
         priorSameRecipeSalesToday: prior,
         cookJudgment: judgment,
         configuration: DIRECT_SERVICE_DEFAULTS,
-        upgradeEffects,
+        upgradeEffects: saleEffects,
       });
       soldByRecipe.set(dish.recipeId, prior + 1);
       revenueG += calculateSalePriceG({
@@ -285,7 +396,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         cookJudgment: judgment,
         configuration: overrides.repeatPriceBp === undefined ? DIRECT_SERVICE_DEFAULTS
           : { ...DIRECT_SERVICE_DEFAULTS, repeatSalePriceBp: overrides.repeatPriceBp },
-        upgradeEffects,
+        upgradeEffects: saleEffects,
       });
       served += 1;
     }
