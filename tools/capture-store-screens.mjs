@@ -23,6 +23,10 @@ const shots = [
   { name: "06-treasure", query: "newGame=1&qa=store-showcase&scene=treasure", waitMs: 20000 },
   { name: "07-result", query: "newGame=1&qa=store-showcase&scene=result", waitMs: 20000 },
   { name: "08-map", query: "newGame=1&qa=store-showcase&scene=map", waitMs: 20000 },
+  // Onboarding evidence, not store art: only captured when CAPTURE_SHOTS names them.
+  { name: "qa-hint-board", query: "newGame=1&qa=store-showcase&scene=title&hints=1", waitMs: 20000, qaOnly: true },
+  { name: "qa-hint-hearth", query: "newGame=1&qa=store-showcase&scene=service&hints=1", waitMs: 90000, qaOnly: true },
+  { name: "qa-hint-map", query: "newGame=1&qa=store-showcase&scene=map&hints=1", waitMs: 20000, qaOnly: true },
 ];
 // CAPTURE_LOCALES=ko limits a run to one language.
 const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");
@@ -31,7 +35,7 @@ const onlyShots = process.env.CAPTURE_SHOTS ? new Set(process.env.CAPTURE_SHOTS.
 
 for (const locale of locales) {
   for (const shot of shots) {
-    if (onlyShots && !onlyShots.has(shot.name)) continue;
+    if (onlyShots ? !onlyShots.has(shot.name) : shot.qaOnly) continue;
     const file = path.join(outDir, `${locale}-${shot.name}.png`);
     const query = [`lang=${locale}`, shot.query].filter(Boolean).join("&");
     const run = spawnSync("xvfb-run", [

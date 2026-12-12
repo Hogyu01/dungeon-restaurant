@@ -1,6 +1,7 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
 // Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|incident|treasure|result|map|legacy>.
 // incident and treasure take an optional &pick=<incidentId> or &pick=<cardId>,<cardId>,<cardId> to show other content.
+// &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -106,7 +107,14 @@ async function setUpScene({ root, app, scene }) {
     root.querySelector("#btn-onboarding-close")?.click();
     await wait(root, 150);
   }
-  if (scene === "title") return { scene };
+  // Store shots stay clean: first-day hints are turned off unless &hints=1 asks for them
+  // (used for onboarding evidence shots). The flag lives in settings storage, not the save.
+  const keepHints = new URLSearchParams(root.defaultView?.location?.search ?? "").get("hints") === "1";
+  if (!keepHints) app.onboardingHints?.skipAll();
+  if (scene === "title") {
+    await wait(root, 600);
+    return { scene, hints: keepHints };
+  }
   if (scene === "incident" || scene === "treasure" || scene === "result" || scene === "map") return showRogueliteScene({ root, app, scene });
   const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
   app.hub.openPanel(board);
