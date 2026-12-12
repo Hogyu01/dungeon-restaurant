@@ -49,6 +49,7 @@ const shots = [
   { name: "qa-light-evening", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening", waitMs: 90000, qaOnly: true },
   { name: "qa-light-dusk", query: "newGame=1&qa=store-showcase&scene=service&daylight=dusk", waitMs: 90000, qaOnly: true },
   { name: "qa-light-night", query: "newGame=1&qa=store-showcase&scene=service&daylight=night", waitMs: 90000, qaOnly: true },
+  { name: "qa-light-fireplace", query: "newGame=1&qa=store-showcase&scene=service&daylight=night&stand=fireplace", waitMs: 90000, qaOnly: true },
 ];
 // CAPTURE_LOCALES=ko limits a run to one language.
 const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");

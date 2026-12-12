@@ -500,6 +500,7 @@ export class PixiWorldRenderer {
       windows,
       hearth,
       furniture,
+      worldSize: this._worldSize,
     });
   }
 
@@ -905,7 +906,9 @@ export class PixiWorldRenderer {
         light.sprite.tint = day.shaft;
         if (light.pool) light.pool.tint = day.shaft;
       }
-      light.sprite.alpha = Math.max(0, light.strength * boost * (1 + wobble + breath));
+      // 장면 위에 더하는 번짐은 하루 배율을 덜 받게 해(제곱근) 밤에 불 주변이 하얗게 타지 않게 한다.
+      const glowBoost = light.window || light.fill ? boost : (light.boost ?? 1) * Math.sqrt(day.artificial);
+      light.sprite.alpha = Math.max(0, light.strength * glowBoost * (1 + wobble + breath));
       if (light.pool) light.pool.alpha = Math.max(0, Math.min(1, light.poolStrength * Math.sqrt(boost) * (1 + wobble * 0.6 + breath * 0.6)));
     }
   }

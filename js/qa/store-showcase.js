@@ -14,6 +14,7 @@
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // &daylight=<0..1|morning|afternoon|evening|night> holds the room's time-of-day light there (presentation only,
 // the service clock runs as usual); without it the light follows the clock (planning is morning).
+// &stand=fireplace puts the cook in front of the dining-room fireplace once the room has filled.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -239,6 +240,18 @@ async function setUpScene({ root, app, scene }) {
   // The software renderer used for captures runs the day slowly, so skip ahead half a second at a
   // time until several guests are seated at once, then give their arrival lines a moment.
   const seatedGuests = room ? await fillRoom(root, app, 4) : null;
+  // &stand=fireplace moves the cook in front of the dining-room fireplace (lighting QA: its warm light on a character).
+  if (room && searchParam(root, "stand") === "fireplace") {
+    for (const [tx, ty] of [[21, 4.7], [21, 5.2], [20.5, 5.6], [21, 6]]) {
+      try {
+        app.hub.setPlayerPosition(tx * 32, ty * 32);
+        break;
+      } catch {
+        // That spot is blocked by furniture; try the next one.
+      }
+    }
+    await wait(root, 400);
+  }
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   // The hearth only needs one order to cook.
