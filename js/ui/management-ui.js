@@ -1,5 +1,20 @@
 import { isRushTime } from "../domain/demand.js";
+import { projectRunUpgrades, RUN_UPGRADE_CATALOG } from "../domain/run-upgrades.js";
+import { projectIncident } from "../domain/roguelite.js";
 import { t } from "./i18n.js";
+import {
+  CARD_ICON_PATH,
+  EFFECT_ICON_PATH,
+  INCIDENT_ICON_PATH,
+  RARITY_LABEL,
+  TAG_ICON_PATH,
+  TAG_LABEL,
+  cardEffectFields,
+  chip,
+  effectChipSpecs,
+  iconImage,
+  setMoneyText,
+} from "./ui-icons.js";
 /**
  * Task 33 — Requirement 12.3 required projections that don't belong to any single zone panel:
  * the always-visible campaign HUD (day/cash/debt/reputation/pause) and the Settlement drill-down
@@ -172,7 +187,7 @@ function updateOrderTickets(root, snapshot, guestCatalog) {
 // 현금·평판이 바뀌면 숫자를 잠깐 튀게 해 결과를 눈으로 느끼게 한다(규칙은 건드리지 않는 연출).
 function setStatText(element, text, value) {
   if (!element) return;
-  if (element.textContent !== text) element.textContent = text;
+  setMoneyText(element, text);
   const previous = element.dataset.value === undefined ? null : Number(element.dataset.value);
   element.dataset.value = String(value);
   if (previous === null || !Number.isFinite(previous) || previous === value) return;
@@ -237,6 +252,95 @@ export function updateCampaignHud(root, {
   setText(root, "#hud-next-action", projectNextAction(snapshot, { activeOrderCount, dishCount }));
   updatePhaseRail(root, phase, { activeOrderCount, dishCount });
   updateOrderTickets(root, snapshot, guestCatalog);
+  updateRunPresentation(root, snapshot);
+}
+
+// 유물 막대와 "오늘 적용 중" 칸은 카드·사건이 바뀔 때만 다시 그린다(HUD는 매 프레임 갱신된다).
+const runPresentationCache = new WeakMap();
+
+function safeRunProjection(snapshot) {
+  try {
+    return { upgrades: projectRunUpgrades(snapshot), incident: projectIncident(snapshot) };
+  } catch {
+    return null;
+  }
+}
+
+const CARD_DESCRIPTION = new Map(RUN_UPGRADE_CATALOG.map((card) => [card.cardId, card.description]));
+function cardDescription(cardId) {
+  return CARD_DESCRIPTION.get(cardId) ?? "";
+}
+
+/** 보유 유물·카드 아이콘 하나. 마우스를 올리면 이름과 효과가 보인다. */
+function relicBarItem(doc, card) {
+  const item = doc.createElement("span");
+  item.className = "hud-relic";
+  item.setAttribute("role", "listitem");
+  item.dataset.rarity = card.rarity ?? "common";
+  item.dataset.cardId = card.cardId;
+  item.tabIndex = 0;
+  const iconPath = CARD_ICON_PATH[card.cardId];
+  if (iconPath) item.append(iconImage(doc, iconPath, { className: "hud-relic-icon" }));
+  if (card.stacks > 1) {
+    const count = doc.createElement("b");
+    count.className = "hud-relic-count";
+    count.textContent = `x${card.stacks}`;
+    item.append(count);
+  }
+  const name = t(card.displayName);
+  const tip = card.description ? `${name} — ${t(card.description)}` : name;
+  item.dataset.tip = tip;
+  item.setAttribute("aria-label", tip);
+  return item;
+}
+
+export function updateRunPresentation(root, snapshot) {
+  const bar = root.querySelector("#hud-relics");
+  const section = root.querySelector("#hud-run-section");
+  if (!bar && !section) return;
+  const key = `${snapshot.campaign?.day ?? ""}|${snapshot.runtimePhase}`;
+  const cached = runPresentationCache.get(root);
+  if (cached && cached.extensions === snapshot.extensions && cached.key === key) return;
+  runPresentationCache.set(root, { extensions: snapshot.extensions, key });
+  const projection = safeRunProjection(snapshot);
+  const owned = projection?.upgrades.owned ?? [];
+  if (bar) {
+    bar.textContent = "";
+    // 유물을 앞에(전설 → 희귀), 일반 카드는 뒤에.
+    const order = { legendary: 0, rare: 1, common: 2 };
+    const sorted = [...owned].sort((a, b) => (order[a.rarity] ?? 3) - (order[b.rarity] ?? 3));
+    for (const card of sorted) bar.append(relicBarItem(root, { ...card, description: cardDescription(card.cardId) }));
+    bar.classList.toggle("hidden", sorted.length === 0);
+  }
+  if (!section) return;
+  const chipsEl = section.querySelector("#hud-run-chips");
+  const notesEl = section.querySelector("#hud-run-notes");
+  const summaryEl = section.querySelector("#hud-run-summary");
+  chipsEl.textContent = "";
+  notesEl.textContent = "";
+  const specs = projection ? effectChipSpecs(projection.upgrades.effects ?? {}) : [];
+  for (const spec of specs) chipsEl.append(chip(root, spec));
+  const notes = [];
+  for (const bonus of projection?.upgrades.setBonuses ?? []) {
+    notes.push({ icon: TAG_ICON_PATH[bonus.tag], text: t("세트 보너스: {0}", t(bonus.description)) });
+  }
+  const incident = projection?.incident;
+  if (incident?.incident && incident.pickedOption) {
+    notes.push({
+      icon: INCIDENT_ICON_PATH[incident.incident.incidentId],
+      text: t("오늘의 갈림길: {0} — {1}", t(incident.incident.displayName), t(incident.pickedOption.label)),
+    });
+  }
+  for (const note of notes) {
+    const li = root.createElement("li");
+    if (note.icon) li.append(iconImage(root, note.icon, { className: "operations-run-icon" }));
+    const text = root.createElement("span");
+    text.textContent = note.text;
+    li.append(text);
+    notesEl.append(li);
+  }
+  if (summaryEl) summaryEl.textContent = owned.length > 0 ? t("카드 {0}장", owned.reduce((sum, card) => sum + card.stacks, 0)) : "";
+  section.classList.toggle("hidden", specs.length === 0 && notes.length === 0);
 }
 
 export class SettlementOverlay {
@@ -268,7 +372,7 @@ export class SettlementOverlay {
       dt.textContent = label;
       const dd = this.root.createElement("dd");
       const value = result[field];
-      dd.textContent = typeof value === "number" ? `${value}${field.endsWith("G") ? "G" : ""}` : String(value);
+      setMoneyText(dd, typeof value === "number" ? `${value}${field.endsWith("G") ? "G" : ""}` : String(value));
       if (field === "netCashChangeG" && value < 0) dd.classList.add("status-danger");
       if (field === "operatingProfitG" && value < 0) dd.classList.add("status-danger");
       this.body.append(dt, dd);
@@ -318,17 +422,66 @@ export class SettlementOverlay {
  * 하루 결산 뒤 준비 단계 시작에 뜨는 3택1 카드 창. 반드시 한 장을 골라야 닫힌다.
  * onPick(cardId)는 실제 command 결과({ ok, code, ... })를 돌려준다.
  */
-const RARITY_LABEL = Object.freeze({ common: t("일반"), rare: t("희귀"), legendary: t("전설") });
-const TAG_LABEL = Object.freeze({ hall: t("홀"), kitchen: t("주방"), ledger: t("장부") });
 
 /** 카드 아래 한 줄: 희귀도·계열, 그리고 보유/최대 장수. */
 export function upgradeCardMeta(offer) {
   const tags = (offer.tags ?? []).map((tag) => TAG_LABEL[tag] ?? tag).join("·");
   const kind = [RARITY_LABEL[offer.rarity] ?? "", tags].filter(Boolean).join(" · ");
-  const stack = offer.rarity && offer.rarity !== "common"
-    ? t("유물 · 한 판에 1장")
-    : offer.stacks > 0 ? t("보유 {0}장 · 최대 {1}장", offer.stacks, offer.maxStacks) : t("최대 {0}장", offer.maxStacks);
+  const stack = upgradeCardStackText(offer);
   return kind ? `${kind} — ${stack}` : stack;
+}
+
+const PICK_FLOURISH_MS = 240;
+
+/** 카드 아래 한 줄: 몇 장 가졌는지, 몇 장까지인지. 유물은 한 판에 1장. */
+export function upgradeCardStackText(offer) {
+  if (offer.rarity && offer.rarity !== "common") return t("유물 · 한 판에 1장");
+  return offer.stacks > 0 ? t("보유 {0}장 · 최대 {1}장", offer.stacks, offer.maxStacks) : t("최대 {0}장", offer.maxStacks);
+}
+
+function span(doc, className, text = null) {
+  const node = doc.createElement("span");
+  node.className = className;
+  if (text !== null) node.textContent = text;
+  return node;
+}
+
+/** 계열 태그(홀·주방·장부): 아이콘 + 이름. */
+export function tagBadges(doc, tags = []) {
+  const wrap = span(doc, "card-tags");
+  for (const tag of tags) {
+    const badge = span(doc, `card-tag card-tag--${tag}`);
+    if (TAG_ICON_PATH[tag]) badge.append(iconImage(doc, TAG_ICON_PATH[tag], { className: "card-tag-icon" }));
+    badge.append(span(doc, "card-tag-label", TAG_LABEL[tag] ?? tag));
+    wrap.append(badge);
+  }
+  return wrap;
+}
+
+/**
+ * 카드 한 장: 희귀도 띠, 그림, 이름, 계열, 효과 칩, 설명, 보유 장수.
+ * 희귀도(data-rarity)에 따라 테두리 색이 다르다(일반 양피지, 희귀 청동·파랑, 전설 금·주황).
+ */
+export function buildUpgradeCard(doc, offer) {
+  const rarity = offer.rarity ?? "common";
+  const isRelic = rarity !== "common";
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.className = "upgrade-card";
+  button.dataset.cardId = offer.cardId;
+  button.dataset.rarity = rarity;
+  button.dataset.kind = isRelic ? "relic" : "card";
+  const ribbon = span(doc, "upgrade-card-ribbon", isRelic ? t("{0} 유물", RARITY_LABEL[rarity] ?? rarity) : t("일반 카드"));
+  const art = span(doc, "upgrade-card-art");
+  const iconPath = CARD_ICON_PATH[offer.cardId];
+  if (iconPath) art.append(iconImage(doc, iconPath, { className: "upgrade-card-icon" }));
+  const name = span(doc, "upgrade-card-name", t(offer.displayName));
+  const chips = span(doc, "upgrade-card-chips");
+  for (const spec of effectChipSpecs(cardEffectFields(offer))) chips.append(chip(doc, spec));
+  const description = span(doc, "upgrade-card-desc", t(offer.description));
+  const stack = span(doc, "upgrade-card-stack", upgradeCardStackText(offer));
+  button.append(ribbon, art, name, tagBadges(doc, offer.tags ?? []), chips, description, stack);
+  return button;
 }
 
 export class UpgradeCardOverlay {
@@ -362,22 +515,11 @@ export class UpgradeCardOverlay {
         ? t("유물을 하나 고를 수 있어요. 같은 계열(홀·주방·장부)을 모으면 세트 보너스가 붙어요.")
         : t("한 장을 골라요. 고른 카드는 남은 날 동안 계속 쌓여요.");
     }
-    const buttons = projection.offers.map((offer) => {
-      const button = this.root.createElement("button");
-      button.type = "button";
-      button.className = "upgrade-card";
-      button.dataset.cardId = offer.cardId;
-      button.dataset.rarity = offer.rarity ?? "common";
-      const name = this.root.createElement("span");
-      name.className = "upgrade-card-name";
-      name.textContent = t(offer.displayName);
-      const description = this.root.createElement("span");
-      description.textContent = t(offer.description);
-      const stack = this.root.createElement("span");
-      stack.className = "upgrade-card-stack";
-      stack.textContent = upgradeCardMeta(offer);
-      button.append(name, description, stack);
-      button.addEventListener("click", () => this.#pick(offer.cardId, buttons));
+    this.overlay.dataset.treasure = projection.treasureDay ? "true" : "false";
+    const buttons = projection.offers.map((offer, index) => {
+      const button = buildUpgradeCard(this.root, offer);
+      button.style.setProperty("--deal-index", String(index));
+      button.addEventListener("click", () => this.#pick(offer.cardId, buttons, button));
       return button;
     });
     this.cards.append(...buttons);
@@ -390,22 +532,33 @@ export class UpgradeCardOverlay {
     return true;
   }
 
-  async #pick(cardId, buttons) {
+  async #pick(cardId, buttons, chosen = null) {
     if (this.busy) return;
     this.busy = true;
-    for (const button of buttons) button.disabled = true;
+    for (const button of buttons) {
+      button.disabled = true;
+      button.classList.toggle("is-picked", button === chosen);
+      button.classList.toggle("is-dismissed", Boolean(chosen) && button !== chosen);
+    }
     let result;
     try {
       result = await this.onPick(cardId);
     } catch (error) {
       result = { ok: false, code: error?.code ?? "UNKNOWN" };
     }
-    this.busy = false;
     if (result?.ok) {
+      // 고른 카드가 잠깐 빛나고 나머지가 물러나는 것을 보여 준 뒤 닫는다(규칙과 무관한 연출).
+      const win = this.root.defaultView;
+      await new Promise((resolve) => (win ? win.setTimeout(resolve, PICK_FLOURISH_MS) : setTimeout(resolve, PICK_FLOURISH_MS)));
+      this.busy = false;
       this.close();
       return;
     }
-    for (const button of buttons) button.disabled = false;
+    this.busy = false;
+    for (const button of buttons) {
+      button.disabled = false;
+      button.classList.remove("is-picked", "is-dismissed");
+    }
     const message = result?.diagnostics?.find((entry) => typeof entry?.details?.message === "string")?.details?.message;
     this.status.textContent = message ?? t("카드를 고르지 못했어요. ({0})", result?.code ?? "UNKNOWN");
   }
@@ -435,17 +588,42 @@ export class UpgradeCardOverlay {
   }
 }
 
+/** 설명 끝 괄호 속 사연("(용병들이 소란을 피움)")만 따로 보여 준다. 숫자는 칩이 맡는다. */
+function incidentFlavor(description) {
+  const match = /\(([^)]+)\)\s*$/.exec(description ?? "");
+  return match ? match[1] : "";
+}
+
+/** 갈림길 선택지 한 장: 이름, 효과 칩(손님 +3, 인내심 -5초), 짧은 사연. */
+export function buildIncidentOption(doc, option) {
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.className = "upgrade-card incident-option";
+  button.dataset.optionId = option.optionId;
+  const name = span(doc, "upgrade-card-name", t(option.label));
+  const chips = span(doc, "upgrade-card-chips");
+  const specs = effectChipSpecs(option.effects ?? {}, { reputationDelta: option.reputationDelta ?? 0 });
+  if (specs.length === 0) chips.append(chip(doc, { text: t("변화 없음"), tone: "neutral" }));
+  for (const spec of specs) chips.append(chip(doc, spec));
+  button.append(name, chips);
+  const flavor = incidentFlavor(t(option.description));
+  if (flavor) button.append(span(doc, "upgrade-card-desc incident-flavor", flavor));
+  // 칩만으로 읽히지 않는 경우를 위해 원래 문장을 툴팁으로 남긴다.
+  button.title = t(option.description);
+  return button;
+}
+
 /**
  * 갈림길 사건: 카드를 고른 뒤 하루 한 번, 둘 중 하나를 고른다. 효과는 오늘 하루만, 평판은 바로.
  * 반드시 하나를 골라야 닫힌다(Escape로 닫히지 않음). onPick(optionId)는 실제 command 결과를 돌려준다.
  */
 export class IncidentOverlay {
-  constructor({ root, overlay, title, description, options, status, onPick, onClose = () => undefined }) {
+  constructor({ root, overlay, title, description, options, status, onPick, onClose = () => undefined, art = null }) {
     for (const [field, value] of Object.entries({ root, overlay, title, description, options, status })) {
       if (!value) throw new TypeError(`IncidentOverlay ${field} 요소가 필요합니다.`);
     }
     if (typeof onPick !== "function") throw new TypeError("IncidentOverlay에는 onPick 함수가 필요합니다.");
-    Object.assign(this, { root, overlay, title, description, options, status, onPick, onClose });
+    Object.assign(this, { root, overlay, title, description, options, status, onPick, onClose, art });
     this.isOpen = false;
     this.busy = false;
     this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => undefined });
@@ -459,17 +637,14 @@ export class IncidentOverlay {
     this.description.textContent = t(incident.description);
     this.status.textContent = "";
     this.options.textContent = "";
-    const buttons = incident.options.map((option) => {
-      const button = this.root.createElement("button");
-      button.type = "button";
-      button.className = "upgrade-card";
-      button.dataset.optionId = option.optionId;
-      const name = this.root.createElement("span");
-      name.className = "upgrade-card-name";
-      name.textContent = t(option.label);
-      const effect = this.root.createElement("span");
-      effect.textContent = t(option.description);
-      button.append(name, effect);
+    if (this.art) {
+      const iconPath = INCIDENT_ICON_PATH[incident.incidentId];
+      this.art.classList.toggle("hidden", !iconPath);
+      if (iconPath) this.art.src = iconPath;
+    }
+    const buttons = incident.options.map((option, index) => {
+      const button = buildIncidentOption(this.root, option);
+      button.style.setProperty("--deal-index", String(index));
       button.addEventListener("click", () => this.#pick(incident.incidentId, option.optionId, buttons));
       return button;
     });
@@ -570,7 +745,7 @@ export class ContractRevealOverlay {
       if (reveal.outcome !== "SUCCESS") {
         const item = this.root.createElement("li");
         item.className = "reveal-item reveal-failure";
-        item.textContent = t("{0} 의뢰는 실패했어요. 선금 {1}G는 돌아오지 않아요.", reveal.riskLabel, reveal.prepaidLostG);
+        setMoneyText(item, t("{0} 의뢰는 실패했어요. 선금 {1}G는 돌아오지 않아요.", reveal.riskLabel, reveal.prepaidLostG));
         items.push(item);
         continue;
       }
@@ -687,13 +862,16 @@ export function challengeResultNote(terminalResult, challenge) {
 export function runSummaryRows(summary) {
   if (!summary?.scoreResult) return [];
   const { scoreResult } = summary;
-  // 결과 창이 길어지지 않게 점수는 한 줄로: 도전 배율이 있으면 기본 점수와 배율을 같이 보인다.
-  const scoreText = scoreResult.multiplierPercent !== 100
-    ? t("{0}점 (기본 {1} × {2}%)", scoreResult.score, scoreResult.baseScore, scoreResult.multiplierPercent)
-    : t("{0}점", scoreResult.score);
+  // 점수는 크게, 내역(기본 점수 × 도전 배율)은 옆에 작게. 행 = [이름, 전체 글, { main, detail }].
+  const scoreMain = t("{0}점", scoreResult.score);
+  const scoreDetail = scoreResult.multiplierPercent !== 100
+    ? t("기본 {0} × {1}%", scoreResult.baseScore, scoreResult.multiplierPercent)
+    : "";
+  const renownMain = `+${scoreResult.renown}`;
+  const renownDetail = t("누적 {0}", summary.renownTotal ?? scoreResult.renown);
   return [
-    [t("점수"), scoreText],
-    [t("얻은 명성"), t("+{0} (누적 {1})", scoreResult.renown, summary.renownTotal ?? scoreResult.renown)],
+    [t("점수"), scoreDetail ? `${scoreMain} (${scoreDetail})` : scoreMain, { main: scoreMain, detail: scoreDetail }],
+    [t("얻은 명성"), `${renownMain} (${renownDetail})`, { main: renownMain, detail: renownDetail }],
   ];
 }
 
@@ -756,7 +934,7 @@ export class CampaignResultOverlay {
       const dt = this.root.createElement("dt");
       dt.textContent = label;
       const dd = this.root.createElement("dd");
-      dd.textContent = format(terminalResult[field]);
+      setMoneyText(dd, format(terminalResult[field]));
       if ((field === "debtG" && terminalResult.debtG > 0) ||
           (field === "arrearsG" && terminalResult.arrearsG > 0) ||
           (field === "terminalOperatingProfitG" && terminalResult.terminalOperatingProfitG < 0)) {
@@ -770,21 +948,35 @@ export class CampaignResultOverlay {
       if (rows.length > 0) {
         const list = this.root.createElement("dl");
         list.className = "settlement-body";
-        for (const [label, value] of rows) {
+        for (const [label, value, parts] of rows) {
           const dt = this.root.createElement("dt");
           dt.textContent = label;
           const dd = this.root.createElement("dd");
-          dd.textContent = value;
+          if (parts) {
+            const main = this.root.createElement("span");
+            main.className = "result-score";
+            main.textContent = parts.main;
+            dd.append(main);
+            if (parts.detail) {
+              const detail = this.root.createElement("span");
+              detail.className = "result-detail";
+              detail.textContent = parts.detail;
+              dd.append(detail);
+            }
+          } else {
+            dd.textContent = value;
+          }
           list.append(dt, dd);
         }
         this.runSummary.append(list);
       }
-      for (const text of runSummaryNotes(runSummary)) {
+      const unlockCount = runSummary?.newlyReached?.length ?? 0;
+      runSummaryNotes(runSummary).forEach((text, index) => {
         const line = this.root.createElement("p");
-        line.className = "campaign-result-challenge";
+        line.className = index < unlockCount ? "campaign-result-challenge is-unlock" : "campaign-result-challenge";
         line.textContent = text;
         this.runSummary.append(line);
-      }
+      });
       this.runSummary.classList.toggle("hidden", rows.length === 0);
     }
     const note = challengeResultNote(terminalResult, challenge);

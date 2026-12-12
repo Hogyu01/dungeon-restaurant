@@ -33,6 +33,16 @@ import { InputRouter } from "./input-router.js";
 import { updateCampaignHud } from "./management-ui.js";
 import { PanelManager, STATIC_PANEL_DEFINITIONS } from "./panel-manager.js";
 import { currentLocale, t } from "./i18n.js";
+import {
+  EFFECT_ICON_PATH,
+  REPUTATION_ICON_PATH,
+  appendMoneyText,
+  chip,
+  effectChipSpecs,
+  iconImage,
+  setMoneyText,
+  successTone,
+} from "./ui-icons.js";
 
 export const CONTRACT_RISK_LABEL = Object.freeze({
   LOW: t("가까운 층"),
@@ -219,6 +229,53 @@ function disabledReasonLabel(code) {
   return ` · ${DISABLED_REASON_LABEL[code] ?? t("지금은 불가")}`;
 }
 
+const FACILITY_EFFECT_FIELD = Object.freeze({
+  TIMING_WINDOW_BONUS_MS: "timingWindowBonusMs",
+  PATIENCE_BONUS_MS: "patienceBonusMs",
+});
+
+/** 시설 효과 칩: 타이밍 +0.12초, 인내심 +5초, 시장 구매 한도 +N. */
+function facilityEffectSpecs(effect) {
+  if (!effect) return [];
+  if (effect.type === "MARKET_PURCHASE_LIMIT_BONUS_QUANTITY") {
+    return [{ icon: EFFECT_ICON_PATH.variety, text: t("시장 구매 한도 +{0}", effect.value), tone: "good" }];
+  }
+  const field = FACILITY_EFFECT_FIELD[effect.type];
+  return field ? effectChipSpecs({ [field]: effect.value }) : [];
+}
+
+/**
+ * 시설 한 줄: 이름과 값, 효과 칩, 그리고 평판 조건이 얼마나 찼는지 막대로.
+ * 전에는 "화로 온도계 · 90G · 평판 30/36 · 평판이 더 필요해요" 한 줄 글이었다.
+ */
+function facilityRow({ root, el, stage, purchaseButton }) {
+  const current = Number.isInteger(stage.condition.current) ? stage.condition.current : 0;
+  const threshold = Math.max(1, stage.condition.threshold);
+  const met = stage.condition.met || stage.unlocked || stage.purchased;
+  const head = el("div", { className: "facility-head" }, [
+    el("strong", { className: "facility-name", textContent: t(stage.displayName) }),
+    chip(root, { text: `${stage.costG}G`, tone: "neutral", className: "facility-cost" }),
+    ...facilityEffectSpecs(stage.effect).map((spec) => chip(root, spec)),
+  ]);
+  const fill = el("span", { className: "req-bar-fill" });
+  fill.style.width = `${Math.min(100, Math.round((current / threshold) * 100))}%`;
+  const requirement = el("div", { className: `facility-req${met ? " is-met" : ""}` }, [
+    iconImage(root, REPUTATION_ICON_PATH, { className: "facility-req-icon" }),
+    el("span", { className: "facility-req-label", textContent: t("평판 {0}/{1}", current, stage.condition.threshold) }),
+    el("span", { className: "req-bar" }, [fill]),
+  ]);
+  let statusText = "";
+  if (stage.purchased) statusText = t("설치했어요");
+  else if (stage.disabledReason === "FACILITY_STAGE_LOCKED") statusText = t("평판 {0} 더 필요해요", Math.max(0, stage.condition.threshold - current));
+  else if (stage.disabledReason) statusText = disabledReasonLabel(stage.disabledReason).replace(/^ · /, "");
+  else statusText = t("지금 살 수 있어요");
+  const main = el("div", { className: "facility-main" }, [head, requirement]);
+  main.append(el("small", { className: `facility-status${stage.purchaseEnabled ? " is-ready" : ""}`, textContent: statusText }));
+  const row = el("li", { className: "facility-card" }, [main, purchaseButton]);
+  row.dataset.state = stage.purchased ? "owned" : stage.purchaseEnabled ? "ready" : met ? "cash" : "locked";
+  return row;
+}
+
 function boardResultMessage(result, fallback) {
   if (result?.ok) return fallback;
   if (result?.code === "INSUFFICIENT_AVAILABLE_CASH") {
@@ -244,14 +301,22 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     return node;
   };
 
+  // 돈이 들어간 문장: "412G"를 숫자 + 동전으로 그린다(textContent는 그대로).
+  const moneyEl = (tag, props, text) => {
+    const node = el(tag, props);
+    appendMoneyText(root, node, text);
+    return node;
+  };
+
   const section = (titleText) => {
     const heading = el("h3", { className: "panel-section-title", textContent: titleText });
     bodyEl.append(heading);
   };
-  const status = el("p", { className: "panel-action-result", textContent: initialMessage });
+  const status = el("p", { className: "panel-action-result" });
+  setMoneyText(status, initialMessage);
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
-  const setStatus = (text) => { status.textContent = text; };
+  const setStatus = (text) => { setMoneyText(status, text); };
 
   const rerender = (message = "") => renderBoardPanel(app, bodyEl, root, message);
   bodyEl.append(status);
@@ -264,12 +329,10 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   const ingredient = (ingredientId) =>
     app.ingredientCatalog?.find((entry) => entry.ingredientId === ingredientId) ?? null;
   const ingredientName = (ingredientId) => t(ingredient(ingredientId)?.displayName ?? ingredientId);
-  const cashGuide = el("p", {
-    className: "panel-service-guide market-cash-guide",
-    textContent: snapshot.economy.contractReserveG > 0
+  const cashGuide = moneyEl("p", { className: "panel-service-guide market-cash-guide" },
+    snapshot.economy.contractReserveG > 0
       ? t("보유 {0}G · 계약 예약 {1}G · 구매 가능 {2}G", snapshot.economy.cashG, snapshot.economy.contractReserveG, availableCashG)
-      : t("구매 가능 현금 {0}G", availableCashG),
-  });
+      : t("구매 가능 현금 {0}G", availableCashG));
   bodyEl.append(cashGuide);
 
   // 오늘 장사 규칙 요약: 평판·카드가 실제로 무엇을 바꿨는지 보이게 한다.
@@ -287,11 +350,9 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     expectedGuests = null;
   }
   const varietyLimit = DIRECT_SERVICE_DEFAULTS.varietyReputationSalesPerRecipe + upgradeEffects.varietyLimitBonus;
-  bodyEl.append(el("p", {
-    className: "panel-service-guide day-rules-guide",
-    textContent: t("{0}같은 요리는 하루 {1}번까지만 제값을 받고 평판이 올라요", expectedGuests === null ? "" : t("오늘 손님 약 {0}명 · ", expectedGuests), varietyLimit) +
-      `${Number.isSafeInteger(snapshot.contracts?.fixedCostG) ? t(" · 오늘 고정비 {0}G", snapshot.contracts.fixedCostG) : ""}`,
-  }));
+  bodyEl.append(moneyEl("p", { className: "panel-service-guide day-rules-guide" },
+    t("{0}같은 요리는 하루 {1}번까지만 제값을 받고 평판이 올라요", expectedGuests === null ? "" : t("오늘 손님 약 {0}명 · ", expectedGuests), varietyLimit) +
+      `${Number.isSafeInteger(snapshot.contracts?.fixedCostG) ? t(" · 오늘 고정비 {0}G", snapshot.contracts.fixedCostG) : ""}`));
   if (ownedCards.length > 0) {
     bodyEl.append(el("p", {
       className: "panel-service-guide owned-cards-guide",
@@ -346,7 +407,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
         root.createTextNode(t("{0} · 품질 {1} ", (definition?.flavorProfile ? t(definition.flavorProfile) : t("특제")), offer.quality)),
         gradeBadge,
       ]),
-      el("small", { textContent: t("재고 {0} · 개당 {1}G", offer.availableQuantity, offer.unitPriceG) }),
+      moneyEl("small", {}, t("재고 {0} · 개당 {1}G", offer.availableQuantity, offer.unitPriceG)),
     ]);
     const controls = el("div", { className: "market-offer-controls" }, [qtyInput, buyButton]);
     const row = el("li", { className: "market-offer-card" }, [icon, details, controls]);
@@ -387,20 +448,43 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       });
       rerender(boardResultMessage(result, t("계약을 수락했습니다. 입고일을 확인하세요.")));
     });
-    const lineSummary = (offer.lines ?? [])
-      .map((line) => `${ingredientName(line.ingredientId)} x${line.quantity}`)
-      .join(", ");
     const bestRareChance = Math.max(0, ...(offer.lines ?? []).map((line) => rareChancePercent(line.qualityDistribution)));
-    const row = el("li", {}, [
-      el("span", {
-        textContent: t("{0} 의뢰 · 성공 {1}% · {2} · 희귀 확률 {3}% · ", CONTRACT_RISK_LABEL[offer.risk] ?? offer.risk, offer.successRate, lineSummary, bestRareChance) +
-          t("총 {0}G(시장보다 {1}% 쌈) · 선금 {2}G · Day {3} 도착{4}", offer.totalPriceG, offer.discountPercent, offer.prepaidG, offer.arrivalDay, acceptedToday ? t(" · 수락한 의뢰") : disabledReasonLabel(offer.disabledReason)),
-      }),
-      ...(offer.fixedCostRiskConfirmationRequired
-        ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(t(" 위험 확인"))])]
-        : []),
-      acceptButton,
+    // 한 줄 글 대신 훑어볼 수 있게: 제목 + 성공률 칩, 재료 아이콘과 수량, 값·선금·도착일 칩.
+    const head = el("div", { className: "contract-head" }, [
+      el("strong", { className: "contract-title", textContent: t("{0} 의뢰", CONTRACT_RISK_LABEL[offer.risk] ?? offer.risk) }),
+      chip(root, { text: t("성공 {0}%", offer.successRate), tone: successTone(offer.successRate), className: "contract-success" }),
+      chip(root, { icon: EFFECT_ICON_PATH.rare, text: t("희귀 {0}%", bestRareChance), tone: "info" }),
     ]);
+    const goods = el("div", { className: "contract-goods" });
+    for (const line of offer.lines ?? []) {
+      const good = el("span", { className: "contract-good" });
+      if (INGREDIENT_ICON_PATH[line.ingredientId]) {
+        good.append(iconImage(root, INGREDIENT_ICON_PATH[line.ingredientId], { className: "contract-good-icon" }));
+      }
+      good.append(el("span", { className: "contract-good-name", textContent: ingredientName(line.ingredientId) }));
+      good.append(el("b", { className: "contract-good-qty", textContent: `x${line.quantity}` }));
+      goods.append(good);
+    }
+    const terms = el("div", { className: "contract-terms" }, [
+      chip(root, { text: t("총 {0}G", offer.totalPriceG), tone: "neutral", className: "contract-price" }),
+      chip(root, { text: t("시장가 -{0}%", offer.discountPercent), tone: "good", title: t("시장보다 {0}% 쌈", offer.discountPercent) }),
+      chip(root, { text: t("선금 {0}G", offer.prepaidG), tone: "neutral" }),
+      chip(root, { icon: EFFECT_ICON_PATH.arrival, text: t("Day {0} 도착", offer.arrivalDay), tone: "neutral" }),
+    ]);
+    const statusText = acceptedToday ? t("수락한 의뢰") : offer.disabledReason ? disabledReasonLabel(offer.disabledReason).replace(/^ · /, "") : "";
+    const main = el("div", { className: "contract-main" }, [head, goods, terms]);
+    if (statusText) main.append(el("small", { className: "contract-status", textContent: statusText }));
+    const row = el("li", { className: "contract-card" }, [
+      main,
+      el("div", { className: "contract-actions" }, [
+        ...(offer.fixedCostRiskConfirmationRequired
+          ? [el("label", { className: "panel-confirm-label" }, [riskCheck, root.createTextNode(t(" 위험 확인"))])]
+          : []),
+        acceptButton,
+      ]),
+    ]);
+    row.dataset.risk = offer.risk;
+    if (acceptedToday) row.dataset.accepted = "true";
     contractList.append(row);
   }
   if (contractProjection.offers.length === 0) {
@@ -423,12 +507,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       const result = await composition.purchaseFacility({ facilityId: stage.facilityId });
       rerender(boardResultMessage(result, t("{0} 시설을 구매했습니다.", t(stage.displayName))));
     });
-    facilityList.append(el("li", {}, [
-      el("span", {
-        textContent: t("{0} · {1}G · 평판 {2}/{3}{4}", t(stage.displayName), stage.costG, stage.condition.current, stage.condition.threshold, disabledReasonLabel(stage.disabledReason)),
-      }),
-      purchaseButton,
-    ]));
+    facilityList.append(facilityRow({ root, el, stage, purchaseButton }));
   }
   bodyEl.append(facilityList);
 
@@ -452,7 +531,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       const result = await action({ amountG });
       rerender(boardResultMessage(result, doneText(amountG)));
     });
-    debtList.append(el("li", {}, [el("span", { textContent: label }), amountInput, payButton]));
+    debtList.append(el("li", {}, [moneyEl("span", {}, label), amountInput, payButton]));
   };
   if (snapshot.economy.arrearsG > 0) {
     paymentRow({
@@ -511,10 +590,8 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       .join(", ");
     const row = el("li", {}, [
       checkbox,
-      el("span", {
-        textContent: t("{0} · {1}G · 필요: {2}", t(recipe?.displayName ?? recipeId), recipe?.basePriceG ?? "?", requirements)
-          + ` · ${stockLabel(confirmedByRecipeId.get(recipeId) ?? 0, servingsFromStock(recipe, ownedByIngredient))}`,
-      }),
+      moneyEl("span", {}, t("{0} · {1}G · 필요: {2}", t(recipe?.displayName ?? recipeId), recipe?.basePriceG ?? "?", requirements)
+          + ` · ${stockLabel(confirmedByRecipeId.get(recipeId) ?? 0, servingsFromStock(recipe, ownedByIngredient))}`),
       qtyInput,
     ]);
     recipeList.append(row);
