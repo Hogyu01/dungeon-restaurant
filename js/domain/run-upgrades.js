@@ -126,7 +126,7 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
     hooks: [{
       label: "한산한 날",
       when: { routeTypes: ["rest", "market"] },
-      effects: [{ type: E.PATIENCE_BONUS_MS, value: 3_000 }],
+      effects: [{ type: E.GUEST_COUNT_BONUS, value: 1 }],
     }],
     maxStacks: 2,
   },
