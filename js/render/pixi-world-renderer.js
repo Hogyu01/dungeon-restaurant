@@ -12,6 +12,10 @@ import {
   directionToward, directionVector, hopPose, impatience, kitchenGlanceDirection, lookAroundDirection,
   settlePose, shakeOffset, turnSquash, walkStepPose,
 } from "./character-motion.js";
+import {
+  GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, GuestPropsFx, HABIT_SHOWCASE_AGE, HABIT_TIMING, TOAST_CLINK_AGE,
+  habitPhase, propSide, seatedHabitFor, sipRaise, toastRaise,
+} from "./guest-habits.js";
 import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
@@ -160,6 +164,10 @@ const ALL_ART_PATHS = Object.freeze([...new Set(Object.values(ART_PATH).flat())]
 const REVEAL_POP_TICKS = 26;
 const REVEAL_SPARKLE_TICKS = 70;
 const REVEAL_SPARKLE_COUNT = 12;
+/** 고양이 마실: 쉬는 틱 수, 쓰다듬는 틱 수, 걸음 속도(px/틱). */
+const CAT_VISIT_PERIOD = 1500;
+const CAT_PET_TICKS = 260;
+const CAT_SPEED_PX = 0.7;
 
 /** 테이블 objectId → 그림 중심(손님이 남긴 동전을 놓을 자리). */
 function tableCentersOf(mapDefinition) {
@@ -214,6 +222,11 @@ export class PixiWorldRenderer {
     this._daylightState = sampleDaylight(DAYLIGHT.AFTERNOON);
     this._animatedProps = [];
     this._guestLife = new Map();
+    // QA 가게 사진(store-showcase): "all"이면 앉은 손님 모두, "kinds"면 특별한 손님(평론가·일행·급한 손님·단골)만
+    // 버릇을 가장 알아보기 쉬운 순간에 멈춰 보여 준다. 느린 캡처 렌더러에서도 사진에 버릇이 담기게 한다. 표시 전용.
+    this.qaShowHabits = false;
+    this._decorFoci = [];
+    this._admire = null;
     this._renderTick = 0;
     this._calm = false;
     this._orderMarkers = new Map();
@@ -520,6 +533,10 @@ export class PixiWorldRenderer {
     const windows = DECOR.wall.filter((item) => item.art === "window").map((item) => ({ x: Math.round(item.x * TILE_SIZE), y: 0 }));
     const fireplace = (DECOR.solid ?? []).find((item) => item.art === "fireplace");
     const hearth = fireplace ? { x: Math.round(fireplace.x * TILE_SIZE), y: Math.round(fireplace.footY * TILE_SIZE) - 16 } : null;
+    // 손님이 구경하는 곳: 벽난로와 손님 입구(표시 전용).
+    this._fireplacePoint = hearth;
+    const door = (DECOR.doors ?? [])[0];
+    this._doorPoint = door ? { x: Math.round((door.x + 0.5) * TILE_SIZE), y: Math.round(door.y * TILE_SIZE) } : null;
     this._hearthLight = hearth
       ? this._lights.filter((light) => light.pulse).sort((a, b) =>
         Math.hypot(a.sprite.x - hearth.x, a.sprite.y - hearth.y) - Math.hypot(b.sprite.x - hearth.x, b.sprite.y - hearth.y))[0] ?? null
@@ -900,7 +917,104 @@ export class PixiWorldRenderer {
     this._containers.entity.addChild(sprite);
     this._propSprites.push(sprite);
     // 자는 고양이는 느리게 숨 쉬고, 앉은 고양이는 가끔 꼬리를 흔든다.
-    this._animatedProps.push({ sprite, source: texture.source, frameWidth: CAT_FRAME.width, frameHeight: CAT_FRAME.height, frames, ticksPerFrame: cat.pose === "sit" ? 40 : 55, frame: -1 });
+    const anim = { sprite, source: texture.source, frameWidth: CAT_FRAME.width, frameHeight: CAT_FRAME.height, frames, ticksPerFrame: cat.pose === "sit" ? 40 : 55, frame: -1 };
+    this._animatedProps.push(anim);
+    // 고양이 마실(_updateCatVisit): 가끔 일어나 근처 손님에게 가서 쓰다듬어 달라고 앉는다.
+    this._cat = { sprite, anim, home: { x: sprite.x, y: sprite.y }, restFrames: frames, restTicks: anim.ticksPerFrame };
+    this._catVisit = null;
+  }
+
+  /**
+   * 고양이 마실(표시 전용): 벽난로 앞 러그에서 자던 고양이가 CAT_VISIT_PERIOD 틱마다 일어나 러그에서 6칸 안에
+   * 앉은 손님 중 한 명에게 걸어가(앉은 그림 두 칸을 빠르게 넘기며 1px씩 통통) 의자 바깥쪽에 앉는다. 손님은 고양이
+   * 쪽을 보고 손을 뻗어 쓰다듬고(_applySeatedHabit) 작은 하트가 오른다. 다 쓰다듬으면 러그로 돌아가 다시 잔다.
+   * 손님이 일어나거나 화가 나면 바로 돌아간다. "동작 줄이기"면 마실을 가지 않는다.
+   */
+  _updateCatVisit(guests) {
+    const cat = this._cat;
+    if (!cat || cat.sprite.destroyed) return;
+    const tick = this._renderTick;
+    const pinned = this.qaShowHabits === "all";
+    const seatedById = new Map();
+    for (const guest of guests) {
+      if (guest.seated && !guest.moving && !(guest.reactionKind && guest.reactionKind !== "SUCCESS")) seatedById.set(guest.guestId, guest);
+    }
+    let visit = this._catVisit;
+    if (!visit) visit = this._catVisit = { phase: "rest", born: tick, guestId: null, target: null };
+    if (this._calm && visit.phase === "rest") return;
+    const pickTarget = () => {
+      let best = null;
+      for (const guest of seatedById.values()) {
+        const outer = String(guest.direction).toUpperCase() === "LEFT" ? 1 : -1;
+        const spot = { x: Math.round(guest.x + outer * 18), y: Math.round(guest.y + 8) };
+        const distance = Math.hypot(spot.x - cat.home.x, spot.y - cat.home.y);
+        if (distance > TILE_SIZE * 6) continue;
+        // 같은 거리면 guestId로 정해 늘 같은 손님을 고른다(결정적).
+        const score = distance + (Number.parseInt(String(guest.guestId).replace(/\D/g, "").slice(-3) || "0", 10) % 7) * 9;
+        if (!best || score < best.score) best = { guest, spot, score };
+      }
+      return best;
+    };
+    if (visit.phase === "rest") {
+      const due = pinned || tick - visit.born >= CAT_VISIT_PERIOD;
+      const choice = due ? pickTarget() : null;
+      if (choice) {
+        visit.guestId = choice.guest.guestId;
+        visit.target = choice.spot;
+        visit.phase = pinned ? "pet" : "go";
+        visit.born = tick;
+        if (pinned) cat.sprite.position.set(choice.spot.x, choice.spot.y);
+      } else if (due) {
+        visit.born = tick;
+      }
+    }
+    const guest = visit.guestId ? seatedById.get(visit.guestId) : null;
+    if ((visit.phase === "go" || visit.phase === "pet") && !guest) {
+      visit.phase = "back";
+      visit.born = tick;
+    }
+    const step = (to) => {
+      const dx = to.x - cat.sprite.x;
+      const dy = to.y - cat.sprite.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= CAT_SPEED_PX) {
+        cat.sprite.position.set(to.x, to.y);
+        return true;
+      }
+      cat.sprite.x += (dx / distance) * CAT_SPEED_PX;
+      cat.sprite.y += (dy / distance) * CAT_SPEED_PX;
+      if (Math.abs(dx) > 0.5) cat.sprite.scale.x = Math.abs(cat.sprite.scale.x) * (dx < 0 ? -1 : 1);
+      return false;
+    };
+    const walking = visit.phase === "go" || visit.phase === "back";
+    if (visit.phase === "go" && step(visit.target)) {
+      visit.phase = "pet";
+      visit.born = tick;
+    } else if (visit.phase === "pet") {
+      // 손님 쪽을 보고 앉는다.
+      cat.sprite.scale.x = Math.abs(cat.sprite.scale.x) * (guest && guest.x < cat.sprite.x ? -1 : 1);
+      if (tick - visit.born === 16) this._motionFx?.hearts(cat.sprite.x, cat.sprite.y - 16, 1);
+      if (!pinned && tick - visit.born >= CAT_PET_TICKS) {
+        visit.phase = "back";
+        visit.born = tick;
+      }
+    } else if (visit.phase === "back" && step(cat.home)) {
+      visit.phase = "rest";
+      visit.born = tick;
+      visit.guestId = null;
+      cat.sprite.scale.x = Math.abs(cat.sprite.scale.x);
+    }
+    // 걸을 때는 앉은 그림 두 칸을 빠르게 넘기고 1px 통통 튄다. 앉아 있으면 꼬리를 흔들고, 쉬면 잔다.
+    const frames = visit.phase === "rest" ? cat.restFrames : CAT_FRAME.sit;
+    const ticksPerFrame = visit.phase === "rest" ? cat.restTicks : walking ? 6 : 40;
+    if (cat.anim.frames !== frames || cat.anim.ticksPerFrame !== ticksPerFrame) {
+      cat.anim.frames = frames;
+      cat.anim.ticksPerFrame = ticksPerFrame;
+      cat.anim.frame = -1;
+    }
+    const bob = walking && Math.floor(tick / 6) % 2 === 0 ? 1 : 0;
+    cat.sprite._sortY = Math.round(cat.sprite.y);
+    cat.sprite.pivot.y = bob;
   }
 
   /** 손님 테이블 위 소품(잔·빵·병 등). 테이블 그림보다 위(above 층)에 놓는다. */
@@ -1095,6 +1209,8 @@ export class PixiWorldRenderer {
       coinTexture: this._textures.get(HUD_ICON_PATH["hud.gold"]) ?? null,
     });
     this._motionFx.begin(this._renderTick, this._calm);
+    this._guestProps ??= new GuestPropsFx({ layer: this._containers.overlay });
+    this._guestProps.begin(this._renderTick, this._calm);
     const playerPose = snapshot.player ? this._syncPlayer(snapshot) : null;
 
     const seenGuestKeys = new Set();
@@ -1144,6 +1260,7 @@ export class PixiWorldRenderer {
       this._guestLife.delete(guestId);
     }
     this._syncOrderMarkers(snapshot.guests ?? []);
+    this._updateCatVisit(snapshot.guests ?? []);
 
     this._stationFx?.sync(snapshot.stations ?? null, this._renderTick, this._calm);
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null, playerPose);
@@ -1426,6 +1543,9 @@ export class PixiWorldRenderer {
         pose.dx = fidget.dx;
         if (fidget.glance && !talking && seatAge > LOOK_AROUND_TICKS) pose.direction = kitchenGlanceDirection(guest.direction);
       }
+      // 단골은 주인장이 곁을 지나가면 돌아보고 손을 흔들며 말을 건다. 그 밖에는 종류마다 버릇을 보인다.
+      const greeting = this._regularGreeting(guest, life, pose, { player, seatAge, headY });
+      if (!greeting) this._applySeatedHabit(guest, life, pose, { tablemates, talking, reacting, seatAge });
       const reactAge = tick - (life.reactTick ?? -999);
       if (reacting && life.reactKind === "favorite") {
         const hop = hopPose(reactAge - 10, { hops: 3, height: 5 });
@@ -1454,6 +1574,157 @@ export class PixiWorldRenderer {
     }
     pose.skew = life.lean ?? 0;
     return pose;
+  }
+
+  /**
+   * 단골 인사: 앉은 단골 곁(GREET_RADIUS_PX)을 주인장이 지나가면 주인장 쪽을 보고 손을 흔들며 말을 건다.
+   * 처음에는 좋아하는 요리를 기억하냐고 묻고(passFavorite), 그다음부터는 자기 말버릇(pass)을 한다.
+   * 한 번 인사하면 GREET_COOLDOWN_TICKS 동안 쉰다. 화가 난 단골은 인사하지 않는다. 인사 중이면 true.
+   */
+  _regularGreeting(guest, life, pose, { player, seatAge, headY }) {
+    if (guest.guestKind !== "regular" || !player) return false;
+    const tick = this._renderTick;
+    const angry = guest.reactionKind && guest.reactionKind !== "SUCCESS";
+    if (angry) return false;
+    const near = Math.hypot(player.x - guest.x, player.y - guest.y) < GREET_RADIUS_PX;
+    const rested = life.greetTick === undefined || tick - life.greetTick > GREET_COOLDOWN_TICKS;
+    if (near && rested && (seatAge > LOOK_AROUND_TICKS || this.qaShowHabits)) {
+      life.greetTick = tick;
+      life.greetCount = (life.greetCount ?? 0) + 1;
+      const lines = guest.chatter;
+      const text = life.greetCount === 1 && lines?.passFavorite ? lines.passFavorite : lines?.pass;
+      // 주인장에게 직접 하는 말이라 앉을 때 한 말은 거두고 바로 띄운다.
+      if (text) {
+        if (life.speech) life.speech.visible = false;
+        this._queueSpeech(life, text, true);
+      }
+    }
+    if (life.greetTick === undefined) return false;
+    let greetAge = tick - life.greetTick;
+    // QA 사진: 주인장이 곁에 있는 동안 인사를 손 흔드는 순간에 붙든다.
+    if (this.qaShowHabits && near) greetAge = Math.min(greetAge, 20);
+    if (greetAge >= WAVE_TICKS) return false;
+    pose.direction = directionToward(guest, player);
+    this._motionFx.wave(guest.x, headY, 1, greetAge);
+    if (!this._calm && greetAge < 12) pose.lift = Math.max(pose.lift, greetAge < 6 ? 1 : 0);
+    return true;
+  }
+
+  /**
+   * 앉은 손님의 버릇(guest-habits.js): 평론가는 수첩에 적고, 일행은 건배하고, 급한 손님은 회중시계를 보고,
+   * 단골은 잔을 홀짝이고, 보통 손님은 벽난로나 새 장식을 구경한다. 화났거나 막 앉았거나 일행끼리 이야기
+   * 중이면(건배 빼고) 쉬고, 인내심이 바닥이면 시계 보기와 수첩 말고는 하지 않는다. 표시 전용이다.
+   */
+  _applySeatedHabit(guest, life, pose, { tablemates, talking, reacting, seatAge }) {
+    const tick = this._renderTick;
+    const eating = guest.reactionKind === "SUCCESS";
+    const kind = guest.guestKind ?? "normal";
+    const pinned = this.qaShowHabits === "all" || (this.qaShowHabits === "kinds" && kind !== "normal");
+    if ((reacting && !eating) || (seatAge <= LOOK_AROUND_TICKS && !pinned)) return null;
+    // 방금 새 장식을 들였으면 가까운 손님이 그쪽을 보며 감탄한다(조금씩 엇갈려 반짝).
+    const admire = this._admire && tick - this._admire.born < 150 ? this._admire.points
+      .filter((point) => Math.hypot(point.x - guest.x, point.y - guest.y) < TILE_SIZE * 10)
+      .sort((a, b) => Math.hypot(a.x - guest.x, a.y - guest.y) - Math.hypot(b.x - guest.x, b.y - guest.y))[0] : null;
+    if (admire) {
+      pose.direction = directionToward(guest, admire);
+      if (life.admiredBorn !== this._admire.born && tick - this._admire.born >= 8 + (life.offset % 30)) {
+        life.admiredBorn = this._admire.born;
+        this._startEmote(life, EMOTE.SPARKLE, 90);
+      }
+      return "admire";
+    }
+    // 고양이가 곁에 와 앉았으면 고양이 쪽을 보고 쓰다듬는다.
+    const visit = this._catVisit;
+    if (visit?.phase === "pet" && visit.guestId === guest.guestId && this._cat && !this._cat.sprite.destroyed) {
+      const catSprite = this._cat.sprite;
+      pose.direction = catSprite.x < guest.x ? "LEFT" : "RIGHT";
+      this._guestProps.pet(catSprite.x + (catSprite.x < guest.x ? 3 : -3), catSprite.y - 9, tick - visit.born);
+      return "cat";
+    }
+    const reactAge = tick - (life.reactTick ?? -999);
+    if (eating && reactAge < 60) return null;
+    const mate = tablemates?.find((other) => other.guestId !== guest.guestId) ?? null;
+    const partner = mate && !(mate.reactionKind && mate.reactionKind !== "SUCCESS") ? mate : null;
+    const decor = this._nearestDecorFocus(guest);
+    const habit = seatedHabitFor({ kind, guestId: guest.guestId, hasMate: Boolean(partner), nearDecor: Boolean(decor) });
+    const patience = guest.waitingOrder && Number.isFinite(guest.patienceRatio) ? guest.patienceRatio : 1;
+    if (!pinned && patience < 0.3 && habit !== GUEST_HABIT.WATCH && habit !== GUEST_HABIT.NOTES) return null;
+    if (!pinned && talking && habit !== GUEST_HABIT.TOAST) return null;
+    const tableHash = [...String(guest.tableId ?? "")].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    // 건배는 테이블 시계를 같이 써서 둘이 동시에 잔을 든다.
+    const clock = habit === GUEST_HABIT.TOAST ? tick + tableHash * 37 + 180 : tick + life.offset;
+    let phase = habitPhase(habit, clock, { hurry: 1 - patience });
+    // 평론가는 요리를 받으면 바로 수첩을 꺼내 한참 적는다.
+    if (kind === "critic" && eating && reactAge < 60 + HABIT_TIMING[GUEST_HABIT.NOTES].active) {
+      phase = { habit, age: reactAge - 60, length: HABIT_TIMING[GUEST_HABIT.NOTES].active };
+    }
+    if (pinned) phase = { habit, age: HABIT_SHOWCASE_AGE[habit], length: HABIT_TIMING[habit].active };
+    if (!phase) return null;
+    const props = this._guestProps;
+    const facing = life.facing ?? guest.direction;
+    const side = propSide(facing);
+    const age = phase.age;
+    // 소품은 그림이 들썩인 만큼 같이 올라간다.
+    const footY = guest.y - pose.lift;
+    switch (habit) {
+      case GUEST_HABIT.NOTES:
+        pose.direction = facing;
+        props.notebook(guest.x, footY, side, age);
+        break;
+      case GUEST_HABIT.TOAST: {
+        const toward = partner && partner.x < guest.x ? -1 : 1;
+        pose.direction = toward > 0 ? "RIGHT" : "LEFT";
+        const raise = toastRaise(age);
+        props.mug(guest.x, footY, toward, raise, { tilt: age >= TOAST_CLINK_AGE - 4 && age < TOAST_CLINK_AGE + 10 });
+        if (age >= TOAST_CLINK_AGE && age < TOAST_CLINK_AGE + 6) pose.lift = Math.max(pose.lift, 1);
+        // 쨍 반짝임은 왼쪽 사람이 한 번만 그린다(두 잔 사이 위).
+        if (partner && toward > 0) props.clink((guest.x + partner.x) / 2, guest.y - 34, age - TOAST_CLINK_AGE);
+        break;
+      }
+      case GUEST_HABIT.WATCH:
+        pose.direction = age < 34 ? "DOWN" : directionToward(guest, this._doorPoint ?? { x: guest.x, y: guest.y + 100 });
+        if (age < 40) props.watch(guest.x, footY, side, age);
+        break;
+      case GUEST_HABIT.SIP: {
+        pose.direction = facing;
+        const raise = sipRaise(age);
+        props.mug(guest.x, footY, side, raise);
+        break;
+      }
+      case GUEST_HABIT.FIRE:
+        if (this._fireplacePoint) pose.direction = directionToward(guest, this._fireplacePoint);
+        if (!this._calm && age > 20 && age < 70) pose.lift = Math.max(pose.lift, (Math.floor(age / 18) % 2));
+        if ((age === 24 || (pinned && !life.qaEmoted)) && life.emoteIndex < 0) {
+          life.qaEmoted = pinned;
+          this._startEmote(life, EMOTE.NOTE, pinned ? 900 : 66);
+        }
+        break;
+      case GUEST_HABIT.DECOR:
+        if (decor) pose.direction = directionToward(guest, decor);
+        if ((age === 12 || (pinned && !life.qaEmoted)) && life.emoteIndex < 0) {
+          life.qaEmoted = pinned;
+          this._startEmote(life, EMOTE.SPARKLE, pinned ? 900 : 72);
+        }
+        break;
+      default:
+        return null;
+    }
+    life.habit = habit;
+    return habit;
+  }
+
+  /** 손님 자리에서 9칸 안의 새로 들인 장식(성장 장식의 focus) 중 가장 가까운 곳. 없으면 null. */
+  _nearestDecorFocus(guest) {
+    let best = null;
+    let bestDistance = TILE_SIZE * 9;
+    for (const point of this._decorFoci) {
+      const distance = Math.hypot(point.x - guest.x, point.y - guest.y);
+      if (distance < bestDistance) {
+        best = point;
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
 
   /** 손님별 표시 상태(위상, 반응 말풍선). 게임 상태가 아니라 화면 연출용 기억이다. */
@@ -2236,6 +2507,11 @@ export class PixiWorldRenderer {
       }
       this._growthKey = key;
       this._growthKnown = new Set(ids);
+      // 손님이 구경하는 장식 자리(focus, 타일 → 월드 좌표).
+      this._decorFoci = ids.flatMap((id) => {
+        const focus = GROWTH_DECOR[id]?.focus;
+        return (Array.isArray(focus) ? focus : focus ? [focus] : []).map((point) => ({ x: point.x * TILE_SIZE, y: point.y * TILE_SIZE }));
+      });
       for (const id of fresh) {
         const placed = placedById.get(id);
         if (!placed) continue;
@@ -2350,6 +2626,8 @@ export class PixiWorldRenderer {
     this._growthReveals.push({ ...reveal, sprites: reveal.sprites.map((entry) => entry.sprite), entries: reveal.sprites });
     if (!focus) return;
     const foci = Array.isArray(focus) ? focus : [focus];
+    // 앉은 손님들이 새 장식 쪽을 돌아본다(_applySeatedHabit).
+    this._admire = { born, points: foci.map((point) => ({ x: point.x * TILE_SIZE, y: point.y * TILE_SIZE })) };
     for (const point of foci) this._burstSparkles(point, born, Math.max(6, Math.round(REVEAL_SPARKLE_COUNT / foci.length)));
   }
 
@@ -2467,6 +2745,8 @@ export class PixiWorldRenderer {
     this._orderMarkers.clear();
     for (const life of this._guestLife.values()) this._destroyGuestLife(life);
     this._guestLife.clear();
+    this._guestProps?.destroy();
+    this._guestProps = null;
     this._animatedProps = [];
     this._ambience?.destroy();
     this._ambience = null;

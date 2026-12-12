@@ -2197,7 +2197,9 @@ export class PrototypeHubAdapter {
       const favorite = plan?.favoriteRecipeId
         ? snapshot.recipes?.definitions?.find((recipe) => recipe.recipeId === plan.favoriteRecipeId)?.displayName ?? null
         : null;
-      lines = guestChatterLines({ guestId, kind: plan?.guestKind ?? "normal", favoriteName: favorite ? t(favorite) : null });
+      lines = guestChatterLines({
+        guestId, kind: plan?.guestKind ?? "normal", favoriteName: favorite ? t(favorite) : null, regularId: plan?.regularId ?? null,
+      });
       if (this.#chatterByGuestId.size > 64) this.#chatterByGuestId.clear();
       this.#chatterByGuestId.set(guestId, lines);
     }

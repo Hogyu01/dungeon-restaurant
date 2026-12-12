@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 손님 생활(docs/quality-rubric.md 6번 기둥) 검증: 일행·손님 종류·단골 장부·자리 고르기·
 // 말풍선 문장이 결정적이고, 1일차는 순하게 가르치며, 예전 계획도 그대로 읽히는지 본다.
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,10 @@ import {
   hopPose, impatience, kitchenGlanceDirection, LOOK_AROUND_TICKS, lookAroundDirection, settlePose, SETTLE_TICKS,
   shakeOffset, SHAKE_TICKS, turnSquash, TURN_TICKS, walkStepPose,
 } from "../js/render/character-motion.js";
+import {
+  GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, HABIT_SHOWCASE_AGE, HABIT_TIMING, habitPhase, propSide,
+  seatedHabitFor, sipRaise, TOAST_CLINK_AGE, toastRaise,
+} from "../js/render/guest-habits.js";
 import { EN_STRINGS } from "../js/ui/locale-en.js";
 import { setLocaleForTesting } from "../js/ui/i18n.js";
 
@@ -348,6 +353,87 @@ check("body-language-steps-fidgets-and-gestures", () => {
   assert(hopPose(36, { hops: 3 }) === null && hopPose(6, { hops: 3, height: 5 }).lift > 0, "깡충 뛰기 길이가 다릅니다.");
   assert(lookAroundDirection(LOOK_AROUND_TICKS, "RIGHT") === null && lookAroundDirection(40, "RIGHT") === "LEFT", "둘러보기 순서가 다릅니다.");
   return "walk, fidget, glance, hop, settle, shake";
+});
+
+// 버릇(표시 전용): 종류마다 다른 버릇, 정해진 길이 안에서 되풀이, 건배는 잔을 들었다 부딪히고 내린다.
+check("seated-habits-differ-by-kind-and-cycle", () => {
+  const habitOf = (kind, extra = {}) => seatedHabitFor({ kind, guestId: "guest.h.1", ...extra });
+  assert(habitOf("critic") === GUEST_HABIT.NOTES, "평론가가 수첩에 적지 않습니다.");
+  assert(habitOf("party", { hasMate: true }) === GUEST_HABIT.TOAST && habitOf("party") === GUEST_HABIT.SIP,
+    "일행은 같이 앉았을 때만 건배해야 합니다.");
+  assert(habitOf("hurried") === GUEST_HABIT.WATCH, "급한 손님이 시계를 보지 않습니다.");
+  assert(habitOf("regular") === GUEST_HABIT.SIP, "단골이 잔을 홀짝이지 않습니다.");
+  assert(habitOf("normal") === GUEST_HABIT.FIRE, "장식이 없는데 보통 손님이 벽난로를 보지 않습니다.");
+  const plain = Array.from({ length: 40 }, (_unused, index) => seatedHabitFor({ kind: "normal", guestId: `guest.${index}`, nearDecor: true }));
+  const decorFans = plain.filter((habit) => habit === GUEST_HABIT.DECOR).length;
+  assert(decorFans > 5 && decorFans < 35, `새 장식을 구경하는 보통 손님이 ${decorFans}/40명(절반쯤이어야 함).`);
+  assert(plain.every((habit) => habit === GUEST_HABIT.DECOR || habit === GUEST_HABIT.FIRE), "보통 손님 버릇이 구경이 아닙니다.");
+  for (const habit of Object.values(GUEST_HABIT)) {
+    const timing = HABIT_TIMING[habit];
+    assert(timing && timing.active < timing.period, `${habit} 버릇 길이가 이상합니다.`);
+    const shown = Array.from({ length: timing.period * 3 }, (_unused, t) => habitPhase(habit, t)).filter(Boolean);
+    assert(shown.length === timing.active * 3, `${habit} 버릇이 한 바퀴에 ${timing.active}틱씩 나오지 않습니다.`);
+    assert(shown.every((phase) => phase.age >= 0 && phase.age < timing.active), `${habit} 버릇 나이가 범위 밖입니다.`);
+    assert(JSON.stringify(habitPhase(habit, 1234)) === JSON.stringify(habitPhase(habit, 1234)), `${habit} 버릇이 결정적이지 않습니다.`);
+    const pinned = HABIT_SHOWCASE_AGE[habit];
+    assert(Number.isInteger(pinned) && pinned >= 0 && pinned < timing.active, `${habit} QA 사진 순간이 버릇 밖입니다.`);
+  }
+  const watches = (hurry) => Array.from({ length: 2600 }, (_unused, t) => habitPhase(GUEST_HABIT.WATCH, t, { hurry })).filter(Boolean).length;
+  assert(watches(1) > watches(0), "인내심이 줄어도 급한 손님이 시계를 더 자주 보지 않습니다.");
+  assert(habitPhase(GUEST_HABIT.NOTES, Number.NaN) === null && habitPhase("dance", 5) === null, "모르는 버릇이나 시각에 버릇이 나왔습니다.");
+  return `${Object.keys(HABIT_TIMING).length} habits`;
+});
+
+check("toast-raises-clinks-and-lowers", () => {
+  assert(toastRaise(0) === 0 && toastRaise(TOAST_CLINK_AGE) === 1, "부딪힐 때 잔이 가장 높이 있어야 합니다.");
+  assert(toastRaise(-1) === 0 && toastRaise(HABIT_TIMING[GUEST_HABIT.TOAST].active) === 0, "건배가 끝나면 잔을 내려야 합니다.");
+  const curve = Array.from({ length: 13 }, (_unused, age) => toastRaise(age));
+  assert(curve.every((value, index) => index === 0 || value >= curve[index - 1]), "잔을 드는 동안 높이가 내려갑니다.");
+  assert(sipRaise(26) > 0 && sipRaise(26) < 1 && sipRaise(HABIT_TIMING[GUEST_HABIT.SIP].active) === 0, "홀짝임은 입 높이까지만 들었다 내려야 합니다.");
+  assert(propSide("LEFT") === -1 && propSide("RIGHT") === 1 && propSide("DOWN") === 1, "소품을 드는 쪽이 앉은 방향과 다릅니다.");
+  return `clink at ${TOAST_CLINK_AGE}`;
+});
+
+check("regulars-greet-the-cook-by-name-and-remember-favourites", () => {
+  assert(GREET_RADIUS_PX >= 40 && GREET_RADIUS_PX <= 96, `인사 거리 ${GREET_RADIUS_PX}px가 테이블 하나 거리 밖입니다.`);
+  assert(GREET_COOLDOWN_TICKS >= 600, "단골이 너무 자주 인사합니다.");
+  for (const locale of ["ko", "en"]) {
+    setLocaleForTesting(locale);
+    const seen = new Set();
+    for (const member of REGULAR_CAST) {
+      const name = regularDisplayName(member.regularId);
+      const lines = guestChatterLines({ guestId: `guest.${member.regularId}`, kind: GUEST_KIND.REGULAR, favoriteName: "Stew", regularId: member.regularId });
+      assert(lines.arrive.includes(name), `${name}의 인사에 이름이 없습니다: ${lines.arrive}`);
+      assert(lines.pass && lines.passFavorite?.includes("Stew"), `${name}이(가) 주인장에게 말을 걸지 않거나 좋아하는 요리를 잊었습니다.`);
+      for (const text of [lines.arrive, lines.pass, lines.passFavorite, lines.waitLong]) {
+        assert(text.length <= 24, `단골 말풍선이 너무 깁니다: ${text}`);
+        if (locale === "en") assert(!/[가-힣]/.test(text), `영어 화면에 한글 말풍선: ${text}`);
+      }
+      seen.add(lines.pass);
+    }
+    assert(seen.size === REGULAR_CAST.length, "단골 세 사람의 말버릇이 겹칩니다.");
+    const noFavorite = guestChatterLines({ guestId: "guest.r", kind: GUEST_KIND.REGULAR, regularId: "regular.mira" });
+    assert(noFavorite.pass && noFavorite.passFavorite === null, "좋아하는 요리가 없는 단골이 요리를 묻습니다.");
+    const unknown = guestChatterLines({ guestId: "guest.r", kind: GUEST_KIND.REGULAR });
+    assert(unknown.pass, "이름 없는 단골(예전 계획)이 말을 걸지 않습니다.");
+    const critic = guestChatterLines({ guestId: "guest.c", kind: GUEST_KIND.CRITIC });
+    assert(critic.pass === null && critic.passFavorite === null, "단골이 아닌 손님이 주인장에게 단골처럼 말을 겁니다.");
+  }
+  setLocaleForTesting("ko");
+  return `${REGULAR_CAST.length} regulars`;
+});
+
+check("showcase-holds-a-lively-room-in-qa-only", () => {
+  const showcase = readFileSync(resolve(ROOT, "js/qa/store-showcase.js"), "utf8");
+  assert(/function bunchShowcaseArrivals/.test(showcase) && /function holdLivelyRoom/.test(showcase), "가게 사진이 손님을 모으고 시계를 멈추지 않습니다.");
+  assert(/loop\.clock\.pause\(\)/.test(showcase.slice(showcase.indexOf("async function holdLivelyRoom"))), "활기찬 홀 사진이 시계를 붙들지 않습니다.");
+  for (const file of ["js/app/bootstrap.js", "js/ui/prototype-hub-adapter.js", "js/render/pixi-world-renderer.js"]) {
+    const source = readFileSync(resolve(ROOT, file), "utf8");
+    assert(!/bunchShowcaseArrivals|holdLivelyRoom/.test(source), `${file}가 QA 전용 손님 모으기를 씁니다.`);
+  }
+  const renderer = readFileSync(resolve(ROOT, "js/render/pixi-world-renderer.js"), "utf8");
+  assert(/this\.qaShowHabits = false;/.test(renderer), "버릇 QA 표시가 기본으로 꺼져 있지 않습니다.");
+  return "bunch + hold in store-showcase only";
 });
 
 const passed = results.filter(Boolean).length;

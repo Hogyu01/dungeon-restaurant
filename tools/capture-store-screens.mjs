@@ -18,7 +18,7 @@ const shots = [
   { name: "01-title", query: "", waitMs: 5000 },
   // The showcase skips ahead through the day to fill the room, which would leave the clock near closing time
   // (night light); the service shot holds evening light instead.
-  { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening", waitMs: 90000 },
+  { name: "02-service", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening", waitMs: 150000 },
   // The hearth scene can take longer than 90s on slow software renderers; it reports ready early when it can.
   { name: "03-hearth", query: "newGame=1&qa=store-showcase&scene=hearth", waitMs: 200000 },
   { name: "04-guild-board", query: "newGame=1&qa=store-showcase&scene=board", waitMs: 20000 },
@@ -62,7 +62,11 @@ const shots = [
   { name: "qa-pass", query: "newGame=1&qa=store-showcase&scene=storage&station=counter", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },
-  { name: "09-upgraded", query: "newGame=1&qa=store-showcase&scene=upgraded", waitMs: 90000 },
+  // Guest habits (QA only): a held lively room where every seated guest shows its habit at once
+  // (critic's notebook, party toast, pocket watch, mug, looking at the fire), and the cook beside a regular.
+  { name: "qa-guest-habits", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&habits=show&cookAt=regular", waitMs: 150000, qaOnly: true },
+  { name: "qa-guest-habits-upgraded", query: "newGame=1&qa=store-showcase&scene=upgraded&habits=show", waitMs: 150000, qaOnly: true },
+  { name: "09-upgraded", query: "newGame=1&qa=store-showcase&scene=upgraded", waitMs: 150000 },
   { name: "10-upgrade-board", query: "newGame=1&qa=store-showcase&scene=upgrade-board", waitMs: 20000 },
   { name: "11-upgrade-reveal", query: "newGame=1&qa=store-showcase&scene=upgrade-reveal", waitMs: 20000 },
   // Time-of-day lighting evidence: the room held at morning (planning), evening and night light.

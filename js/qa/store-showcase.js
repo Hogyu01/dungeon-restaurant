@@ -17,6 +17,12 @@
 // &station=counter (with scene=storage) opens the pass instead of the storage.
 // &failFx=<ms> (with scene=service) holds an order-failure presentation over a waiting guest that many ms in.
 // &stand=fireplace puts the cook in front of the dining-room fireplace once the room has filled.
+// service (without &failFx) and upgraded show a lively room: the day's first guests walk in a second or two
+// apart instead of spread over the whole day, and once most of them sit with orders the clock holds (the room
+// keeps drawing, the HUD timer stays mid-service). The special guests' idle habits (critic's notebook, party
+// toast, pocket watch, regular's mug) are held at their clearest moment, since the capture renderer draws only a
+// few frames a second; &habits=show holds every seated guest's (plain guests look at the fire or new decor).
+// &cookAt=regular stands the cook beside the regular so the greeting plays.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { isCalmRouteType } from "../domain/catch-up.js";
@@ -86,6 +92,101 @@ function dressShowcaseGuests(app) {
   return dressed;
 }
 
+// Lively room (QA only): the first guests of the day arrive this far apart once service starts.
+const LIVELY_ARRIVAL_GAP_MS = 1_400;
+const LIVELY_GUESTS = 8;
+const LIVELY_SEATED = 6;
+
+/**
+ * Re-arms the arrivals of the day's first guests so they walk in LIVELY_ARRIVAL_GAP_MS apart (party members
+ * keep their short gap). Later guests keep their own times. Service state is never saved, so this lasts for
+ * this shot only; it uses the same disarm, commit and arm calls the guest-flow probe uses.
+ */
+function bunchShowcaseArrivals(app) {
+  const timer = app.simulationLoop?.timerSystem;
+  const snapshot = app.store.getSnapshot();
+  const plans = snapshot.service?.plans ?? [];
+  if (!timer || plans.length === 0) return [];
+  const arrived = new Set((snapshot.service?.guests ?? []).map((guest) => guest.guestId));
+  const pending = plans.filter((plan) => !arrived.has(plan.guestId));
+  // Only as many as there are plates today: a guest who finds every plate spoken for is turned away at the door.
+  const plates = (snapshot.saleSlots?.slots ?? []).length;
+  const bunchLimit = plates > 0 ? Math.min(LIVELY_GUESTS, plates) : LIVELY_GUESTS;
+  timer.disarmGuestArrivals({ plans: pending });
+  let slot = 0;
+  let previous = 0;
+  let previousParty = null;
+  let bunched = 0;
+  const bunchedIds = [];
+  const nextPlans = plans.map((plan) => {
+    if (arrived.has(plan.guestId)) return plan;
+    let arrivalAtMs = plan.arrivalAtMs;
+    if (bunched < bunchLimit) {
+      const sameParty = plan.partyId && plan.partyId === previousParty;
+      arrivalAtMs = sameParty ? previous + 700 : 600 + slot * LIVELY_ARRIVAL_GAP_MS;
+      if (!sameParty) slot += 1;
+      bunched += 1;
+      bunchedIds.push(plan.guestId);
+    }
+    arrivalAtMs = Math.max(previous, arrivalAtMs);
+    previous = arrivalAtMs;
+    previousParty = plan.partyId ?? null;
+    return { ...plan, arrivalAtMs };
+  });
+  app.store.commit(
+    { ...snapshot, service: { ...snapshot.service, plans: nextPlans } },
+    { commandId: "qa.store-showcase.lively-arrivals", expectedRevision: app.store.revision },
+  );
+  timer.armGuestArrivals({ plans: nextPlans.filter((plan) => !arrived.has(plan.guestId)) });
+  return bunchedIds;
+}
+
+const MOVING_GUEST_STATES = new Set(["MOVING_TO_SEAT", "MOVING_TO_EXIT"]);
+
+/**
+ * Holds the clock once the room is lively: steps on in small skips until nobody is walking (so no guest is
+ * frozen mid-stride), then pauses the loop clock the way the hearth shot does. The room keeps drawing (idle
+ * habits, chatter) and the HUD timer stays where it is.
+ */
+async function holdLivelyRoom(root, app) {
+  const loop = app.simulationLoop;
+  if (!loop?.fastForwardTo) return { held: false };
+  const walking = () => (app.store.getSnapshot().service?.guests ?? []).some((guest) => MOVING_GUEST_STATES.has(guest.state));
+  for (let step = 0; step < 24 && walking(); step += 1) {
+    await loop.fastForwardTo(loop.clock.simulationTimeMs + 250);
+    await wait(root, 60);
+  }
+  loop.clock.pause();
+  // Let the arrival lines and the first habits draw before the capture.
+  await wait(root, 1_200);
+  const guests = app.store.getSnapshot().service?.guests ?? [];
+  return {
+    held: true,
+    walking: guests.filter((guest) => MOVING_GUEST_STATES.has(guest.state)).length,
+    seated: seatedCount(app),
+    guests: guests.length,
+  };
+}
+
+/** &cookAt=regular: stand the cook beside the first seated regular, so the regular greets the cook by name. */
+function standByRegular(app) {
+  const snapshot = app.store.getSnapshot();
+  const regularIds = new Set((snapshot.service?.plans ?? []).filter((plan) => plan.guestKind === GUEST_KIND.REGULAR).map((plan) => plan.guestId));
+  const guest = (snapshot.service?.guests ?? []).find((candidate) => regularIds.has(candidate.guestId) && candidate.seatId);
+  const seat = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).find((point) => point.seatId === guest?.seatId);
+  if (!seat) return false;
+  const world = navigationPointToWorld(seat);
+  for (const [dx, dy] of [[0, 34], [-24, 30], [24, 30], [0, -30]]) {
+    try {
+      app.hub.setPlayerPosition(world.x + dx, world.y + dy);
+      return true;
+    } catch {
+      // Blocked by furniture; try the next spot.
+    }
+  }
+  return false;
+}
+
 const SEATED_STATES = new Set(["SEATED", "ORDERING", "MEAL_REACTION"]);
 
 function seatedCount(app) {
@@ -102,6 +203,26 @@ async function fillRoom(root, app, target) {
     await wait(root, 80);
   }
   await wait(root, 2_500);
+  return seatedCount(app);
+}
+
+// The lively room fills from the bunched arrivals: skip ahead until most of them sit, or until every one of them
+// has come in and nobody is still walking to a seat (a small menu turns some away), so the first guests do not
+// wait long enough to leave angry.
+async function fillLivelyRoom(root, app, bunchedIds) {
+  const loop = app.simulationLoop;
+  if (!loop?.fastForwardTo) return seatedCount(app);
+  const target = Math.min(LIVELY_SEATED, Math.max(1, bunchedIds.length));
+  // Every bunched guest has arrived by then (a guest the menu cannot serve is turned away at the door).
+  const allArrivedMs = loop.clock.simulationTimeMs + 600 + bunchedIds.length * LIVELY_ARRIVAL_GAP_MS + 500;
+  const settled = () => loop.clock.simulationTimeMs >= allArrivedMs &&
+    !(app.store.getSnapshot().service?.guests ?? []).some((guest) => guest.state === "MOVING_TO_SEAT");
+  for (let step = 0; step < 60 && seatedCount(app) < target && !settled(); step += 1) {
+    if (app.store.runtimePhase !== "SERVICE") break;
+    await loop.fastForwardTo(loop.clock.simulationTimeMs + 500);
+    await wait(root, 80);
+  }
+  await wait(root, 1_500);
   return seatedCount(app);
 }
 
@@ -273,7 +394,10 @@ async function setUpScene({ root, app, scene }) {
   const serviceStarted = click(root, '[data-board-action="service-start"]');
   await wait(root, 60);
   const room = scene === "service" || scene === "serve" || scene === "hearth";
-  const dressedGuests = room && serviceStarted ? dressShowcaseGuests(app) : 0;
+  const lively = serviceStarted && ((scene === "service" && searchParam(root, "failFx") === null) || scene === "upgraded");
+  const dressedGuests = (room || lively) && serviceStarted ? dressShowcaseGuests(app) : 0;
+  const bunchedIds = lively ? bunchShowcaseArrivals(app) : [];
+  const bunchedGuests = bunchedIds.length;
   app.hub.closePanel({ returnFocus: false });
 
   // The camera follows the cook, so step into the dining room among the seats first; the
@@ -296,7 +420,10 @@ async function setUpScene({ root, app, scene }) {
   const lifeFirst = scene === "hearth" && ["favorite", "leave"].includes(searchParam(root, "life"));
   // The order-failure shot also takes the first guest, before a long skip ahead runs other orders out.
   const failFirst = scene === "service" && searchParam(root, "failFx") !== null;
-  const seatedGuests = room ? await fillRoom(root, app, lifeFirst || failFirst ? 1 : 4) : null;
+  const seatedGuests = lively
+    ? await fillLivelyRoom(root, app, bunchedIds)
+    : room ? await fillRoom(root, app, lifeFirst || failFirst ? 1 : 4) : null;
+  const afterFillMs = app.simulationLoop?.clock.simulationTimeMs ?? null;
   // &stand=fireplace moves the cook in front of the dining-room fireplace (lighting QA: its warm light on a character).
   if (room && searchParam(root, "stand") === "fireplace") {
     for (const [tx, ty] of [[21, 4.7], [21, 5.2], [20.5, 5.6], [21, 6]]) {
@@ -312,10 +439,21 @@ async function setUpScene({ root, app, scene }) {
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   // The hearth only needs one order to cook, and the order-failure shot one waiting guest.
-  const ordersWanted = scene === "hearth" || failFirst ? 1 : 3;
+  const ordersWanted = scene === "hearth" || failFirst ? 1 : lively ? Math.max(1, Math.min(3, seatedGuests ?? 0)) : 3;
   for (let waited = 0; waited < 60_000; waited += 500) {
     if (Number(root.querySelector("#hud-order-count")?.textContent) >= ordersWanted) break;
     await wait(root, 500);
+  }
+  let livelyRoom = null;
+  const afterOrdersMs = app.simulationLoop?.clock.simulationTimeMs ?? null;
+  if (lively) {
+    const habits = searchParam(root, "habits");
+    const renderer = app.hub.scene?._renderer ?? app.hub.scene;
+    // The capture renderer draws only a few frames a second, so a natural habit cycle rarely lands in the shot:
+    // hold the special guests' habits at their clearest moment (&habits=show holds every seated guest's).
+    if (renderer) renderer.qaShowHabits = habits === "show" ? "all" : "kinds";
+    if (searchParam(root, "cookAt") === "regular") standByRegular(app);
+    livelyRoom = { ...(await holdLivelyRoom(root, app)), afterFillMs, afterOrdersMs };
   }
   let cook = null;
   if (scene === "hearth") cook = await showHearthCook({ root, app });
@@ -339,7 +477,9 @@ async function setUpScene({ root, app, scene }) {
     menuConfirmed,
     serviceStarted,
     dressedGuests,
+    bunchedGuests,
     seatedGuests,
+    livelyRoom,
     simulationTimeMs: app.simulationLoop?.clock.simulationTimeMs ?? null,
     loopRunning: app.simulationLoop?.running ?? null,
     clockPaused: app.simulationLoop?.clock.paused ?? null,
