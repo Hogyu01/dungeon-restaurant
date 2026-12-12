@@ -154,6 +154,7 @@ export class PixiWorldRenderer {
     this._vfxSprites = new Map();
     this._coins = [];
     this._carriedDishSprite = null;
+    this._hintPointer = null;
     this._floorTiles = [];
     this._propSprites = [];
     this._zoneMarkerSprites = [];
@@ -823,6 +824,7 @@ export class PixiWorldRenderer {
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
     this._sortEntitiesByFootY();
     this._flickerLights();
+    this._syncHintPointer(snapshot.hint ?? null, cameraOrigin);
     this._animateProps();
     this._updateLightmap();
   }
@@ -1015,6 +1017,101 @@ export class PixiWorldRenderer {
     life.speech.visible = true;
     life.speechBorn = this._renderTick;
     this._lastSpeechTick = this._renderTick;
+  }
+
+  /**
+   * 첫날 안내: 가리킬 곳 위에서 통통 튀는 노란 화살표, 그 둘레의 빛나는 테두리, 화살표 위 한 줄 문장.
+   * 그림 파일 없이 Graphics로 그린다. 가장자리 어둡게(vignette)에 묻히지 않게 화면 좌표 층(worldHud)에
+   * 두고, 가리킬 곳이 화면 밖이면 화면 가장자리에서 그쪽을 향하게 돌린다. 게임 상태는 건드리지 않는다.
+   */
+  _syncHintPointer(hint, cameraOrigin) {
+    if (!hint) {
+      if (this._hintPointer) this._hintPointer.visible = false;
+      return;
+    }
+    if (!this._hintPointer) {
+      const container = new PIXI.Container();
+      container.label = "onboarding-hint";
+      const glow = new PIXI.Graphics();
+      const arrow = new PIXI.Graphics();
+      // 아래를 가리키는 화살표(끝점이 0,0).
+      arrow.poly([-8, -20, 8, -20, 8, -11, 15, -11, 0, 3, -15, -11, -8, -11]).fill({ color: 0x2a1712 });
+      arrow.poly([-6, -18, 6, -18, 6, -9, 10, -9, 0, 0, -10, -9, -6, -9]).fill({ color: 0xffd25e });
+      arrow.rect(-4, -17, 3, 7).fill({ color: 0xfff7d6 });
+      const bubble = new PIXI.Graphics();
+      const label = new PIXI.Text({
+        text: "",
+        style: { fontFamily: "Pixelify Sans, monospace", fontSize: 10, fill: 0x2a1712 },
+      });
+      label.anchor.set(0.5, 1);
+      container.addChild(glow, arrow, bubble, label);
+      this._containers.worldHud.addChild(container);
+      this._hintPointer = container;
+      this._hintPointerKey = "";
+    }
+    const container = this._hintPointer;
+    const [glow, arrow, bubble, label] = container.children;
+    container.visible = true;
+    // 가장자리 어둡게보다 위에 둔다(창 크기가 바뀌면 vignette가 다시 들어올 수 있다).
+    if (container.parent && container.parent.children.at(-1) !== container) container.parent.addChild(container);
+    const camX = cameraOrigin?.x ?? 0;
+    const camY = cameraOrigin?.y ?? 0;
+    const viewW = this._viewport.width;
+    const viewH = this._viewport.height;
+    const isGuest = hint.kind === "guest";
+    // 화면 좌표. 설비는 상호작용 표시 위, 손님은 주문 말풍선 위를 가리킨다.
+    const targetX = Math.round(hint.x - camX);
+    const targetY = Math.round((isGuest ? hint.y - GUEST_VISUAL_HEIGHT_PX - 26 : hint.y - 26) - camY);
+    const bounce = Math.round(Math.abs(Math.sin(this._renderTick * 0.1)) * 4);
+    const margin = 26;
+    const onScreen = targetX >= margin && targetX <= viewW - margin && targetY >= margin && targetY <= viewH - 4;
+
+    const pulse = 0.45 + 0.4 * Math.abs(Math.sin(this._renderTick * 0.06));
+    glow.clear();
+    if (isGuest) {
+      glow.ellipse(Math.round(hint.x - camX), Math.round(hint.y - camY) + 1, 14, 6).stroke({ width: 2, color: 0xffd25e, alpha: pulse });
+    } else {
+      // 설비 그림은 칸 위로 솟아 있으므로 테두리도 위로 늘린다.
+      const w = hint.w ?? 32;
+      const h = hint.h ?? 32;
+      glow.rect(Math.round(hint.x - w / 2 - camX) - 4, Math.round(hint.y - camY) - 16, w + 8, h + 18)
+        .stroke({ width: 2, color: 0xffd25e, alpha: pulse });
+    }
+
+    let tipX = targetX;
+    let tipY = targetY;
+    if (onScreen) {
+      arrow.rotation = 0;
+      arrow.position.set(tipX, tipY - bounce);
+    } else {
+      // 화면 밖: 가장자리 안쪽에 붙이고 가리킬 곳 쪽으로 돌린다(화살표 그림은 아래가 0도).
+      tipX = Math.min(Math.max(targetX, margin), viewW - margin);
+      tipY = Math.min(Math.max(targetY, margin + 18), viewH - margin);
+      const angle = Math.atan2(targetY - tipY, targetX - tipX);
+      arrow.rotation = angle - Math.PI / 2;
+      arrow.position.set(tipX + Math.cos(angle) * bounce, tipY + Math.sin(angle) * bounce);
+    }
+
+    const key = `${hint.id}|${hint.text}`;
+    if (this._hintPointerKey !== key) {
+      this._hintPointerKey = key;
+      label.text = hint.text;
+      const width = Math.ceil(label.width) + 10;
+      const height = Math.ceil(label.height) + 4;
+      bubble.clear();
+      bubble.rect(-width / 2 - 1, -height - 1, width + 2, height + 2).fill({ color: 0x2a1712 });
+      bubble.rect(-width / 2, -height, width, height).fill({ color: 0xffe9a8 });
+      bubble._size = { width, height };
+    }
+    const { width, height } = bubble._size;
+    // 문장은 화살표 위(화면 밖을 가리킬 때는 화살표 옆). 화면 끝에 잘리지 않게 안쪽으로 붙인다.
+    const halfWidth = width / 2 + 2;
+    const besideX = onScreen ? tipX : tipX + (targetX < tipX ? halfWidth + 14 : targetX > tipX ? -halfWidth - 14 : 0);
+    const bubbleX = Math.round(Math.min(Math.max(besideX, halfWidth), viewW - halfWidth));
+    const preferredBottom = onScreen ? tipY - bounce - 22 : tipY + (targetY < tipY ? height + 16 : -22);
+    const bubbleBottom = Math.round(Math.min(Math.max(preferredBottom, height + 3), viewH - 3));
+    bubble.position.set(bubbleX, bubbleBottom);
+    label.position.set(bubbleX, bubbleBottom - 2);
   }
 
   _startEmote(life, index, ticks) {
@@ -1267,6 +1364,8 @@ export class PixiWorldRenderer {
     this._coins = [];
     this._carriedDishSprite?.destroy();
     this._carriedDishSprite = null;
+    this._hintPointer?.destroy({ children: true });
+    this._hintPointer = null;
     for (const sprite of this._floorTiles) sprite.destroy();
     for (const sprite of this._propSprites) sprite.destroy();
     for (const sprite of this._zoneMarkerSprites) sprite.destroy();

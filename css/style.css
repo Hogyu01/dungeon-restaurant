@@ -2470,3 +2470,42 @@ input[type="range"] {
     transition-duration: 0.001s !important;
   }
 }
+
+/* 첫날 안내 힌트: 끄기 버튼, 설정 줄, 창을 처음 열 때 한 줄 설명. */
+.btn-hints-skip {
+  margin-top: 6px;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 210, 94, 0.45);
+  background: transparent;
+  color: var(--color-text-dim);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.btn-hints-skip:hover,
+.btn-hints-skip:focus-visible {
+  color: #ffd25e;
+  border-color: #ffd25e;
+}
+
+.hints-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.onboarding-actions {
+  margin-top: 0;
+}
+
+.first-time-tip {
+  margin: 6px 0 10px;
+  padding: 6px 10px;
+  border-left: 4px solid #ffd25e;
+  background: rgba(255, 210, 94, 0.16);
+  color: inherit;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}

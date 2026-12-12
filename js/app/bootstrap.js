@@ -105,6 +105,7 @@ import {
   ContractRevealOverlay,
 } from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
+import { attachFirstTimeTips, OnboardingHints } from "../ui/onboarding-hints.js";
 import { RouteMapOverlay } from "../ui/route-map-overlay.js";
 import { CONTRACT_RISK_LABEL, INGREDIENT_ICON_PATH, PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
@@ -1604,12 +1605,32 @@ export class AppBootstrap {
     } catch {
       storage = null;
     }
+    // 첫날 안내 힌트(월드 화살표, 창을 처음 열 때 한 줄). 기록은 설정 저장소에만 남는다.
+    this.onboardingHints = new OnboardingHints({ storage });
+    this.detachFirstTimeTips = attachFirstTimeTips(this.root, this.onboardingHints);
+    const hintsSkipButton = this.root.querySelector("#btn-hints-skip");
+    const hintsToggle = this.root.querySelector("#hints-enabled");
+    const syncHintControls = () => {
+      hintsSkipButton?.classList.toggle("hidden", !this.onboardingHints.hasPendingWorldHints);
+      if (hintsToggle) hintsToggle.checked = this.onboardingHints.enabled;
+    };
+    this.detachHintControls = this.onboardingHints.onChange(syncHintControls);
+    syncHintControls();
+    this.handleHintsSkip = () => {
+      this.onboardingHints.skipAll();
+      canvas.focus({ preventScroll: true });
+    };
+    this.handleHintsToggle = () => this.onboardingHints.setEnabled(Boolean(hintsToggle?.checked));
+    hintsSkipButton?.addEventListener("click", this.handleHintsSkip);
+    hintsToggle?.addEventListener("change", this.handleHintsToggle);
     this.onboardingGuide = new OnboardingGuide({
       root: this.root,
       overlay: requireElement(this.root, "#onboarding-overlay"),
       list: requireElement(this.root, "#onboarding-list"),
       closeButton: requireElement(this.root, "#btn-onboarding-close"),
       storage,
+      skipHintsButton: this.root.querySelector("#btn-onboarding-skip-hints"),
+      onSkipHints: () => this.onboardingHints.skipAll(),
     });
     this.settlementOverlay = new SettlementOverlay({
       root: this.root,
@@ -2326,6 +2347,8 @@ export class AppBootstrap {
     this.contractRevealOverlay?.destroy();
     this.routeMapOverlay?.destroy();
     this.onboardingGuide?.destroy();
+    this.detachFirstTimeTips?.();
+    this.detachHintControls?.();
     this.audioDirector?.stop();
     this.uninstallUiSounds?.();
     this.audioSystem?.destroy();
@@ -2340,6 +2363,8 @@ export class AppBootstrap {
       panelCloseButton?.removeEventListener("click", this.closePanel);
       pauseButton?.removeEventListener("click", this.togglePause);
       settingsButton?.removeEventListener("click", this.openSettings);
+      this.root.querySelector("#btn-hints-skip")?.removeEventListener("click", this.handleHintsSkip);
+      this.root.querySelector("#hints-enabled")?.removeEventListener("change", this.handleHintsToggle);
       this.root.querySelector("#btn-route-map")?.removeEventListener("click", this.openRouteMap);
       this.root.defaultView?.removeEventListener("pagehide", this.handlePageHide);
     }

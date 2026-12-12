@@ -1,18 +1,20 @@
 /**
  * Task 33 / Requirement 12.4 — mandatory first-campaign guidance covering Planning/Service/
- * Settlement purpose, movement, action, pause, and the PLANNING_READY rollback boundary. No
- * optional step-by-step tutorial script is built (out of hackathon scope); dismissing this single
- * mandatory screen is the only "skip" and always leads straight into Day 1 Planning.
+ * Settlement purpose, movement, action, pause, and the PLANNING_READY rollback boundary, in one
+ * short line each. Step-by-step guidance comes from the day-1 world pointers (onboarding-hints.js).
+ * "Start without hints" closes this screen and turns those pointers off; either button leads
+ * straight into Day 1 Planning.
  */
 
 const STORAGE_KEY = "dungeon-restaurant.onboarding-seen.v1";
 
+// 짧게: 자세한 건 첫날 월드 안 화살표 힌트(onboarding-hints.js)가 그때그때 알려 준다.
 const GUIDANCE_ITEMS = Object.freeze([
-  { title: "Planning", body: t("재료를 구매하고 오늘 팔 Recipe를 확정합니다. 길드 게시판에서 처리합니다.") },
-  { title: "Service", body: t("손님이 입장·주문하면 조리대에서 조리하고 카운터에서 서빙합니다. 방향키나 WASD로 이동하고, E·Enter·Space 또는 클릭으로 상호작용합니다. 키는 설정에서 바꿀 수 있습니다.") },
-  { title: "Settlement", body: t("영업이 끝나면 매출·원가·이익이 정산되어 결산 화면에 표시되고 다음 날로 넘어갑니다.") },
-  { title: t("일시정지"), body: t("HUD의 일시정지 버튼으로 언제든 Service 진행을 멈추고 재개할 수 있습니다.") },
-  { title: t("되돌리기 경계"), body: t("Service를 시작하면 그날 Planning으로 되돌릴 수 없습니다. 되돌리기는 그날 Planning 시작 시점(PLANNING_READY)까지만 가능합니다.") },
+  { title: t("준비"), body: t("길드 게시판에서 재료를 사고 오늘 메뉴를 정해요.") },
+  { title: t("영업"), body: t("주문이 오면 화로에서 요리해 손님에게 가져다줘요.") },
+  { title: t("정산"), body: t("영업이 끝나면 이익을 확인하고 다음 날로 넘어가요.") },
+  { title: t("조작"), body: t("WASD·방향키로 이동, E·Enter·Space·클릭으로 사용해요. 일시정지는 HUD 버튼이에요.") },
+  { title: t("되돌리기 경계"), body: t("영업을 시작하면 그날 준비로 되돌릴 수 없어요.") },
 ]);
 
 function readSeenFlag(storage) {
@@ -32,7 +34,7 @@ function writeSeenFlag(storage) {
 }
 
 export class OnboardingGuide {
-  constructor({ root, overlay, list, closeButton, storage = null }) {
+  constructor({ root, overlay, list, closeButton, storage = null, skipHintsButton = null, onSkipHints = () => undefined }) {
     for (const [field, value] of Object.entries({ root, overlay, list, closeButton })) {
       if (!value) throw new TypeError(`OnboardingGuide ${field} 요소가 필요합니다.`);
     }
@@ -41,6 +43,9 @@ export class OnboardingGuide {
     this.list = list;
     this.closeButton = closeButton;
     this.storage = storage;
+    // "안내 없이 시작": 이 창을 닫으면서 첫날 화살표 힌트도 끈다(설정에서 다시 켤 수 있다).
+    this.skipHintsButton = skipHintsButton;
+    this.onSkipHints = onSkipHints;
     this.focusManager = new FocusManager({
       root,
       container: overlay,
@@ -68,8 +73,13 @@ export class OnboardingGuide {
     this.#publishModalContextChange(true);
     this.focusManager.activate({ initialFocus: this.closeButton });
     return new Promise((resolve) => {
+      const onSkip = () => {
+        this.onSkipHints();
+        onClose();
+      };
       const onClose = () => {
         this.closeButton.removeEventListener("click", onClose);
+        this.skipHintsButton?.removeEventListener("click", onSkip);
         this.overlay.classList.add("hidden");
         this.overlay.setAttribute("aria-hidden", "true");
         this.root.documentElement.dataset.modalOpen = "closed";
@@ -79,6 +89,7 @@ export class OnboardingGuide {
         resolve();
       };
       this.closeButton.addEventListener("click", onClose);
+      this.skipHintsButton?.addEventListener("click", onSkip);
     });
   }
 
