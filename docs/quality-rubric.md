@@ -129,3 +129,15 @@ Known gaps for round 4: serve popups (+price, tip, perfect line) overlap the gue
 Average 3.47 to 3.50, 3.63 once feat/r2-growth is merged.
 
 Open: the order-failure VFX sheet (assets/generated/vfx/order-failure.png) has blurred first and last frames that show as a grey blob. Fixing it means a new image, which goes through the same asset review gate as r2-growth.
+
+### Round 5 result (2026-12-12, feat/quality-r1 after merging r5-craft and r5-ui)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 5 | 3 | 4 | Ingredients drop into a drawn pot, a timing track marks the good, perfect and burnt windows, result cards for each outcome; the world hearth steams and shows a timing bar; storage shows stock and a low-stock badge; bought and delivered ingredients fly into storage |
+| 10 | 3.5 | 4 | Pick cards deal in with rarity glow, show live family set progress and owned cards, and the chosen one flies into the HUD relic bar |
+| 12 | 3.5 | 4 | The empty lower side panel now holds today's ledger (revenue vs break-even, plates, reputation, missed guests); both languages fit at 1080p |
+
+Average 3.50 to 3.63, 3.75 once feat/r2-growth is merged.
+
+Left for later: the panel backdrop dims the world hearth in the hearth shot; the English treasure chip "Salty ingredients" wraps to two lines.
