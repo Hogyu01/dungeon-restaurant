@@ -17,6 +17,7 @@ import {
   rogueliteRecordForNewRun,
 } from "../domain/roguelite.js";
 import { bestRoutePlan, routeFor } from "../domain/route-map.js";
+import { GUEST_KIND, REGULAR_CAST } from "../domain/guest-kinds.js";
 
 const wait = (root, ms) => new Promise((resolve) => root.defaultView.setTimeout(resolve, ms));
 
@@ -32,6 +33,57 @@ export async function runStoreShowcase({ root, app, scene = "service" }) {
   // The capture tool reads this to say why a shot looks wrong.
   root.body.dataset.storeShowcase = JSON.stringify(result);
   return result;
+}
+
+// The service shot should show the guests a player meets from day 3 on. A new game starts on
+// day 1, which only has plain guests and one pair, so give some of today's solo guests the
+// kinds a later day brings. Service state is never saved, so this lasts for this shot only.
+const SHOWCASE_KIND_ORDER = Object.freeze([GUEST_KIND.REGULAR, GUEST_KIND.CRITIC, GUEST_KIND.HURRIED, GUEST_KIND.NORMAL]);
+
+function dressShowcaseGuests(app) {
+  const snapshot = app.store.getSnapshot();
+  const plans = snapshot.service?.plans ?? [];
+  let soloIndex = 0;
+  let dressed = 0;
+  const nextPlans = plans.map((plan) => {
+    if (plan.partyId || (plan.guestKind ?? GUEST_KIND.NORMAL) !== GUEST_KIND.NORMAL) return plan;
+    const kind = SHOWCASE_KIND_ORDER[soloIndex % SHOWCASE_KIND_ORDER.length];
+    soloIndex += 1;
+    if (kind === GUEST_KIND.NORMAL) return plan;
+    dressed += 1;
+    if (kind !== GUEST_KIND.REGULAR) return { ...plan, guestKind: kind };
+    return {
+      ...plan,
+      guestKind: kind,
+      regularId: REGULAR_CAST[dressed % REGULAR_CAST.length].regularId,
+      favoriteRecipeId: plan.recipePreference[0],
+    };
+  });
+  if (dressed === 0) return 0;
+  app.store.commit(
+    { ...snapshot, service: { ...snapshot.service, plans: nextPlans } },
+    { commandId: "qa.store-showcase.guest-kinds", expectedRevision: app.store.revision },
+  );
+  return dressed;
+}
+
+const SEATED_STATES = new Set(["SEATED", "ORDERING", "MEAL_REACTION"]);
+
+function seatedCount(app) {
+  return (app.store.getSnapshot().service?.guests ?? [])
+    .filter((guest) => guest.seatId && SEATED_STATES.has(guest.state)).length;
+}
+
+async function fillRoom(root, app, target) {
+  const loop = app.simulationLoop;
+  if (!loop?.fastForwardTo) return seatedCount(app);
+  for (let step = 0; step < 180 && seatedCount(app) < target; step += 1) {
+    if (app.store.runtimePhase !== "SERVICE") break;
+    await loop.fastForwardTo(loop.clock.simulationTimeMs + 500);
+    await wait(root, 80);
+  }
+  await wait(root, 2_500);
+  return seatedCount(app);
 }
 
 async function setUpScene({ root, app, scene }) {
@@ -108,6 +160,7 @@ async function setUpScene({ root, app, scene }) {
   await wait(root, 60);
   const serviceStarted = click(root, '[data-board-action="service-start"]');
   await wait(root, 60);
+  const dressedGuests = scene === "service" && serviceStarted ? dressShowcaseGuests(app) : 0;
   app.hub.closePanel({ returnFocus: false });
 
   // The camera follows the cook, so step into the dining room among the seats first; the
@@ -120,6 +173,9 @@ async function setUpScene({ root, app, scene }) {
     app.hub.setPlayerPosition(x, y);
     await wait(root, 300);
   }
+  // The software renderer used for captures runs the day slowly, so skip ahead half a second at a
+  // time until several guests are seated at once, then give their arrival lines a moment.
+  const seatedGuests = scene === "service" ? await fillRoom(root, app, 4) : null;
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   for (let waited = 0; waited < 60_000; waited += 500) {
@@ -137,6 +193,8 @@ async function setUpScene({ root, app, scene }) {
     cashAfterBuying,
     menuConfirmed,
     serviceStarted,
+    dressedGuests,
+    seatedGuests,
     simulationTimeMs: app.simulationLoop?.clock.simulationTimeMs ?? null,
     loopRunning: app.simulationLoop?.running ?? null,
     clockPaused: app.simulationLoop?.clock.paused ?? null,
