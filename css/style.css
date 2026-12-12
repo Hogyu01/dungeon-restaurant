@@ -1145,6 +1145,20 @@ input[type="range"] {
   to { opacity: 1; }
 }
 
+/* 작업 설비(화로·창고·배식대) 창: 일하는 방이 창 둘레로 보이도록 배경은 옅게 깔고 가장자리만 살짝
+   어둡게 한다. 창은 짙은 테두리와 그림자로 방 위에 떠 있게 읽힌다. 게시판처럼 계획만 하는 창은 위의 짙은 배경 그대로. */
+.panel-overlay[data-semantic="stove"],
+.panel-overlay[data-semantic="storage"],
+.panel-overlay[data-semantic="counter"] {
+  background: radial-gradient(ellipse at center, rgba(14, 10, 8, 0.12) 45%, rgba(6, 4, 4, 0.5) 100%);
+}
+
+.panel-overlay[data-semantic="stove"] .panel,
+.panel-overlay[data-semantic="storage"] .panel,
+.panel-overlay[data-semantic="counter"] .panel {
+  box-shadow: 0 0 0 3px rgba(6, 4, 4, 0.55), 0 18px 44px rgba(0, 0, 0, 0.8), 0 0 90px rgba(0, 0, 0, 0.45);
+}
+
 .panel {
   width: 80%;
   max-width: 420px;
@@ -1949,6 +1963,12 @@ input[type="range"] {
   width: min(1120px, 94vw);
   max-height: min(940px, calc(100vh - 40px));
   padding: 14px 26px 22px;
+}
+
+/* 카드·유물 고르기는 1080p에서 넓게 펼쳐, 조건부 효과 칩("짠 재료: 재료값 -15%")도 영어·한국어 모두 한 줄에 든다.
+   창이 좁으면 94vw로 줄고, 그때만 조건부 칩이 줄을 바꾼다. */
+#upgrade-overlay .credits-panel {
+  width: min(1440px, 94vw);
 }
 
 #upgrade-overlay .credits-panel h2,

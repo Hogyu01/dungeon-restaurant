@@ -14,6 +14,7 @@
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // &daylight=<0..1|morning|afternoon|evening|night> holds the room's time-of-day light there (presentation only,
 // the service clock runs as usual); without it the light follows the clock (planning is morning).
+// &failFx=<ms> (with scene=service) holds an order-failure presentation over a waiting guest that many ms in.
 // &stand=fireplace puts the cook in front of the dining-room fireplace once the room has filled.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
@@ -271,7 +272,9 @@ async function setUpScene({ root, app, scene }) {
   // time until several guests are seated at once, then give their arrival lines a moment.
   // A guest-life moment needs an order with patience left after the cook, so it cooks for the first guest.
   const lifeFirst = scene === "hearth" && ["favorite", "leave"].includes(searchParam(root, "life"));
-  const seatedGuests = room ? await fillRoom(root, app, lifeFirst ? 1 : 4) : null;
+  // The order-failure shot also takes the first guest, before a long skip ahead runs other orders out.
+  const failFirst = scene === "service" && searchParam(root, "failFx") !== null;
+  const seatedGuests = room ? await fillRoom(root, app, lifeFirst || failFirst ? 1 : 4) : null;
   // &stand=fireplace moves the cook in front of the dining-room fireplace (lighting QA: its warm light on a character).
   if (room && searchParam(root, "stand") === "fireplace") {
     for (const [tx, ty] of [[21, 4.7], [21, 5.2], [20.5, 5.6], [21, 6]]) {
@@ -286,8 +289,8 @@ async function setUpScene({ root, app, scene }) {
   }
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
-  // The hearth only needs one order to cook.
-  const ordersWanted = scene === "hearth" ? 1 : 3;
+  // The hearth only needs one order to cook, and the order-failure shot one waiting guest.
+  const ordersWanted = scene === "hearth" || failFirst ? 1 : 3;
   for (let waited = 0; waited < 60_000; waited += 500) {
     if (Number(root.querySelector("#hud-order-count")?.textContent) >= ordersWanted) break;
     await wait(root, 500);
@@ -297,6 +300,7 @@ async function setUpScene({ root, app, scene }) {
   const lifeMoment = scene === "hearth" ? searchParam(root, "life") : null;
   const life = lifeMoment ? await showLifeMoment({ root, app, moment: lifeMoment }) : null;
   const servedGuestId = scene === "serve" ? scheduleShowcaseSale(root, app) : null;
+  const failure = scene === "service" && searchParam(root, "failFx") !== null ? await showOrderFailure({ root, app }) : null;
   // &juiceAfter=<ms> waits that long after the sale before reporting ready, so a capture shows what
   // follows the popups (the guest's reaction line coming back).
   const juiceAfter = Number(new URL(root.defaultView.location.href).searchParams.get("juiceAfter") ?? 0);
@@ -306,6 +310,7 @@ async function setUpScene({ root, app, scene }) {
     cook,
     life,
     servedGuestId,
+    failure,
     phase: app.store.runtimePhase,
     boughtDecor,
     cashAfterBuying,
@@ -483,6 +488,25 @@ async function showLifeMoment({ root, app, moment }) {
   await waitTicks(ticks);
   app.hub.stop();
   return result;
+}
+
+// &failFx=<ms> (QA only, with scene=service): plays the order-failure presentation (the same call a timeout makes:
+// dark cloud with an X, red puff, broken plate shards, the angry reputation line) over a seated guest who is
+// waiting for food, then holds the clock that many ms in so the capture shows it mid-way. Presentation only:
+// the order stays in the state.
+async function showOrderFailure({ root, app }) {
+  const loop = app.simulationLoop;
+  const snapshot = app.store.getSnapshot();
+  const seatPoints = app.hub.mapDefinition?.navigation?.seatPoints ?? [];
+  const order = (snapshot.service?.orders ?? []).find((candidate) => candidate.state === "ACTIVE");
+  const guest = (snapshot.service?.guests ?? []).find((candidate) => candidate.guestId === order?.guestId);
+  const seat = seatPoints.find((point) => point.seatId === guest?.seatId);
+  if (!loop || !order || !seat) return { ok: false };
+  const atMs = Math.max(0, Number(searchParam(root, "failFx")) || 0);
+  loop.clock.pause();
+  app.presentOrderFailure({ guestId: guest.guestId, reputationDelta: -2 }, loop.clock.simulationTimeMs - atMs, navigationPointToWorld(seat));
+  await wait(root, 400);
+  return { ok: true, guestId: guest.guestId, atMs };
 }
 
 // Buys the first ingredient on the market so its icons fly into the storage row.

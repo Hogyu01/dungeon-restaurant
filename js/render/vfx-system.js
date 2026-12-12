@@ -42,10 +42,11 @@ export class VfxSystem {
    * - "plate": 손님이 받은 요리(recipeId 그림)가 말풍선 자리에서 톡 튀어 탁자로 내려앉는다.
    * - "flash": 완벽 조리 — 하얀 빛이 잠깐 번진다.
    * - "burst": 팁 — 주황 빛살이 작게 터진다.
+   * - "puff": 주문 실패 — 붉은 연기가 퍼지고 깨진 접시 조각이 튄다.
    * 모양 계산은 renderer가 하고, 여기서는 시작·만료만 simulationTimeMs로 관리한다.
    */
   spawnShape({ shape, x, y, atMs, durationMs = 560, color = 0xffffff, recipeId = null }) {
-    if (!["plate", "flash", "burst"].includes(shape)) return null;
+    if (!["plate", "flash", "burst", "puff"].includes(shape)) return null;
     const instanceId = `vfx:${this._nextInstanceId++}`;
     this._active.push({ instanceId, kind: "shape", shape, color, recipeId, x, y, startedAtMs: atMs, durationMs });
     return instanceId;
@@ -98,6 +99,7 @@ export class VfxSystem {
         x: entry.x,
         y: entry.y,
         anchor: entry.anchor,
+        progress: Math.min(1, elapsedMs / entry.durationMs),
         frame: { x: column * frameWidth, y: row * frameHeight, width: frameWidth, height: frameHeight },
       };
     });
