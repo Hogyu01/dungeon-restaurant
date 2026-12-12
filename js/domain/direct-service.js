@@ -1031,7 +1031,9 @@ export function planMatchingSale(context, payload, configuration = {}) {
   if (!ids.ok) return ids;
   const priorSameRecipeSalesToday = context.sales.sales
     .filter((sale) => sale.recipeId === target.plan.order.recipeId).length;
-  // 카드·유물의 판매 조건(재료 맛, 요리별 첫 접시, 하루 몇 번째 접시, 조리 판정, 빚·연체)까지 더한 이번 접시 효과.
+  // 동네 인심(어제 손님을 놓쳤으면 오늘 첫 접시 값 +, catch-up.js)과 도전 판매 규칙도 이 접시에만 붙는다.
+  const saleRules = saleRulesForPlate(context, config, timingCook.judgment);
+  // 카드·유물의 판매 조건(재료 맛, 요리별 첫 접시, 하루 몇 번째 접시, 조리 판정, 빚·연체, 동네 인심, 길드 몫)까지 더한 이번 접시 효과.
   const runEffects = saleRunUpgradeEffects(context.extensions, {
     day: context.campaign.day,
     recipe: getRecipeDefinition(context.recipes, target.plan.order.recipeId),
@@ -1040,6 +1042,8 @@ export function planMatchingSale(context, payload, configuration = {}) {
     cookJudgment: timingCook.judgment,
     debtG: context.economy.debtG,
     arrearsG: context.economy.arrearsG,
+    catchUpActive: catchUpForCampaign(context.campaign, context.extensions).active,
+    guildLevied: saleRules.levyBp < 0,
   });
   // 손님 종류(바쁜 모험가의 팁, 평론가의 완벽 조리 값, guest-kinds.js)는 이 판매에만 붙는다.
   const guestAdjustment = guestKindSaleAdjustment({
@@ -1047,8 +1051,6 @@ export function planMatchingSale(context, payload, configuration = {}) {
     recipeId: target.plan.order.recipeId,
     cookJudgment: timingCook.judgment,
   });
-  // 동네 인심(어제 손님을 놓쳤으면 오늘 첫 접시 값 +, catch-up.js)과 도전 판매 규칙도 이 접시에만 붙는다.
-  const saleRules = saleRulesForPlate(context, config, timingCook.judgment);
   const extraPriceBp = guestAdjustment.salePriceBonusBp + saleRules.totalBp;
   const upgradeEffects = extraPriceBp === 0 ? runEffects : {
     ...runEffects,

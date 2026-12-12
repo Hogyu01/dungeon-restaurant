@@ -15,6 +15,8 @@ import {
   registerRunUpgradeSystem,
   RUN_UPGRADE_CATALOG,
   RUN_UPGRADE_NAMESPACE,
+  CORE_COMMON_IDS,
+  runCommonPool,
   validateRunUpgradeState,
 } from "../js/domain/run-upgrades.js";
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
@@ -137,6 +139,30 @@ await check("command-path", "준비 단계에서 제시된 카드만 하루 한 
   assert(!again.ok && again.code === "RUN_UPGRADE_ALREADY_PICKED", `같은 날 두 번 골랐습니다: ${again.code}`);
   assert(!projectRunUpgrades(store.getSnapshot()).pendingPick, "고른 뒤에도 카드 창이 남아 있습니다.");
   return { picked: picks[0].cardId };
+});
+
+await check("run-common-pool", "판마다 일반 카드 12장 묶음: 핵심 5장은 늘, 곁들이는 판마다 달라지고 모든 일반 카드가 어느 판엔 나온다", () => {
+  const commons = RUN_UPGRADE_CATALOG.filter((card) => card.rarity === "common").map((card) => card.cardId);
+  const seen = new Set();
+  const pools = new Set();
+  for (let seed = 0; seed < 60; seed += 1) {
+    const id = `campaign.qa-pool-${seed}`;
+    const pool = runCommonPool(id);
+    assert(JSON.stringify(pool) === JSON.stringify(runCommonPool(id)), `${id} 묶음이 매번 다릅니다.`);
+    assert(pool.length === 12 && new Set(pool).size === 12, `${id} 묶음이 12장이 아닙니다: ${pool.length}`);
+    assert(CORE_COMMON_IDS.every((core) => pool.includes(core)), `${id} 묶음에 핵심 카드가 빠졌습니다.`);
+    for (let day = 2; day <= 14; day += 1) {
+      for (const offered of offerRunUpgrades({ campaignId: id, day, state: { picks: [] } })) {
+        assert(pool.includes(offered), `${id} ${day}일차에 묶음 밖 카드 ${offered}가 나왔습니다.`);
+      }
+    }
+    pool.forEach((cardId) => seen.add(cardId));
+    pools.add(pool.slice(CORE_COMMON_IDS.length).sort().join(","));
+  }
+  const unseen = commons.filter((cardId) => !seen.has(cardId));
+  assert(unseen.length === 0, `60판 동안 한 번도 안 나온 일반 카드: ${unseen.join(", ")}`);
+  assert(pools.size >= 30, `곁들이 묶음 종류가 너무 적습니다: ${pools.size}/60`);
+  return { commons: commons.length, distinctPools: pools.size };
 });
 
 for (const result of results) {

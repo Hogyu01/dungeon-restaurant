@@ -1,6 +1,8 @@
 import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
+import { getRouteNodeType } from "./route-map.js";
 import {
+  getIncident,
   hash32,
   incidentEffectsForDay,
   routeEffectsForDayFromExtensions,
@@ -179,6 +181,82 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
       effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 1_000 }],
     }],
     maxStacks: 2,
+  },
+  // --- 일반 카드 3차(2026-12-12): 지도 칸 위험, 하루 접시 순서, 버섯·허브, 동네 인심, 판 내내 남는 갈림길과 엮인다.
+  {
+    cardId: "card.quiet_corner",
+    displayName: "조용한 구석자리",
+    description: "조용한 날(위험 0: 평범한 영업·장날·정비·보물 상자)에 손님이 4초 더 기다려 줘요. 동네 인심과 같은 날 붙어요.",
+    rarity: "common",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{ label: "조용한 날", when: { routeRiskAtMost: 0 }, effects: [{ type: E.PATIENCE_BONUS_MS, value: 4_000 }] }],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.rope_line",
+    displayName: "줄 안내 밧줄",
+    description: "북적이는 날(위험 2 이상: 축제·평론가·연회·결산)에 손님이 4초 더 기다려 줘요.",
+    rarity: "common",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{ label: "북적이는 날", when: { routeRiskAtLeast: 2 }, effects: [{ type: E.PATIENCE_BONUS_MS, value: 4_000 }] }],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.mise_en_place",
+    displayName: "밑준비",
+    description: "매일 처음 4접시는 요리 품질 +12.",
+    rarity: "common",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [{ label: "하루 첫 4접시", when: { saleIndexBelow: 4 }, effects: [{ type: E.DISH_QUALITY_BONUS, value: 12 }] }],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.forager_basket",
+    displayName: "채집 바구니",
+    description: "버섯·허브(동굴 버섯·별빛 허브)가 든 요리 값 +3%, 그 재료 시장값 -8%.",
+    rarity: "common",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [
+      { label: "버섯·허브 요리", when: { dishIngredients: ["ingredient.cave_mushroom", "ingredient.glow_herb"] },
+        effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 300 }] },
+      { label: "버섯·허브 재료", when: { marketIngredients: ["ingredient.cave_mushroom", "ingredient.glow_herb"] },
+        effects: [{ type: E.MARKET_PRICE_BONUS_BP, value: -800 }] },
+    ],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.goodwill_jar",
+    displayName: "인심 저금통",
+    description: "동네 인심이 붙은 날은 모든 접시 값 +6% (인심의 첫 8접시 값과 따로 더해져요).",
+    rarity: "common",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{ label: "동네 인심 날", when: { catchUpToday: true }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 600 }] }],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.night_ledger",
+    displayName: "야간 장부",
+    description: "하루 9번째 접시부터 값 +6%. 도전 단계의 길드 몫을 조금 메워요.",
+    rarity: "common",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{ label: "9번째 접시부터", when: { saleIndexAtLeast: 8 }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 600 }] }],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.signed_contract",
+    displayName: "도장 찍힌 계약서",
+    description: "판 끝까지 남는 갈림길 선택을 하나 고를 때마다 판매가 +1.5% (최대 3번).",
+    rarity: "common",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{ label: "남는 갈림길마다", per: { lastingIncidents: true }, cap: 3, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 150 }] }],
+    maxStacks: 1,
   },
   // --- 유물: 한 판에 1장씩. 명성 해금 트랙(roguelite.js)이 이번 판 풀에 넣는다.
   {
@@ -544,6 +622,108 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
     }],
     maxStacks: 1,
   },
+  // --- 유물 3차(2026-12-12): 한 계열에 몰아 담기(문장 셋), 동네 인심·길드 몫·빚·지도 위험과 엮이는 유물.
+  {
+    cardId: "relic.hall_crest",
+    displayName: "홀 문장 깃발",
+    description: "홀 점수가 5점 이상이고 다른 두 계열보다 높으면 손님 +1명, 인내심 +3초.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{ label: "홀이 앞설 때", when: { tagLeads: { tag: "hall", points: 5 } },
+      effects: [{ type: E.GUEST_COUNT_BONUS, value: 1 }, { type: E.PATIENCE_BONUS_MS, value: 3_000 }] }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.kitchen_crest",
+    displayName: "주방 문장 앞치마",
+    description: "주방 점수가 5점 이상이고 다른 두 계열보다 높으면 완벽 조리 값 +8%, 타이밍 구간 +0.04초.",
+    rarity: "rare",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [{ label: "주방이 앞설 때", when: { tagLeads: { tag: "kitchen", points: 5 } },
+      effects: [{ type: E.PERFECT_COOK_PRICE_BONUS_BP, value: 800 }, { type: E.TIMING_WINDOW_BONUS_MS, value: 40 }] }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.ledger_crest",
+    displayName: "장부 문장 인장",
+    description: "장부 점수가 5점 이상이고 다른 두 계열보다 높으면 판매가 +5%.",
+    rarity: "rare",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{ label: "장부가 앞설 때", when: { tagLeads: { tag: "ledger", points: 5 } },
+      effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 500 }] }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.neighbor_pot",
+    displayName: "이웃의 냄비",
+    description: "조용한 날 인내심 +2초. 동네 인심이 붙은 날은 모든 접시 값 +8%, 판매마다 평판 +1.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [
+      { label: "조용한 날", when: { routeRiskAtMost: 0 }, effects: [{ type: E.PATIENCE_BONUS_MS, value: 2_000 }] },
+      { label: "동네 인심 날", when: { catchUpToday: true },
+        effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 800 }, { type: E.SALE_REPUTATION_BONUS, value: 1 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.guild_charter",
+    displayName: "길드 면허장",
+    description: "하루 9번째 접시부터 값 +4%. 그 접시에 도전 단계의 길드 몫이 붙으면 7% 더.",
+    rarity: "rare",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [
+      { label: "9번째 접시부터", when: { saleIndexAtLeast: 8 }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 400 }] },
+      { label: "길드 몫 접시", when: { guildLevied: true }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 700 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.trophy_wall",
+    displayName: "전리품 벽",
+    description: "축제·평론가·연회·결산 칸을 지날 때마다 인내심 +1초(최대 6초). 북적이는 날(위험 2 이상)은 판매가 +3%.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [
+      { label: "지난 북적이는 날마다", per: { routeTaken: ["festival", "critic", "elite", "boss"] }, cap: 6,
+        effects: [{ type: E.PATIENCE_BONUS_MS, value: 1_000 }] },
+      { label: "북적이는 날", when: { routeRiskAtLeast: 2 }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 300 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.debtors_gambit",
+    displayName: "빚쟁이의 배짱",
+    description: "빚이 2000G 이상 남아 있으면 판매가 +8%. 빚이 2000G 밑으로 내려가면 판매가 -4%. 빚을 언제 갚을지가 승부예요.",
+    rarity: "legendary",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [
+      { label: "빚 2000G 이상", when: { debtAtLeast: 2_000 }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 800 }] },
+      { label: "빚 2000G 밑", when: { debtBelow: 2_000 }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: -400 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.ember_hearth",
+    displayName: "잔불 화덕",
+    description: "조용한 날(위험 0) 요리 품질 +12, 완벽 조리 값 +12%. 대신 북적이는 날(위험 2 이상)은 인내심 -4초.",
+    rarity: "legendary",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [
+      { label: "조용한 날", when: { routeRiskAtMost: 0 },
+        effects: [{ type: E.DISH_QUALITY_BONUS, value: 12 }, { type: E.PERFECT_COOK_PRICE_BONUS_BP, value: 1_200 }] },
+      { label: "북적이는 날", when: { routeRiskAtLeast: 2 }, effects: [{ type: E.PATIENCE_BONUS_MS, value: -4_000 }] },
+    ],
+    maxStacks: 1,
+  },
 ]);
 
 /**
@@ -711,12 +891,18 @@ export function activeSetBonuses(stacks, points = countTagPoints(stacks)) {
  * per를 주면 효과에 개수(계열 점수, 지난 지도 칸 수, 겪은 사건 수, 가진 유물 수)를 곱한다(every개마다 1번, cap까지).
  * 일반 카드를 여러 장 가지면 장수만큼 곱한다.
  */
-export const HOOK_DAY_KEYS = Object.freeze(["routeTypes", "dayAtLeast", "dayAtMost", "tagPointsAtLeast", "incidentToday"]);
+export const HOOK_DAY_KEYS = Object.freeze([
+  "routeTypes", "dayAtLeast", "dayAtMost", "tagPointsAtLeast", "incidentToday",
+  // 3차: 오늘 칸의 위험 눈금(0~3), 한 계열이 다른 두 계열보다 앞서 있는가.
+  "routeRiskAtLeast", "routeRiskAtMost", "tagLeads",
+]);
 export const HOOK_SALE_KEYS = Object.freeze([
   "dishIngredients", "firstOfRecipe", "judgment", "debtAtLeast", "debtCleared", "inArrears", "saleIndexBelow",
+  // 3차: 오늘 몇 번째 접시부터, 빚이 얼마 밑인가, 오늘 동네 인심이 붙었나(catch-up.js), 이 접시에 길드 몫이 붙나(challenge.js).
+  "saleIndexAtLeast", "debtBelow", "catchUpToday", "guildLevied",
 ]);
 export const HOOK_MARKET_KEYS = Object.freeze(["marketIngredients"]);
-export const HOOK_PER_KEYS = Object.freeze(["tagPoints", "routeTaken", "incidentsTaken", "relicsOwned"]);
+export const HOOK_PER_KEYS = Object.freeze(["tagPoints", "routeTaken", "incidentsTaken", "relicsOwned", "lastingIncidents"]);
 /** 판매·시장 범위 hook이 바꿀 수 있는 필드. */
 export const HOOK_SALE_FIELDS = Object.freeze([
   "salePriceBonusBp", "dishQualityBonus", "perfectCookPriceBonusBp", "repeatSalePriceBonusBp",
@@ -740,11 +926,16 @@ function runContext(extensions, day) {
     ? rogue.routePicks.filter((entry) => entry?.day <= day) : [];
   const incidents = knownDay && Array.isArray(rogue.incidents)
     ? rogue.incidents.filter((entry) => entry?.day <= day) : [];
+  const todayRouteType = routePicks.find((entry) => entry.day === day)?.type ?? null;
   return {
     day: knownDay ? day : null,
     stacks,
     tagPoints: countTagPoints(stacks),
-    todayRouteType: routePicks.find((entry) => entry.day === day)?.type ?? null,
+    todayRouteType,
+    // 오늘 칸의 위험 눈금. 칸을 고르지 않은 날(1일차, 예전 저장)은 null이라 위험 조건이 맞지 않는다.
+    todayRouteRisk: todayRouteType ? getRouteNodeType(todayRouteType)?.risk ?? null : null,
+    lastingIncidents: incidents.filter((entry) =>
+      getIncident(entry?.incidentId)?.options.find((option) => option.optionId === entry.optionId)?.lastingEffects).length,
     routePicks,
     incidents,
     relicsOwned: RELIC_IDS.filter((id) => stacks[id] > 0).length,
@@ -758,7 +949,16 @@ function dayConditionHolds(when, ctx) {
   if (when.dayAtMost !== undefined && !(ctx.day !== null && ctx.day <= when.dayAtMost)) return false;
   if (when.tagPointsAtLeast && (ctx.tagPoints[when.tagPointsAtLeast.tag] ?? 0) < when.tagPointsAtLeast.points) return false;
   if (when.incidentToday && !ctx.incidents.some((entry) => entry.day === ctx.day)) return false;
+  if (when.routeRiskAtLeast !== undefined && !(ctx.todayRouteRisk !== null && ctx.todayRouteRisk >= when.routeRiskAtLeast)) return false;
+  if (when.routeRiskAtMost !== undefined && !(ctx.todayRouteRisk !== null && ctx.todayRouteRisk <= when.routeRiskAtMost)) return false;
+  if (when.tagLeads && !tagLeads(ctx.tagPoints, when.tagLeads)) return false;
   return true;
+}
+
+/** 한 계열에 몰아 담았는가: 그 계열 점수가 points 이상이고 다른 두 계열보다 각각 높다. */
+export function tagLeads(points, { tag, points: minimum = 0 }) {
+  const own = points[tag] ?? 0;
+  return own >= minimum && Object.entries(points).every(([other, value]) => other === tag || own > value);
 }
 
 function saleConditionHolds(when, sale) {
@@ -773,6 +973,10 @@ function saleConditionHolds(when, sale) {
   if (when.debtCleared && (sale.debtG ?? 1) !== 0) return false;
   if (when.inArrears && !((sale.arrearsG ?? 0) > 0)) return false;
   if (when.saleIndexBelow !== undefined && !((sale.saleIndexToday ?? Infinity) < when.saleIndexBelow)) return false;
+  if (when.saleIndexAtLeast !== undefined && !((sale.saleIndexToday ?? -1) >= when.saleIndexAtLeast)) return false;
+  if (when.debtBelow !== undefined && !((sale.debtG ?? Infinity) < when.debtBelow)) return false;
+  if (when.catchUpToday && !sale.catchUpActive) return false;
+  if (when.guildLevied && !sale.guildLevied) return false;
   return true;
 }
 
@@ -784,6 +988,7 @@ function hookMultiplier(hook, ctx) {
   else if (per.routeTaken) count = ctx.routePicks.filter((entry) => per.routeTaken.includes(entry.type)).length;
   else if (per.incidentsTaken) count = ctx.incidents.length;
   else if (per.relicsOwned) count = ctx.relicsOwned;
+  else if (per.lastingIncidents) count = ctx.lastingIncidents;
   if (Number.isSafeInteger(hook.every) && hook.every > 1) count = Math.floor(count / hook.every);
   return Number.isSafeInteger(hook.cap) ? Math.min(hook.cap, count) : count;
 }
@@ -843,7 +1048,7 @@ export function aggregateRunUpgradeEffects(extensions, { day = null } = {}) {
 
 /**
  * 이번 판매 한 접시에 적용되는 효과: 하루 합계 + 판매 범위 hook.
- * sale = { recipe, priorSameRecipeSalesToday, saleIndexToday, cookJudgment, debtG, arrearsG }
+ * sale = { recipe, priorSameRecipeSalesToday, saleIndexToday, cookJudgment, debtG, arrearsG, catchUpActive, guildLevied }
  */
 export function saleRunUpgradeEffects(extensions, { day, ...sale } = {}) {
   const { total, ctx } = aggregateWithContext(extensions, day);
@@ -897,8 +1102,30 @@ function shuffled(ids, seedText) {
 }
 
 /**
+ * 이번 판의 일반 카드 묶음(Slay the Spire의 "이번 판에 나올 수 있는 카드"). 처음 다섯 장(간판·보리차·무쇠 팬·단골 메뉴판·
+ * 주방장의 자존심)은 늘 들어가고, 나머지 일반 카드는 계열마다 정해진 수만 campaignId 해시로 뽑는다.
+ * 그래서 판마다 곁들이 카드가 달라지고(이번 판은 채집 바구니·야간 장부, 다음 판은 문간 인사·도매 주문서…),
+ * 카드가 늘어도 한 판에 나오는 일반 카드 수(12장)는 그대로라 핵심 카드가 묻히지 않는다.
+ * 저장하지 않고 매번 다시 계산한다(지도·사건 순서와 같은 방식).
+ */
+export const CORE_COMMON_IDS = Object.freeze([
+  "card.signboard", "card.warm_tea", "card.seasoned_pan", "card.regular_menu", "card.chef_pride",
+]);
+export const RUN_COMMON_SLOTS = Object.freeze({ hall: 2, kitchen: 2, ledger: 3 });
+
+export function runCommonPool(campaignId) {
+  const pool = [...CORE_COMMON_IDS];
+  const extras = RUN_UPGRADE_CATALOG.filter((card) => card.rarity === "common" && !CORE_COMMON_IDS.includes(card.cardId));
+  for (const [tag, slots] of Object.entries(RUN_COMMON_SLOTS)) {
+    const candidates = extras.filter((card) => card.tags[0] === tag).map((card) => card.cardId);
+    pool.push(...shuffled(candidates, `${campaignId}:common-pool:${tag}`).slice(0, slots));
+  }
+  return pool;
+}
+
+/**
  * 이 날 제시되는 카드. 최대 3장.
- * - 평소: 쌓을 수 있는 한도가 남은 일반 카드 중에서(예전과 같은 순서, 같은 결과).
+ * - 평소: 이번 판 일반 카드 묶음(runCommonPool) 중 쌓을 수 있는 한도가 남은 카드에서.
  * - 보물 상자 날(4·8·12일)과 어제 엘리트 칸을 지난 날(relicDay): 이번 판 유물 풀에서 아직 없는 유물.
  *   전설은 8일부터. 모자라면 일반 카드로 채운다.
  * relicPool이 비어 있으면(예전 저장) 보물 상자 날도 평소와 똑같다.
@@ -906,8 +1133,9 @@ function shuffled(ids, seedText) {
 export function offerRunUpgrades({ campaignId, day, state, relicPool = [], ownedRelicIds = [], relicDay = false }) {
   if (!Number.isSafeInteger(day) || day < RUN_UPGRADE_FIRST_PICK_DAY || day > 14) return [];
   const stacks = countRunUpgradeStacks(state);
+  const runCommons = new Set(runCommonPool(campaignId));
   const commons = shuffled(RUN_UPGRADE_CATALOG
-    .filter((card) => card.rarity === "common" && stacks[card.cardId] < card.maxStacks)
+    .filter((card) => card.rarity === "common" && runCommons.has(card.cardId) && stacks[card.cardId] < card.maxStacks)
     .map((card) => card.cardId), `${campaignId}:run-upgrade:${day}`);
   if (!(isTreasureDay(day) || relicDay) || relicPool.length === 0) return commons.slice(0, RUN_UPGRADE_OFFER_SIZE);
   const owned = new Set(ownedRelicIds);

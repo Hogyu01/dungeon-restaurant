@@ -116,14 +116,18 @@ check("casual-player-can-win-but-not-always", () => {
 
 check("rush-pressures-slow-hands-more", () => {
   // 러시를 꺼서(40~70% 구간에 손님 30% = 고르게) 비교한다. 러시는 손이 느릴수록 손해가 커야 한다.
-  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  const flat = runMatrix(content, { seeds, overrides: { rush: { ...SERVICE_RUSH, guestShareBp: 3_000 } } });
+  // 러시 규칙만 재려고 동네 인심(놓친 손님을 다음 날 일부 돌려줌)과 갈림길 사건은 끄고, 시드를 24개로 잰다.
+  // 둘을 켠 채 10시드로 재면 사건이 하나만 늘어도 판마다 사건 순서가 바뀌어 부호가 뒤집혔다(docs/roguelite-plan.md 13절).
+  const seeds = Array.from({ length: 24 }, (_unused, index) => index + 1);
+  const bare = { incidents: false, catchUp: false };
+  const rushed = runMatrix(content, { seeds, overrides: bare });
+  const flat = runMatrix(content, { seeds, overrides: { ...bare, rush: { ...SERVICE_RUSH, guestShareBp: 3_000 } } });
   const cashOf = (list, skill) => {
     const picked = list.filter((row) => row.skill === skill && row.menuStrategy === "topTwo");
     return picked.reduce((sum, row) => sum + row.finalCashG, 0) / picked.length;
   };
-  const lossCasual = cashOf(flat, "casual") - cashOf(rows, "casual");
-  const lossExpert = cashOf(flat, "expert") - cashOf(rows, "expert");
+  const lossCasual = cashOf(flat, "casual") - cashOf(rushed, "casual");
+  const lossExpert = cashOf(flat, "expert") - cashOf(rushed, "expert");
   assert(lossCasual > 0, "러시가 처음 하는 사람에게 아무 부담이 없습니다.");
   assert(lossCasual > lossExpert, `러시 손해가 잘하는 사람(${Math.round(lossExpert)}G)이 더 큽니다.`);
   const signed = (loss) => `${loss > 0 ? "-" : "+"}${Math.abs(Math.round(loss))}G`;

@@ -82,22 +82,31 @@ const CARD_PRIORITY = Object.freeze({
   greedyGuests: [
     "card.signboard", "card.regular_menu", "card.chef_pride", "card.warm_tea", "card.seasoned_pan",
     "card.daily_special", "card.spice_pouch", "card.tally_sticks", "card.lantern_row", "card.prep_board", "card.bulk_order", "card.greeter",
+    // 3차 카드는 2차 뒤에.
+    "card.rope_line", "card.night_ledger", "card.mise_en_place", "card.forager_basket", "card.signed_contract", "card.quiet_corner",
+    "card.goodwill_jar",
   ],
   // 평판: 평판이 오르는 카드를 먼저.
   reputation: [
     "card.chef_pride", "card.regular_menu", "card.signboard", "card.seasoned_pan", "card.warm_tea",
     "card.greeter", "card.spice_pouch", "card.daily_special", "card.prep_board", "card.tally_sticks", "card.lantern_row", "card.bulk_order",
+    "card.quiet_corner", "card.goodwill_jar", "card.mise_en_place", "card.signed_contract", "card.forager_basket", "card.night_ledger",
+    "card.rope_line",
   ],
 });
 // 유물 순서는 "그 유물 하나를 들고 5단계를 시작했을 때 판 끝 순자산이 얼마나 느나"(익숙한·잘하는 사람 평균)로 잰 순위다.
 // 조건부 유물(지도 칸·맛·빚)은 시뮬레이션 전략이 그 조건을 노리지 않으므로 값어치가 낮게 나오는 편이다.
 // overrides.relicChoice === "value"면 고정 순서 대신 남은 날 동안의 값어치를 어림해서 고른다(비교용).
+// 3차 유물(문장 셋, 이웃의 냄비, 길드 면허장, 전리품 벽, 빚쟁이의 배짱, 잔불 화덕)도 같은 방식으로 잰 자리에 끼웠다.
 const RELIC_PRIORITY = Object.freeze([
-  "relic.demon_cleaver", "relic.golden_ladle", "relic.kings_ledger", "relic.lucky_coin", "relic.bottomless_pot",
-  "relic.dragon_ember", "relic.price_board", "relic.moneylender_seal", "relic.tasting_menu", "relic.ferment_jar",
+  "relic.demon_cleaver", "relic.golden_ladle", "relic.kings_ledger", "relic.ember_hearth", "relic.lucky_coin",
+  "relic.bottomless_pot", "relic.dragon_ember", "relic.guild_charter", "relic.debtors_gambit", "relic.price_board",
+  "relic.moneylender_seal", "relic.tasting_menu", "relic.ferment_jar",
   "relic.honey_crock", "relic.adventurer_banner", "relic.harvest_charm", "relic.haggler_scales", "relic.abacus",
-  "relic.brine_barrel", "relic.spice_rack", "relic.brass_bell", "relic.wide_awning", "relic.early_kettle",
+  "relic.brine_barrel", "relic.spice_rack", "relic.brass_bell", "relic.kitchen_crest", "relic.ledger_crest",
+  "relic.wide_awning", "relic.early_kettle",
   "relic.mercenary_tab", "relic.gilded_cloche", "relic.festival_lanterns", "relic.paid_stamp", "relic.pepper_mill",
+  "relic.trophy_wall", "relic.neighbor_pot", "relic.hall_crest",
   "relic.hourglass", "relic.tavern_songbook", "relic.gossip_jar", "relic.regulars_board", "relic.mimic_chest",
   "relic.copper_pots",
 ]);
@@ -436,6 +445,8 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         cookJudgment: judgment,
         debtG,
         arrearsG: Math.max(0, -cashG),
+        catchUpActive: catchUp.active,
+        guildLevied: challengeSaleAdjustment(challengeSale, { saleIndexToday: served, perfect: false }).levyBp < 0,
       }) : upgradeEffects;
       // 단골은 기억하는 요리(가장 잘 낸 요리)를 시키므로 받은 요리가 곧 좋아하는 요리라고 본다.
       const guestAdjustment = guestKindSaleAdjustment({

@@ -19,13 +19,13 @@ export const CHALLENGE_LEVELS = Object.freeze([
   Object.freeze({ level: 0, rule: null, changes: Object.freeze({}) }),
   Object.freeze({
     level: 1,
-    rule: "시작 빚 +600G · 9번째 접시부터 길드 몫 45%",
-    changes: Object.freeze({ startDebtDeltaG: 600, guildLevyFromPlate: 9, guildLevyBp: 4_500 }),
+    rule: "시작 빚 +650G · 9번째 접시부터 길드 몫 45%",
+    changes: Object.freeze({ startDebtDeltaG: 650, guildLevyFromPlate: 9, guildLevyBp: 4_500 }),
   }),
   Object.freeze({ level: 2, rule: "까다로운 손님: 완벽하지 않은 요리 값 -7%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -700 }) }),
-  Object.freeze({ level: 3, rule: "더 까다로운 손님: 완벽하지 않은 요리 값 -14%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -700 }) }),
+  Object.freeze({ level: 3, rule: "더 까다로운 손님: 완벽하지 않은 요리 값 -18%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -1_100 }) }),
   Object.freeze({ level: 4, rule: "시작 현금 -150G", changes: Object.freeze({ startCashDeltaG: -150 }) }),
-  Object.freeze({ level: 5, rule: "깐깐한 손님: 완벽하지 않은 요리 값 -24%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -1_000 }) }),
+  Object.freeze({ level: 5, rule: "깐깐한 손님: 완벽하지 않은 요리 값 -24%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -600 }) }),
 ]);
 
 export const MAX_CHALLENGE_LEVEL = CHALLENGE_LEVELS.length - 1;
