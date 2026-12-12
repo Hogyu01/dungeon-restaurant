@@ -7,6 +7,15 @@ import {
   createScheduledGuestPlans,
   SCHEDULED_GUEST_LIMITS,
 } from "./guest-plans.js";
+import {
+  bestDishFromGuestBook,
+  GUEST_KIND,
+  GUEST_PARTY_RULES,
+  planGuestParties,
+  readGuestBook,
+  regularArchetypeId,
+  regularIdForDay,
+} from "./guest-kinds.js";
 import { validateMenuState } from "./menu.js";
 import { validateRecipeState } from "./recipe.js";
 import { SALE_SLOT_STATE, validateSaleSlotsState } from "./sale-slots.js";
@@ -537,6 +546,7 @@ export function planScheduledGuestGeneration({
   guestArchetypes,
   configuration = {},
   upgradeGuestBonus = 0,
+  extensions = undefined,
 } = {}) {
   let config;
   try {
@@ -623,42 +633,90 @@ export function planScheduledGuestGeneration({
   const plans = [];
   const preferenceDetails = [];
   try {
-    for (let planSequence = 0; planSequence < guestCount; planSequence += 1) {
-      const bucketStart = Math.floor(planSequence * serviceDurationMs / guestCount);
-      const bucketEndExclusive = Math.floor((planSequence + 1) * serviceDurationMs / guestCount);
+    // 손님을 일행으로 묶고 종류를 정한 뒤, 도착 시각은 일행 단위로 칸을 나눠 뽑는다(guest-kinds.js).
+    // 일행은 거의 같이 들어오고(멤버 사이 0.7초), 앞 일행보다 일찍 오지는 않는다.
+    const parties = planGuestParties({
+      day: campaign.day,
+      guestCount,
+      nextInt: (bound) => registry.nextInt(DEMAND_RNG_STREAM, bound),
+    });
+    const archetypeIds = catalog.map((archetype) => archetype.guestArchetypeId);
+    const archetypeById = new Map(catalog.map((archetype) => [archetype.guestArchetypeId, archetype]));
+    const guestBookBest = bestDishFromGuestBook(readGuestBook(extensions), availableRecipeIds);
+    let regularSlot = 0;
+    let planSequence = 0;
+    let previousArrivalAtMs = 0;
+    for (let partyIndex = 0; partyIndex < parties.length; partyIndex += 1) {
+      const party = parties[partyIndex];
+      const bucketStart = Math.floor(partyIndex * serviceDurationMs / parties.length);
+      const bucketEndExclusive = Math.floor((partyIndex + 1) * serviceDurationMs / parties.length);
       const bucketWidth = bucketEndExclusive - bucketStart;
-      const arrivalAtMs = shapeArrivalForRush(
+      const partyArrivalAtMs = shapeArrivalForRush(
         bucketStart + registry.nextInt(DEMAND_RNG_STREAM, bucketWidth),
         serviceDurationMs,
       );
-
-      const archetypeIndex = weightedPickIndex(
-        registry,
-        catalog.map((archetype) => ({ archetype, weight: archetype.selectionWeight })),
-      );
-      const archetype = catalog[archetypeIndex];
-      const guestId = ids.next("guest", { day: campaign.day });
-      const entityId = ids.next("entity", { day: campaign.day });
-      const preference = createDeterministicRecipePreference({
-        registry,
-        archetype,
-        availableRecipeIds,
-        menuEntries: menu.confirmedEntries,
-        recipeDefinitions: recipes.definitions,
-      });
-      plans.push({
-        guestId,
-        entityId,
-        planSequence,
-        archetypeId: archetype.guestArchetypeId,
-        arrivalAtMs,
-        recipePreference: preference.preference,
-      });
-      preferenceDetails.push({
-        guestId,
-        archetypeId: archetype.guestArchetypeId,
-        ...preference,
-      });
+      const partyId = party.size > 1 ? `party.${campaign.day}.${partyIndex}` : null;
+      for (let member = 0; member < party.size; member += 1) {
+        const guestKind = party.kinds[member];
+        const arrivalAtMs = Math.min(serviceDurationMs - 1, Math.max(
+          previousArrivalAtMs,
+          partyArrivalAtMs + member * GUEST_PARTY_RULES.memberArrivalGapMs,
+        ));
+        previousArrivalAtMs = arrivalAtMs;
+        let regularId = null;
+        let archetype;
+        if (guestKind === GUEST_KIND.REGULAR) {
+          regularId = regularIdForDay(campaign.day, regularSlot);
+          regularSlot += 1;
+          archetype = archetypeById.get(regularArchetypeId(campaign.campaignId, regularId, archetypeIds));
+        } else {
+          const archetypeIndex = weightedPickIndex(
+            registry,
+            catalog.map((candidate) => ({ archetype: candidate, weight: candidate.selectionWeight })),
+          );
+          archetype = catalog[archetypeIndex];
+        }
+        const guestId = ids.next("guest", { day: campaign.day });
+        const entityId = ids.next("entity", { day: campaign.day });
+        const preference = createDeterministicRecipePreference({
+          registry,
+          archetype,
+          availableRecipeIds,
+          menuEntries: menu.confirmedEntries,
+          recipeDefinitions: recipes.definitions,
+        });
+        let recipePreference = preference.preference;
+        let favoriteRecipeId = null;
+        if (regularId) {
+          // 단골은 지금까지 가장 잘 낸 요리를 기억하고 먼저 찾는다. 기록이 없으면 자기 입맛 1순위.
+          const ownFavorite = [...archetype.recipePreferenceWeights]
+            .filter((entry) => availableRecipeIds.includes(entry.recipeId) && entry.weight > 0)
+            .sort((left, right) => right.weight - left.weight || compareIds(left.recipeId, right.recipeId))[0]?.recipeId;
+          favoriteRecipeId = guestBookBest ?? ownFavorite ?? recipePreference[0];
+          recipePreference = [favoriteRecipeId, ...recipePreference.filter((recipeId) => recipeId !== favoriteRecipeId)];
+        }
+        const plan = {
+          guestId,
+          entityId,
+          planSequence,
+          archetypeId: archetype.guestArchetypeId,
+          arrivalAtMs,
+          recipePreference,
+          guestKind,
+        };
+        if (partyId) plan.partyId = partyId;
+        if (regularId) {
+          plan.regularId = regularId;
+          plan.favoriteRecipeId = favoriteRecipeId;
+        }
+        plans.push(plan);
+        preferenceDetails.push({
+          guestId,
+          archetypeId: archetype.guestArchetypeId,
+          ...preference,
+        });
+        planSequence += 1;
+      }
     }
   } catch (error) {
     return failure(error.code ?? "DEMAND_PLAN_CREATION_FAILED", error.details);

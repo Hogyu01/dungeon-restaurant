@@ -1,4 +1,5 @@
 import { IdService } from "../core/ids.js";
+import { guestKindOfPlan, guestKindRules } from "./guest-kinds.js";
 import { cloneValue, freezeDeep, validationFailure, validationSuccess } from "../core/result.js";
 import { defineAtomicTransaction, isStableIdentifier } from "../core/transaction.js";
 import { validateEventState, ZERO_EVENT_MODIFIERS } from "./events.js";
@@ -298,6 +299,7 @@ export function calculateOrderPatienceMs({
   events,
   facilities,
   upgradePatienceBonusMs = 0,
+  guestPatienceDeltaMs = 0,
 } = {}) {
   const config = normalizeOrderConfiguration({
     basePatienceMs,
@@ -332,13 +334,14 @@ export function calculateOrderPatienceMs({
     }
   }
   // 갈림길 사건(골목 축제 등)은 인내심을 깎을 수 있다. 결과는 아래에서 최소~최대로 자른다.
-  if (!Number.isSafeInteger(upgradePatienceBonusMs)) {
+  if (!Number.isSafeInteger(upgradePatienceBonusMs) || !Number.isSafeInteger(guestPatienceDeltaMs)) {
     const error = new TypeError(MESSAGE_BY_CODE.INVALID_ORDER_CONFIGURATION);
     error.code = "INVALID_ORDER_CONFIGURATION";
     throw error;
   }
+  // 손님 종류(바쁜 모험가 -, 단골 + 등, guest-kinds.js)도 인내심을 바꾼다.
   const raw = BigInt(config.basePatienceMs) + BigInt(modifiers.patienceDeltaMs) + hallBonusMs +
-    BigInt(upgradePatienceBonusMs);
+    BigInt(upgradePatienceBonusMs) + BigInt(guestPatienceDeltaMs);
   const bounded = raw < BigInt(config.minimumPatienceMs)
     ? BigInt(config.minimumPatienceMs)
     : raw > BigInt(config.maximumPatienceMs)
@@ -514,6 +517,7 @@ export function planOrderCreation({
       events,
       facilities,
       upgradePatienceBonusMs: aggregateRunUpgradeEffects(extensions, { day: campaign.day }).patienceBonusMs,
+      guestPatienceDeltaMs: guestKindRules(guestKindOfPlan(scheduledPlan)).patienceDeltaMs,
     });
   } catch (error) {
     return failure(error.code ?? "INVALID_ORDER_CONFIGURATION");

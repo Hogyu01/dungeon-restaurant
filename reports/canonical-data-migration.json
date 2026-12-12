@@ -74,7 +74,7 @@
       "contentId": "content.balance",
       "schemaName": "balance-config.v1",
       "schemaVersion": 1,
-      "sha256": "e281c62b8420e4e6740d0f2bc057c859dfaa7ef9e542a50b691246a9447d8c72"
+      "sha256": "c0c46600991e2e0db8e0ee02a11c0a259f9a7518d3d7f0e39af211e9e7f1f704"
     },
     {
       "filename": "data/content-manifest.json",

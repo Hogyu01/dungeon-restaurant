@@ -262,7 +262,8 @@ async function twelveSimultaneousArrivalsUseStableUniqueSeats(harness) {
   await startService(harness);
   const before = harness.store.getSnapshot();
   harness.timerSystem.disarmGuestArrivals({ plans: before.service.plans });
-  const template = before.service.plans[0];
+  const { guestKind: _kind, partyId: _party, regularId: _regular, favoriteRecipeId: _favorite, ...template } =
+    before.service.plans[0];
   const plans = Array.from({ length: 12 }, (_unused, index) => ({
     ...template,
     guestId: `qa.simultaneous.guest.${String(index).padStart(2, "0")}`,
@@ -280,14 +281,54 @@ async function twelveSimultaneousArrivalsUseStableUniqueSeats(harness) {
   const arrivals = tick.dispatched.filter((entry) => entry.item.stableId.startsWith("guest-arrival:"));
   assert(arrivals.length === 12 && arrivals.every((entry) => entry.result.ok), "12명 동시 arrival 중 실패가 있습니다.");
   const guests = harness.store.getSnapshot().service.guests;
-  const expectedSeats = [...harness.map.navigation.seatPoints]
-    .sort((a, b) => (a.seatId < b.seatId ? -1 : 1))
-    .map((seat) => seat.seatId);
+  // 혼자 온 손님은 빈 테이블부터 앉는다(guest-flow.js chooseSeatPoint): 테이블마다 첫 자리를 Seat_ID 순으로
+  // 채운 뒤, 남은 자리를 Seat_ID 순으로 채운다.
+  const sortedSeats = [...harness.map.navigation.seatPoints].sort((a, b) => (a.seatId < b.seatId ? -1 : 1));
+  const firstPerTable = [];
+  const seenTables = new Set();
+  for (const seat of sortedSeats) {
+    if (!seenTables.has(seat.tableId)) { seenTables.add(seat.tableId); firstPerTable.push(seat.seatId); }
+  }
+  const expectedSeats = [...firstPerTable, ...sortedSeats.map((seat) => seat.seatId).filter((id) => !firstPerTable.includes(id))];
   assert(guests.length === 12, `guest entity 수가 다릅니다: ${guests.length}`);
   assert(new Set(guests.map((guest) => guest.seatId)).size === 12, "동시 도착 손님이 같은 좌석을 점유했습니다.");
   assert(JSON.stringify(guests.map((guest) => guest.seatId)) === JSON.stringify(expectedSeats),
-    "동시 도착의 Seat_ID ascending 배정이 다릅니다.");
+    "동시 도착의 빈 테이블 우선 Seat_ID 배정이 다릅니다.");
   return { guestCount: guests.length, seatIds: guests.map((guest) => guest.seatId) };
+}
+
+async function partyMembersShareOneTable(harness) {
+  await startService(harness);
+  const before = harness.store.getSnapshot();
+  harness.timerSystem.disarmGuestArrivals({ plans: before.service.plans });
+  const { guestKind: _kind, partyId: _party, regularId: _regular, favoriteRecipeId: _favorite, ...template } =
+    before.service.plans[0];
+  const solo = { ...template, guestId: "qa.party.solo", entityId: "qa.party.solo.entity", planSequence: 0, arrivalAtMs: 0 };
+  const members = [1, 2].map((index) => ({
+    ...template,
+    guestId: `qa.party.member.${index}`,
+    entityId: `qa.party.member.${index}.entity`,
+    planSequence: index,
+    arrivalAtMs: 0,
+    guestKind: "party",
+    partyId: "party.qa.0",
+  }));
+  const plans = [solo, ...members];
+  harness.store.commit({
+    ...before,
+    service: { ...before.service, plans },
+  }, { commandId: `qa:party-plans:${harness.store.revision}`, expectedRevision: harness.store.revision });
+  harness.timerSystem.armGuestArrivals({ plans });
+  const tick = await harness.timerSystem.tick(0);
+  const arrivals = tick.dispatched.filter((entry) => entry.item.stableId.startsWith("guest-arrival:"));
+  assert(arrivals.length === 3 && arrivals.every((entry) => entry.result.ok), "일행 도착 중 실패가 있습니다.");
+  const guests = harness.store.getSnapshot().service.guests;
+  const tableOf = new Map(harness.map.navigation.seatPoints.map((seat) => [seat.seatId, seat.tableId]));
+  const soloTable = tableOf.get(guests.find((guest) => guest.guestId === "qa.party.solo").seatId);
+  const memberTables = members.map((member) => tableOf.get(guests.find((guest) => guest.guestId === member.guestId).seatId));
+  assert(memberTables[0] === memberTables[1], `일행이 다른 테이블에 앉았습니다: ${memberTables.join(", ")}`);
+  assert(memberTables[0] !== soloTable, "일행이 혼자 온 손님 테이블에 끼어 앉았습니다.");
+  return { soloTable, partyTable: memberTables[0] };
 }
 
 export async function runGuestFlowProbe({ recipes, facilities, balance, guestArchetypes, map }) {
@@ -317,9 +358,16 @@ export async function runGuestFlowProbe({ recipes, facilities, balance, guestArc
 
   results.push(await runCase(
     "twelve-simultaneous-arrivals-stable-seat-order",
-    "같은 timestamp에 도착한 12명이 plan 순서대로 서로 다른 Seat_ID ascending 좌석을 점유한다",
+    "같은 timestamp에 도착한 12명이 plan 순서대로 서로 다른 좌석을 빈 테이블부터 점유한다",
     "Task 30 simultaneous arrival/seat ownership",
     () => twelveSimultaneousArrivalsUseStableUniqueSeats(createHarness(base)),
+  ));
+
+  results.push(await runCase(
+    "party-members-share-one-table",
+    "함께 온 일행 2명은 혼자 온 손님과 다른, 같은 테이블에 앉는다",
+    "Round 2 guest life",
+    () => partyMembersShareOneTable(createHarness(base)),
   ));
 
   results.push(await runCase(

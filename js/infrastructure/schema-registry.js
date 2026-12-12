@@ -619,7 +619,7 @@ const BALANCE_CONFIG_SCHEMA = {
       properties: {
         days: { type: "integer", const: 14 },
         startCashG: { type: "integer", const: 300 },
-        startDebtG: { type: "integer", const: 2800 },
+        startDebtG: { type: "integer", const: 3000 },
         startReputation: { type: "integer", const: 30, format: "quality" },
         targetReputation: { type: "integer", const: 70, format: "quality" },
       },
@@ -668,7 +668,7 @@ const BALANCE_CONFIG_SCHEMA = {
         maximumDurationMs: { type: "integer", const: 180000 },
         defaultGuestCount: { type: "integer", const: 6 },
         minimumGuestCount: { type: "integer", const: 4 },
-        maximumGuestCount: { type: "integer", const: 12 },
+        maximumGuestCount: { type: "integer", const: 16 },
         basePatienceMs: { type: "integer", const: 30000 },
         minimumPatienceMs: { type: "integer", const: 20000 },
         maximumPatienceMs: { type: "integer", const: 60000 },

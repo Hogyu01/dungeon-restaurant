@@ -4,7 +4,7 @@
   "campaign": {
     "days": 14,
     "startCashG": 300,
-    "startDebtG": 2800,
+    "startDebtG": 3000,
     "startReputation": 30,
     "targetReputation": 70
   },
@@ -22,7 +22,7 @@
     "maximumDurationMs": 180000,
     "defaultGuestCount": 6,
     "minimumGuestCount": 4,
-    "maximumGuestCount": 12,
+    "maximumGuestCount": 16,
     "basePatienceMs": 30000,
     "minimumPatienceMs": 20000,
     "maximumPatienceMs": 60000,

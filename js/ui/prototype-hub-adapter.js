@@ -35,6 +35,7 @@ import { InputRouter } from "./input-router.js";
 import { updateCampaignHud } from "./management-ui.js";
 import { PanelManager, STATIC_PANEL_DEFINITIONS } from "./panel-manager.js";
 import { currentLocale, t } from "./i18n.js";
+import { guestChatterLines, guestTicketName } from "./guest-chatter.js";
 import {
   EFFECT_ICON_PATH,
   REPUTATION_ICON_PATH,
@@ -788,9 +789,9 @@ function cookStartFailureMessage(code) {
 // Players saw raw guest ids like "0000000000" here; name the guest the way the order list does.
 function guestLabel(app, guestId) {
   const snapshot = app.store.getSnapshot();
-  const archetypeId = (snapshot.service?.plans ?? []).find((plan) => plan.guestId === guestId)?.archetypeId;
-  const name = (app.guestCatalog ?? []).find((guest) => guest.guestArchetypeId === archetypeId)?.displayName;
-  return name ? t(name) : t("손님");
+  const plan = (snapshot.service?.plans ?? []).find((candidate) => candidate.guestId === guestId);
+  const name = (app.guestCatalog ?? []).find((guest) => guest.guestArchetypeId === plan?.archetypeId)?.displayName;
+  return guestTicketName(plan, name ? t(name) : t("손님"));
 }
 
 function renderStovePanel(app, bodyEl, root) {
@@ -995,6 +996,8 @@ export function ingredientShortages(plans, ownedByIngredient) {
 export class PrototypeHubAdapter {
   /** orderId → 주문을 처음 본 순간의 인내심(ms). 인내심 막대의 100% 기준. */
   #orderPatienceTotals = new Map();
+  #chatterLocale = null;
+  #chatterByGuestId = new Map();
 
   constructor({
     scene,
@@ -1476,12 +1479,16 @@ export class PrototypeHubAdapter {
     return (snapshot.service?.guests ?? []).map((guest) => {
       const plan = plansByGuestId.get(guest.guestId);
       const archetypeId = plan?.archetypeId ?? null;
+      const guestKind = plan?.guestKind ?? "normal";
+      const chatter = this.#chatterFor(app, snapshot, plan, guest.guestId);
       if (MOVING_STATES.has(guest.state)) {
         const motion = app.guestMotionTracker.positionAt(guest.guestId, simulationTimeMs);
         if (motion) {
           return {
             guestId: guest.guestId,
             archetypeId,
+            guestKind,
+            chatter,
             x: motion.world.x,
             y: motion.world.y,
             direction: motion.direction,
@@ -1494,9 +1501,13 @@ export class PrototypeHubAdapter {
       const world = seat ? navigationPointToWorld(seat) : { x: 0, y: 0 };
       // 앉은 손님은 테이블 쪽(자리의 facing)을 본다. 표시 전용이다.
       const lastOrder = (snapshot.service?.orders ?? []).filter((order) => order.guestId === guest.guestId).at(-1) ?? null;
+      const servedRecipeId = guest.reaction?.kind === "SUCCESS" ? lastOrder?.recipeId ?? null : null;
       return {
         guestId: guest.guestId,
         archetypeId,
+        guestKind,
+        chatter,
+        favoriteServed: Boolean(servedRecipeId) && servedRecipeId === plan?.favoriteRecipeId,
         x: world.x,
         y: world.y,
         direction: seat?.facing ?? "DOWN",
@@ -1506,7 +1517,7 @@ export class PrototypeHubAdapter {
         tableId: seat?.tableId ?? null,
         guestState: guest.state,
         reactionKind: guest.reaction?.kind ?? null,
-        servedRecipeId: guest.reaction?.kind === "SUCCESS" ? lastOrder?.recipeId ?? null : null,
+        servedRecipeId,
         // 주인장이 가 봐야 하는 손님 머리 위 표시: 앉아서 주문을 받아야 하거나, 요리를 기다리는 중.
         // 들고 있는 요리가 이 손님 주문과 같으면 강조한다.
         waitingOrder: guest.state === ORDER_GUEST_STATE.SEATED || activeOrderByGuestId.has(guest.guestId),
@@ -1516,6 +1527,28 @@ export class PrototypeHubAdapter {
         patienceRatio: this.#patienceRatio(activeOrderByGuestId.get(guest.guestId), simulationTimeMs),
       };
     });
+  }
+
+  /**
+   * 손님 말풍선 문장(표시 전용). 손님마다 한 번 만들어 기억하고, 언어가 바뀌면 다시 만든다.
+   * 단골은 좋아하는 요리를 받았을 때 그 요리 이름을 말한다.
+   */
+  #chatterFor(app, snapshot, plan, guestId) {
+    const locale = currentLocale();
+    if (this.#chatterLocale !== locale) {
+      this.#chatterLocale = locale;
+      this.#chatterByGuestId = new Map();
+    }
+    let lines = this.#chatterByGuestId.get(guestId);
+    if (!lines) {
+      const favorite = plan?.favoriteRecipeId
+        ? snapshot.recipes?.definitions?.find((recipe) => recipe.recipeId === plan.favoriteRecipeId)?.displayName ?? null
+        : null;
+      lines = guestChatterLines({ guestId, kind: plan?.guestKind ?? "normal", favoriteName: favorite ? t(favorite) : null });
+      if (this.#chatterByGuestId.size > 64) this.#chatterByGuestId.clear();
+      this.#chatterByGuestId.set(guestId, lines);
+    }
+    return lines;
   }
 
   /**
