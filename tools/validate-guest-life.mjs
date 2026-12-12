@@ -29,6 +29,10 @@ import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { chooseSeatPoint } from "../js/world/guest-flow.js";
 import { CHATTER_MOMENT, guestChatterLines, guestKindLabel, regularDisplayName } from "../js/ui/guest-chatter.js";
 import { GUEST_BADGE, GUEST_TINT_VARIANTS, guestBadgeFor, guestTintFor } from "../js/render/guest-badges.js";
+import {
+  hopPose, impatience, kitchenGlanceDirection, LOOK_AROUND_TICKS, lookAroundDirection, settlePose, SETTLE_TICKS,
+  shakeOffset, SHAKE_TICKS, turnSquash, TURN_TICKS, walkStepPose,
+} from "../js/render/character-motion.js";
 import { EN_STRINGS } from "../js/ui/locale-en.js";
 import { setLocaleForTesting } from "../js/ui/i18n.js";
 
@@ -322,6 +326,28 @@ check("kind-badges-and-tints-are-distinct", () => {
   assert(tints.size >= GUEST_TINT_VARIANTS.length - 1, "손님 색조가 몇 가지로만 나옵니다.");
   assert(guestTintFor("guest.9") === guestTintFor("guest.9"), "같은 손님 색조가 다릅니다.");
   return `${specials.length} badges, ${tints.size} tints`;
+});
+
+// 몸짓(표시 전용): 걸음 들썩임, 조바심, 짧은 몸짓이 정해진 길이 안에서 끝나고 결정적인지 본다.
+check("body-language-steps-fidgets-and-gestures", () => {
+  const steps = Array.from({ length: 8 }, (_unused, index) => walkStepPose(index));
+  assert(steps[0].contact && steps[4].contact && steps.filter((step) => step.contact).length === 2, "걸음 한 바퀴에 발이 두 번 닿아야 합니다.");
+  assert(steps[0].lift === 0 && steps[2].lift > 0 && steps[0].squashY < 1, "발이 닿을 때 눌리고 사이에는 들려야 합니다.");
+  assert(walkStepPose(2, { stomp: true }).lift > steps[2].lift && walkStepPose(0, { stomp: true }).squashY < steps[0].squashY,
+    "화난 걸음은 더 높이 들고 더 세게 찍어야 합니다.");
+  const taps = (ratio) => Array.from({ length: 600 }, (_unused, t) => impatience(ratio, t).lift).reduce((sum, lift) => sum + lift, 0);
+  const glances = (ratio) => Array.from({ length: 1200 }, (_unused, t) => (impatience(ratio, t).glance ? 1 : 0)).reduce((sum, on) => sum + on, 0);
+  assert(taps(0.9) === 0 && taps(0.1) > taps(0.5) && taps(0.5) > 0, "인내심이 줄수록 발을 더 자주 까딱여야 합니다.");
+  assert(glances(0.1) > glances(0.9), "인내심이 줄수록 주방을 더 자주 봐야 합니다.");
+  assert(Array.from({ length: 200 }, (_unused, t) => impatience(0.5, t).dx).every((dx) => dx === 0)
+    && Array.from({ length: 200 }, (_unused, t) => impatience(0.1, t).dx).some((dx) => dx !== 0), "몸 들썩임은 인내심이 바닥일 때만 나와야 합니다.");
+  assert(impatience(Number.NaN, 5).lift === 0, "인내심이 없는 손님(주문 전)은 조바심을 내지 않아야 합니다.");
+  assert(kitchenGlanceDirection("RIGHT") === "LEFT" && kitchenGlanceDirection("LEFT") === "UP", "주방을 보는 방향이 다릅니다.");
+  assert(turnSquash(TURN_TICKS).scaleX === 1 && turnSquash(0).scaleX < 1, "방향 전환 몸짓이 끝나지 않습니다.");
+  assert(settlePose(SETTLE_TICKS).squashY === 1 && shakeOffset(SHAKE_TICKS) === 0, "앉기·떨기 몸짓이 끝나지 않습니다.");
+  assert(hopPose(36, { hops: 3 }) === null && hopPose(6, { hops: 3, height: 5 }).lift > 0, "깡충 뛰기 길이가 다릅니다.");
+  assert(lookAroundDirection(LOOK_AROUND_TICKS, "RIGHT") === null && lookAroundDirection(40, "RIGHT") === "LEFT", "둘러보기 순서가 다릅니다.");
+  return "walk, fidget, glance, hop, settle, shake";
 });
 
 const passed = results.filter(Boolean).length;

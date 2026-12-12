@@ -41,6 +41,11 @@ const shots = [
   { name: "qa-hearth-burnt", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=burnt&freezeFx=300", waitMs: 90000, qaOnly: true },
   { name: "qa-hearth-world", query: "newGame=1&qa=store-showcase&scene=hearth&world=1", waitMs: 90000, qaOnly: true },
   { name: "qa-hearth-world-perfect", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&world=1", waitMs: 90000, qaOnly: true },
+  // Guest life evidence: one moment in the room held mid-motion (favourite served, happy exit, angry exit).
+  { name: "qa-life-favorite", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=favorite&lifeTicks=22", waitMs: 120000, qaOnly: true },
+  { name: "qa-life-leave", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=leave&lifeTicks=24", waitMs: 120000, qaOnly: true },
+  { name: "qa-life-walk", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=walk&lifeTicks=8", waitMs: 120000, qaOnly: true },
+  { name: "qa-life-angry", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=angry&lifeTicks=20", waitMs: 120000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },

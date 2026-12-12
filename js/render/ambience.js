@@ -191,7 +191,7 @@ export class RoomAmbience {
    * daylight: sampleDaylight() 결과. entities: 캐릭터 발밑 좌표 [{x, y, size}]. stovePot: 쉬는 화로 냄비 입구
    * 좌표(조리 중이면 null). hearthGlow: 벽난로 불빛 세기(0..1 근처).
    */
-  update({ daylight, tick, calm, entities = [], stovePot = null, hearthGlow = 1 }) {
+  update({ daylight, tick, calm, entities = [], characterShadows = true, stovePot = null, hearthGlow = 1 }) {
     const parts = this.parts;
     if (!parts || !daylight) return;
     const skyTop = lerpToWhite(daylight.sky, 0.28);
@@ -218,7 +218,7 @@ export class RoomAmbience {
     }
 
     this.#updateMotes(daylight, tick, calm);
-    this.#updateShadows(entities);
+    this.#updateShadows(characterShadows ? entities : []);
     this.#updateLift(entities, daylight.lift);
     this.#updateRims(entities, hearthGlow, daylight);
     this.#updateEmbers(tick, calm, hearthGlow);
