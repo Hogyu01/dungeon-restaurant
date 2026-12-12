@@ -28,6 +28,7 @@ import { bestRoutePlan, getRouteNodeType, routeFor } from "../js/domain/route-ma
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { ORDER_TIMEOUT_REPUTATION_DELTA } from "../js/domain/orders.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
+import { COMFORT_PATIENCE_MS_PER_POINT, DECOR_CATALOG } from "../js/domain/tavern-decor.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -180,6 +181,11 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   let reputationReachedDay = null;
   let bankrupt = false;
   let arrearsStreak = 0;
+  // 장식: overrides.decorPolicy === "buy"면 준비 단계에서 오늘 재료값을 남기고 살 수 있는 장식을 산다.
+  // 아늑함 1마다 손님 인내심 +0.5초(js/domain/tavern-decor.js). 기본은 사지 않는다(예전 규칙과 같다).
+  const decorPolicy = overrides.decorPolicy ?? "none";
+  const ownedDecor = [];
+  let comfort = 0;
 
   for (let day = 1; day <= days; day += 1) {
     let routeType = null;
@@ -231,10 +237,21 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked);
     const eventDelta = overrides.eventGuestDelta ?? 0;
     const guests = calculateScheduledGuestCount(eventDelta + calculateReputationGuestBonus(reputation) + effects.guests);
+    if (decorPolicy === "buy") {
+      const ingredientReserveG = guests * Math.max(...menu.map((dish) => dish.costG));
+      for (const decor of DECOR_CATALOG) {
+        if (ownedDecor.includes(decor.decorId) || reputation < decor.unlockReputation) continue;
+        if (cashG - ingredientReserveG < decor.costG) continue;
+        cashG -= decor.costG;
+        comfort += decor.comfort;
+        ownedDecor.push(decor.decorId);
+      }
+    }
+    const comfortPatienceMs = comfort * COMFORT_PATIENCE_MS_PER_POINT;
     const durationMs = balance.service.durationMs;
-    const patienceMs = Math.max(20_000, (overrides.basePatienceMs ?? balance.service.basePatienceMs) + effects.patienceMs);
+    const patienceMs = Math.max(20_000, (overrides.basePatienceMs ?? balance.service.basePatienceMs) + effects.patienceMs + comfortPatienceMs);
     const perfectRate = Math.min(0.98, skill.perfectRate + effects.timingMs / 1000);
-    const timeoutRate = Math.max(0, skill.timeoutRate - effects.patienceMs / 100_000);
+    const timeoutRate = Math.max(0, skill.timeoutRate - (effects.patienceMs + comfortPatienceMs) / 100_000);
 
     const dishQualityToday = new Map(menu.map((dish) => {
       const total = dish.requirements.reduce((sum, requirement) => sum + requirement.quantity, 0);
@@ -315,7 +332,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const soldTotal = log.reduce((sum, entry) => sum + entry.served, 0);
   return {
     victory, bankrupt, debtClearedDay, reputationReachedDay, finalReputation: reputation, finalCashG: cashG, finalDebtG: debtG,
-    days: log.length, soldTotal, picks, incidents, routePicks, log,
+    days: log.length, soldTotal, picks, incidents, routePicks, ownedDecor, comfort, log,
   };
 }
 

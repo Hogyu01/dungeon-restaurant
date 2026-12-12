@@ -11,6 +11,8 @@ import { createEconomyState, validateEconomyState } from "../js/domain/economy.j
 import { createEventState } from "../js/domain/events.js";
 import { createFacilityState } from "../js/domain/facility.js";
 import { calculateOrderPatienceMs } from "../js/domain/orders.js";
+import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
+import { loadContent, runMatrix } from "./balance-sim.mjs";
 import { createReputationCampaignFields } from "../js/domain/reputation.js";
 import {
   COMFORT_PATIENCE_MS_PER_POINT,
@@ -202,6 +204,45 @@ await check("growth-props-stay-off-paths", () => {
     }
   }
   assert(problems.length === 0, `길 위에 놓인 소품: ${problems.join(", ")}`);
+});
+
+await check("decor-keeps-the-challenge-ladder", async () => {
+  // 장식을 사는 전략까지 넣고 단계마다 가장 좋은 승률을 다시 잰다. 장식은 조금 돕지만
+  // 사다리 모양(오를수록 어려움, 마지막 단계는 잘하는 사람만)은 그대로여야 하고, 기본 단계에서
+  // 익숙한 사람이 더 쉬워지면 안 된다(빚 청산이 더 빨라지지 않는다).
+  const content = await loadContent();
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+  const ladder = [];
+  let steadyBase = null;
+  for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
+    const base = challengeSimOverrides(content.balance, level);
+    const without = runMatrix(content, { seeds, overrides: base });
+    const withDecor = runMatrix(content, { seeds, overrides: { ...base, decorPolicy: "buy" } });
+    const rows = [...without, ...withDecor];
+    const top = (skill) => Math.max(...rows.filter((row) => row.skill === skill).map((row) => row.winRate));
+    ladder.push({ casual: top("casual"), steady: top("steady"), expert: top("expert") });
+    if (level === 0) {
+      // 익숙한 사람의 모든 전략 평균(승률, 빚 청산일).
+      const steady = (list) => {
+        const picked = list.filter((row) => row.skill === "steady");
+        const mean = (key) => picked.reduce((sum, row) => sum + (row[key] ?? 15), 0) / picked.length;
+        return { winRate: mean("winRate"), debtClearedDay: mean("debtClearedDay") };
+      };
+      steadyBase = { without: steady(without), withDecor: steady(withDecor) };
+    }
+  }
+  for (let level = 1; level <= MAX_CHALLENGE_LEVEL; level += 1) {
+    for (const skill of ["casual", "steady", "expert"]) {
+      assert(ladder[level][skill] <= ladder[level - 1][skill] + 1e-9, `${level}단계 ${skill} 승률이 앞 단계보다 높습니다.`);
+    }
+  }
+  const top = ladder[MAX_CHALLENGE_LEVEL];
+  assert(top.casual === 0 && top.steady <= 0.25 && top.expert >= 0.5, `장식을 사면 마지막 단계가 ${Math.round(top.steady * 100)}/${Math.round(top.expert * 100)}%가 됩니다.`);
+  assert(steadyBase.withDecor.winRate <= steadyBase.without.winRate + 1e-9, "장식을 사면 기본 단계 익숙한 사람 승률이 오릅니다.");
+  assert((steadyBase.withDecor.debtClearedDay ?? 99) >= (steadyBase.without.debtClearedDay ?? 99) - 1e-9, "장식을 사면 기본 단계 빚 청산이 빨라집니다.");
+  const pct = (value) => Math.round(value * 100);
+  const day = (value) => value.toFixed(1);
+  return `${ladder.map((entry, level) => `L${level} ${pct(entry.casual)}/${pct(entry.steady)}/${pct(entry.expert)}`).join(", ")}; L0 steady 빚 청산 ${day(steadyBase.without.debtClearedDay)}→${day(steadyBase.withDecor.debtClearedDay)}일차`;
 });
 
 const passed = results.filter((result) => result.ok).length;
