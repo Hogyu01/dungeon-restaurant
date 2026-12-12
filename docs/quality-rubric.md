@@ -103,3 +103,17 @@ Merge note: guest kinds plus conditional effects made the bold route better than
 Average 3.16 to 3.31 now, 3.44 once feat/r2-growth is merged.
 
 Round 3 candidates: the steady-player middle curve (11), juice on serving and payout (13), the remaining onboarding gaps (16), and kitchen craft depth (5).
+
+### Round 3 result (2026-12-12, feat/quality-r1 after merging r3-curve, r3-onboard, r3-juice)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 11 | 3 | 3.5 | Sim now follows the game's debt and price rules; each challenge level adds a rule; steady 24-seed curve 100/83/67/50/42/25. Gaps: casual can't clear L1, steady L0 still 100 percent |
+| 13 | 3 | 4 | Plate drop, coin number, tip burst, perfect flash, coins and star fly into the HUD and the counters roll; result screens tally row by row |
+| 16 | 3 | 4 | Day-1 pointers on the board, hearth and guest with one-line hints; one-time tips for the map, cards, relics and incidents; skip and restore |
+
+Base change: starting debt 3000G to 2800G so L0 stays friendly once the sim stopped paying debt with day-14 money.
+
+Average 3.31 to 3.47, 3.59 once feat/r2-growth is merged.
+
+Known gaps for round 4: serve popups (+price, tip, perfect line) overlap the guest's speech and order bubbles; coins cross the debt label; casual L1 at 0 percent; the dark right strip of the hall.
