@@ -172,3 +172,14 @@ Base starting debt is now 3200G. The runner was toned down after review (narrowe
 Average 3.84 to 3.97.
 
 Left for later: casual L2 at 4 percent and expert L3 at 88 percent (one seed short of target); station panel placement; store captures land near the end of the day on slow renderers, so guests may be leaving in the service shot.
+
+### Round 8 result (2026-12-12, feat/quality-r1 after merging r8-panels and r8-content)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 12 | 4 | 4.5 | Hearth, pantry and pass panels are placed beside the station so the station, its cook bar and the cook stay visible (ko/en, 1920x1080 and 1366x768); guild board unchanged |
+| 15 | 3.5 | 4 | 7 cards, 8 relics (family crests, goodwill, guild levy, busy route, two costly legendaries), 10 incidents (30 total, 6 with lasting effects), and a seeded per-run common pool so runs offer different cards |
+
+Average 3.97 to 4.03.
+
+Left for later: new entries reuse old icons (dragon sighting, trophy wall, crests first); at 1366x768 the station panel covers the order list and the ledger row overlaps its own text; the lasting-effect chip "판 내내 제값 한도 +1" wraps; L0 casual and L2 steady one game above target.
