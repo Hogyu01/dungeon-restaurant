@@ -87,3 +87,19 @@ Average 2.44. Lowest group chosen for this round:
 Others unchanged. Average 2.44 to 3.16.
 
 Round 2 picks: visible tavern growth (4), content volume (15), guest life and a fuller room (6, with the early guest curve in 11).
+
+### Round 2 result (2026-12-12, feat/quality-r1 at b21dbbf)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 6 | 3 | 3.5 | Guest kinds (hurried, regular, critic, party) with badges and chatter; regulars remembered in a guest book; up to 16 guests with a door queue |
+| 8 | 3.5 | 4 | Conditional card and relic effects (salty dishes, first plate of a recipe, debt and arrears) give real synergies |
+| 15 | 2 | 3.5 | Cards 5 to 12, relics 10 to 31, incidents 10 to 20, each with its own icon |
+| 11 | 3 | 3 | Casual L0 75 percent, L5 expert 75 percent, but steady players still win every run from L0 to L3 |
+| 4 | 2 | 2 (4 on its branch) | feat/r2-growth makes upgrades visible in the room (decor, comfort, upgrade reveal), held until its new art passes the visual review gate |
+
+Merge note: guest kinds plus conditional effects made the bold route better than the safe one for new players (L0 -39). The rest day no longer removes guests (patience +5s, +2 reputation), which brings safe back to +24 (L0) and +32 (L3).
+
+Average 3.16 to 3.31 now, 3.44 once feat/r2-growth is merged.
+
+Round 3 candidates: the steady-player middle curve (11), juice on serving and payout (13), the remaining onboarding gaps (16), and kitchen craft depth (5).
