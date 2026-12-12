@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>던전 식당</title>
 <link rel="preload" href="assets/fonts/PixelifySans-Medium.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/fonts/Silkscreen-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/route-map.css">
 </head>
@@ -15,7 +16,7 @@
     <span class="shell-brand"><i class="shell-brand-flame" aria-hidden="true"></i>마지막 화로</span>
     <div class="shell-actions">
       <button id="btn-settings" class="btn-secondary" type="button">설정</button>
-      <button id="btn-credits" class="btn-secondary" type="button">Credits</button>
+      <button id="btn-credits" class="btn-secondary" type="button">크레딧</button>
     </div>
   </header>
 
@@ -74,6 +75,7 @@
             <img src="assets/icons/hud/hud-reputation.png" alt="">
             <span id="hud-reputation">평판 -/100</span>
           </span>
+          <div id="hud-relics" class="hud-relics hidden" role="list" aria-label="보유 유물과 카드"></div>
           <button id="btn-route-map" class="btn-secondary btn-route-map" type="button" aria-label="판의 길 지도 열기">지도</button>
           <button id="btn-pause" class="btn-secondary btn-pause" type="button">일시정지</button>
         </div>
@@ -93,7 +95,7 @@
       <aside class="operations-panel" aria-labelledby="operations-title" aria-live="polite">
         <div class="operations-heading">
           <div>
-            <p class="operations-kicker">DAY OPERATIONS</p>
+            <p class="operations-kicker">영업 일지</p>
             <h2 id="operations-title">오늘의 영업</h2>
           </div>
           <span id="hud-phase" class="phase-badge">준비</span>
@@ -125,6 +127,14 @@
             <span id="hud-order-summary">대기 없음</span>
           </div>
           <ul id="hud-order-list" class="hud-order-list" data-empty="손님이 주문하면 이곳에 표시됩니다"></ul>
+        </section>
+        <section id="hud-run-section" class="operations-run hidden" aria-labelledby="hud-run-title">
+          <div class="operations-section-heading">
+            <span id="hud-run-title">오늘 적용 중</span>
+            <span id="hud-run-summary"></span>
+          </div>
+          <div id="hud-run-chips" class="operations-run-chips"></div>
+          <ul id="hud-run-notes" class="operations-run-notes"></ul>
         </section>
         <div class="operations-zones" aria-label="식당 설비">
           <span>설비</span>
@@ -267,8 +277,13 @@
     aria-labelledby="incident-title"
   >
     <div class="credits-panel">
-      <p class="incident-kicker">오늘의 갈림길</p>
-      <h2 id="incident-title">갈림길</h2>
+      <div class="incident-heading">
+        <img id="incident-art" class="incident-art hidden" alt="">
+        <div>
+          <p class="incident-kicker">오늘의 갈림길</p>
+          <h2 id="incident-title">갈림길</h2>
+        </div>
+      </div>
       <p id="incident-description"></p>
       <div id="incident-options" class="upgrade-cards"></div>
       <p class="incident-hint">고른 효과는 오늘 하루만 적용돼요.</p>

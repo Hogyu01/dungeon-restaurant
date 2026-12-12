@@ -1291,7 +1291,7 @@ export class AppBootstrap {
           const world = seatWorldPointForGuest(event.payload.guestId);
           this.vfxSystem.spawn({ vfxId: "vfx.sale_success", x: world.x, y: world.y, atMs: event.simulationTimeMs });
           if (Number.isFinite(event.payload.priceG)) {
-            this.vfxSystem.spawnText({ text: `+${event.payload.priceG}G`, x: world.x, y: world.y - 30, atMs: event.simulationTimeMs });
+            this.vfxSystem.spawnText({ text: `+${event.payload.priceG}`, x: world.x, y: world.y - 30, atMs: event.simulationTimeMs });
           }
           // 같은 요리를 너무 많이 팔아서 평판이 안 올랐으면 그걸 바로 알려 준다.
           if (event.payload.reputationDelta === 0) {
@@ -1640,6 +1640,7 @@ export class AppBootstrap {
       description: requireElement(this.root, "#incident-description"),
       options: requireElement(this.root, "#incident-options"),
       status: requireElement(this.root, "#incident-status"),
+      art: this.root.querySelector("#incident-art"),
       onPick: ({ incidentId, optionId }) => createRuntimeComposition(this).pickIncident({ incidentId, optionId }),
       onClose: () => {
         canvas.focus({ preventScroll: true });

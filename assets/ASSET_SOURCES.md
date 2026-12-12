@@ -235,11 +235,26 @@ assets/
 | `logo-en.png` | 212×18 | 영어 로고 "DUNGEON RESTAURANT" — 아래 Silkscreen 글꼴(OFL)을 안티에일리어싱 없이 찍은 뒤 같은 외곽선·그라데이션을 입힘 |
 | `map-icons.png` | 192×16 (16×16 × 12칸) | 판의 길 지도 아이콘: 개업, 평범한 영업, 장날, 소문, 길드 단체 예약, 축제 러시(등불), 미식 평론가, 정비하는 날(찻주전자), 원정대 연회(교차한 칼), 보물 상자, 결산의 날(장부와 왕관), 지금 위치(요리사 모자). `tools/draw-map-icons.py`(Python + PIL)가 문자 격자로 그린다 — 다시 돌리면 같은 PNG(`python3 tools/draw-map-icons.py`). 그리는 코드는 Claude가 작성, 이미지 생성 모델 미사용, PROJECT_OWNED |
 
+## UI 아이콘 — `assets/ui-icons/` (2026-12-11, 프로젝트 자체 제작)
+
+유물·카드·계열 태그·효과 칩·갈림길 사건 아이콘 34개. 외부 이미지나 생성형 AI 없이 `tools/draw-ui-icons.py`(Python + PIL)에 글자 지도(한 글자 = 한 픽셀)로 직접 그렸다. 다시 돌리면 같은 그림이 나온다(`python3 tools/draw-ui-icons.py`). DOM `<img>`로만 쓰고 CSS가 2~6배로 키운다(`image-rendering: pixelated`). 게임 로더(`asset-manifest.json`)를 거치지 않아 매니페스트에는 넣지 않았다. 상용 게임 그림을 베끼거나 참고해 따라 그리지 않았다.
+
+- 라이선스: PROJECT_OWNED (팀 소유, 외부 라이선스 없음)
+- AI 활용 고지: 그리는 코드(픽셀 지도 포함)는 Claude(Anthropic, Claude Code)가 작성했다. 이미지 생성 모델은 쓰지 않았다.
+
+| 파일 | 크기 | 용도 |
+|---|---|---|
+| `relic-*.png` (10개) | 16×16 | 유물 그림: 황동 초인종, 향신료 선반, 칠판 메뉴판, 모래시계, 행운의 동전, 선술집 노래책, 황금 국자, 왕의 장부, 모험가 깃발, 용의 화로 불씨 |
+| `card-*.png` (5개) | 16×16 | 일반 카드 그림: 소문난 간판, 따뜻한 보리차, 길든 무쇠 팬, 단골 메뉴판, 주방장의 자존심 |
+| `tag-hall.png`, `tag-kitchen.png`, `tag-ledger.png` | 16×16 | 카드 계열(홀·주방·장부) 태그 |
+| `fx-guests.png`, `fx-quality.png`, `fx-timing.png`, `fx-variety.png`, `fx-rare.png`, `fx-arrival.png` | 16×16 | 효과·조건 칩(손님, 품질, 타이밍, 제값 한도·구매 한도, 희귀 확률, 도착일). 인내심·값·평판 칩은 기존 HUD 아이콘을 쓴다 |
+| `incident-*.png` (10개) | 16×16 | 오늘의 갈림길 사건 그림(떠돌이 상인, 골목 축제, 몬스터 습격, 위생 감독관, 재료 품귀, 음유시인, 길드 미식가, 장대비, 견습 요리사, 경쟁 식당) |
+
 ## 글꼴 — `assets/fonts/` (2026-12-11, SIL Open Font License 1.1)
 
 라이선스 원문을 글꼴과 같은 폴더에 함께 둔다(OFL은 글꼴과 함께 배포할 때 라이선스 동봉을 요구한다).
 
 | 파일 | 글꼴 | 저작권 | 라이선스 | 쓰는 곳 |
 |---|---|---|---|---|
-| `PixelifySans-Medium.ttf` | Pixelify Sans | Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans) | OFL 1.1 (`PixelifySans-OFL.txt`) | HUD 숫자, 버튼, 라벨의 라틴 문자·숫자. 한글이 없는 글꼴이라 CSS `unicode-range`로 라틴만 맡기고 한글은 시스템 한글 글꼴(맑은 고딕 등)로 넘긴다 |
-| `Silkscreen-Regular.ttf` | Silkscreen | Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen) | OFL 1.1 (`Silkscreen-OFL.txt`) | 런타임에는 안 쓰고 `logo-en.png`을 그릴 때만 쓴다 |
+| `PixelifySans-Medium.ttf` | Pixelify Sans | Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans) | OFL 1.1 (`PixelifySans-OFL.txt`) | HUD·버튼·라벨의 라틴 글자. 한글이 없는 글꼴이라 CSS `unicode-range`로 라틴만 맡기고 한글은 시스템 한글 글꼴(맑은 고딕 등)로 넘긴다. 숫자는 아래 Silkscreen이 맡는다 |
+| `Silkscreen-Regular.ttf` | Silkscreen | Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen) | OFL 1.1 (`Silkscreen-OFL.txt`) | 픽셀 글꼴 자리의 숫자와 `% + , - . / : ×` (CSS `"Pixel Digits"`, 2026-12-11부터). Pixelify의 2·8, G·6이 작은 크기에서 헷갈려 숫자만 바꿨다. `logo-en.png`도 이 글꼴로 그렸다 |

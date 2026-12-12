@@ -4,6 +4,16 @@
  * 틀·버튼·양피지는 assets/ui-art/의 픽셀 9-slice 그림(tools/draw-ui-art.py)을 2배로 키워 쓴다.
  */
 
+/* 숫자는 Silkscreen으로. Pixelify의 2·8, 5·S, G·6이 작은 크기에서 서로 비슷해 "2800"이 "8800"처럼
+ * 읽혔다. 같은 픽셀 결의 Silkscreen 숫자는 모양이 뚜렷하다. 글자(라틴)는 그대로 Pixelify, 한글은 한글 글꼴. */
+@font-face {
+  font-family: "Pixel Digits";
+  src: url("../assets/fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0025, U+002B-002F, U+0030-003A, U+00D7;
+}
+
 @font-face {
   font-family: "Pixelify Sans";
   src: url("../assets/fonts/PixelifySans-Medium.ttf") format("truetype");
@@ -15,7 +25,7 @@
 
 :root {
   --font-ui: "Noto Sans KR", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans CJK KR", system-ui, sans-serif;
-  --font-pixel: "Pixelify Sans", var(--font-ui);
+  --font-pixel: "Pixel Digits", "Pixelify Sans", var(--font-ui);
 
   --color-bg-deep: #0e0b0e;
   --color-bg-room: #1a1411;
@@ -1135,7 +1145,7 @@ input[type="range"] {
   background-color: rgba(40, 26, 16, 0.6);
 }
 
-.panel-list li span {
+.panel-list li > span {
   flex: 1;
   color: var(--color-text);
   font-size: 0.92rem;
@@ -1704,6 +1714,698 @@ input[type="range"] {
   margin-top: 4px;
   white-space: pre-wrap;
   color: #ffd1d1;
+}
+
+/* ================================================================== 읽기 쉬운 숫자·보상 (quality round 1)
+ * 돈은 숫자 + 동전으로 그린다. 픽셀 글꼴의 G가 6처럼 보여 "2800G"가 "28006"으로 읽혔다.
+ * 글자 G는 DOM에 남아(투명) 복사·보조기기·QA는 그대로 "412G"를 읽는다. */
+
+.gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gold-unit {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  overflow: hidden;
+  color: transparent;
+  text-shadow: none;
+  line-height: 1;
+  background: url("../assets/icons/hud/hud-gold.png") center / contain no-repeat;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.55));
+  user-select: text;
+}
+
+/* HUD 현금 칸은 앞에 큰 동전이 있으니 뒤 동전은 숨긴다. */
+.hud-stat .gold-unit {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ 효과 칩 */
+
+.fx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 8px 2px 6px;
+  border: 2px solid #7d5230;
+  background: #2a1d14;
+  color: #f3e3c3;
+  font-family: var(--font-pixel);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 0 #000;
+  box-shadow: 0 0 0 1px #140c0a;
+}
+
+.fx-chip-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex: 0 0 auto;
+}
+
+.fx-chip--good { border-color: #5fb85a; background: #17301b; color: #cdf5bf; }
+.fx-chip--bad { border-color: #d24a3a; background: #3a1613; color: #ffc0b4; }
+.fx-chip--warn { border-color: #e2b14f; background: #3a2b0e; color: #ffe39a; }
+.fx-chip--info { border-color: #4f86cc; background: #142640; color: #d3e8ff; }
+
+/* ------------------------------------------------------------------ 계열 태그 */
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 4px;
+  border-radius: 999px;
+  background: rgba(20, 12, 10, 0.72);
+  color: #f6e8c8;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  border: 2px solid #6e4529;
+}
+
+.card-tag--hall { border-color: #c98a4a; }
+.card-tag--kitchen { border-color: #e0683a; }
+.card-tag--ledger { border-color: #8d7ad0; }
+
+.card-tag-icon {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+/* ------------------------------------------------------------------ 카드·유물 고르기 */
+
+#upgrade-overlay .credits-panel,
+#incident-overlay .credits-panel {
+  width: min(1120px, 94vw);
+  max-height: min(940px, calc(100vh - 40px));
+  padding: 14px 26px 22px;
+}
+
+#upgrade-overlay .credits-panel h2,
+#incident-overlay .credits-panel h2 {
+  font-size: clamp(1.6rem, 2vw, 2.2rem);
+}
+
+#upgrade-subtitle,
+#incident-description {
+  font-size: clamp(1rem, 1.05vw, 1.15rem);
+  color: #ead9b8;
+}
+
+#upgrade-overlay[data-treasure="true"] .credits-panel h2 {
+  color: #ffe08a;
+  text-shadow: 0 2px 0 #000, 0 0 18px rgba(255, 196, 80, 0.75);
+}
+
+#upgrade-overlay .upgrade-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: clamp(14px, 1.6vw, 28px);
+  margin: 18px 0 8px;
+  perspective: 1200px;
+}
+
+.upgrade-card {
+  justify-items: center;
+  text-align: center;
+  animation: card-deal 0.42s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  animation-delay: calc(var(--deal-index, 0) * 0.12s + 0.08s);
+}
+
+#upgrade-overlay .upgrade-card,
+#incident-options .upgrade-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#upgrade-overlay .upgrade-card {
+  min-height: clamp(300px, 34vh, 380px);
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+
+@keyframes card-deal {
+  from { opacity: 0; transform: translateY(46px) rotateX(35deg) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+
+.upgrade-card-ribbon {
+  padding: 2px 12px;
+  color: #fff4da;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  background: #6b4c2e;
+  border: 2px solid #3a2414;
+  text-shadow: 0 1px 0 #000;
+}
+
+.upgrade-card-art {
+  display: grid;
+  place-items: center;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 190, 0.85) 0%, rgba(214, 170, 100, 0.45) 55%, rgba(214, 170, 100, 0) 72%);
+}
+
+.upgrade-card-art:empty {
+  display: none;
+}
+
+.upgrade-card-icon {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45));
+}
+
+.upgrade-card-name {
+  font-size: clamp(1.15rem, 1.2vw, 1.35rem);
+}
+
+.upgrade-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.upgrade-card-desc {
+  color: #4a321d;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.upgrade-card-stack {
+  margin-top: auto;
+}
+
+/* 유물은 양피지 대신 어두운 판에 희귀도 색 테두리. 희귀 = 청동·파랑, 전설 = 금·주황. */
+.upgrade-card[data-kind="relic"] {
+  --rarity: #4f86cc;
+  --rarity-glow: rgba(79, 134, 204, 0.55);
+  border: 3px solid var(--rarity);
+  border-image: none;
+  background:
+    radial-gradient(ellipse at 50% 22%, var(--rarity-glow), rgba(0, 0, 0, 0) 58%),
+    linear-gradient(180deg, #2b1d14, #160f0b);
+  color: #f3e3c3;
+  box-shadow: 0 0 0 3px #140c0a, inset 0 0 0 2px rgba(255, 255, 255, 0.06), 0 10px 26px rgba(0, 0, 0, 0.6);
+  filter: none;
+}
+
+.upgrade-card[data-rarity="legendary"] {
+  --rarity: #f0b44a;
+  --rarity-glow: rgba(255, 176, 64, 0.6);
+}
+
+.upgrade-card[data-kind="relic"] .upgrade-card-name {
+  color: #ffe2a4;
+  text-shadow: 0 2px 0 #000;
+}
+
+.upgrade-card[data-kind="relic"] .upgrade-card-desc {
+  color: #d9c6a2;
+}
+
+.upgrade-card[data-kind="relic"] .upgrade-card-stack {
+  color: #a8916c;
+}
+
+.upgrade-card[data-kind="relic"] .upgrade-card-ribbon {
+  background: var(--rarity);
+  border-color: #140c0a;
+  color: #140c0a;
+  text-shadow: none;
+  font-weight: 700;
+}
+
+.upgrade-card[data-kind="relic"] .upgrade-card-art {
+  background: radial-gradient(circle, var(--rarity-glow) 0%, rgba(0, 0, 0, 0) 70%);
+}
+
+.upgrade-card[data-rarity="legendary"] .upgrade-card-art {
+  animation: legendary-glow 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes legendary-glow {
+  from { box-shadow: 0 0 0 rgba(255, 196, 80, 0); }
+  to { box-shadow: 0 0 34px rgba(255, 196, 80, 0.55); }
+}
+
+.upgrade-card[data-kind="relic"]:hover,
+.upgrade-card[data-kind="relic"]:focus-visible {
+  box-shadow: 0 0 0 3px #140c0a, 0 0 26px var(--rarity-glow), 0 16px 30px rgba(0, 0, 0, 0.6);
+  filter: none;
+}
+
+.upgrade-card.is-picked {
+  opacity: 1;
+  transform: translateY(-10px) scale(1.05);
+  filter: drop-shadow(0 0 18px rgba(255, 214, 120, 0.85));
+}
+
+.upgrade-card.is-picked[data-kind="relic"] {
+  box-shadow: 0 0 0 3px #140c0a, 0 0 40px var(--rarity-glow), 0 0 0 7px var(--rarity);
+}
+
+.upgrade-card.is-dismissed {
+  opacity: 0.3;
+  transform: translateY(14px) scale(0.96);
+}
+
+/* ------------------------------------------------------------------ 갈림길 */
+
+.incident-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.incident-art {
+  width: 80px;
+  height: 80px;
+  flex: 0 0 80px;
+  padding: 6px;
+  image-rendering: pixelated;
+  background: radial-gradient(circle, rgba(255, 200, 120, 0.35), rgba(0, 0, 0, 0) 70%);
+  border: 2px solid #6e4529;
+  box-shadow: 0 0 0 2px #140c0a;
+}
+
+.incident-kicker {
+  color: #f0b44a;
+  font-family: var(--font-pixel);
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+}
+
+#incident-overlay .credits-panel {
+  width: min(900px, 94vw);
+}
+
+#incident-options .upgrade-card {
+  min-height: 170px;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.incident-option .upgrade-card-name {
+  font-size: clamp(1.15rem, 1.2vw, 1.35rem);
+}
+
+.incident-option .fx-chip {
+  font-size: 1.02rem;
+  min-height: 30px;
+}
+
+.incident-option .fx-chip-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.incident-flavor {
+  font-style: italic;
+}
+
+.incident-hint {
+  color: #cdb98f;
+}
+
+/* ------------------------------------------------------------------ 길드 게시판: 의뢰·시설 */
+
+.contract-card,
+.facility-card {
+  align-items: stretch !important;
+  min-height: 92px;
+}
+
+.contract-main,
+.facility-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  align-content: center;
+}
+
+.contract-head,
+.facility-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.contract-title,
+.facility-name {
+  margin-right: 4px;
+  color: #ffe2a4;
+  font-size: 1.02rem;
+  text-shadow: 0 1px 0 #000;
+}
+
+.contract-card[data-risk="MEDIUM"] .contract-title { color: #ffc27a; }
+.contract-card[data-risk="HIGH"] .contract-title { color: #ff9a84; }
+
+.contract-goods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.contract-good {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #f3e3c3;
+  font-size: 0.92rem;
+}
+
+.contract-good-icon {
+  width: 30px;
+  height: 30px;
+  image-rendering: pixelated;
+  background: radial-gradient(circle, rgba(255, 190, 110, 0.18), rgba(255, 190, 110, 0) 70%);
+}
+
+.contract-good-qty {
+  color: #ffd98a;
+  font-family: var(--font-pixel);
+  font-size: 1.05rem;
+}
+
+.contract-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.contract-terms .fx-chip {
+  font-size: 0.86rem;
+  min-height: 24px;
+}
+
+.contract-price {
+  border-color: #c99a3e;
+  color: #ffe6a3;
+}
+
+.contract-status,
+.facility-status {
+  color: #c8b08a;
+  font-size: 0.85rem;
+}
+
+.contract-card[data-accepted="true"] {
+  border-color: #5fb85a !important;
+}
+
+.contract-card[data-accepted="true"] .contract-status {
+  color: #aee49e;
+  font-weight: 700;
+}
+
+.contract-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+}
+
+.facility-card button {
+  align-self: center;
+}
+
+.facility-req {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 8px;
+  color: #e9d7b3;
+  font-size: 0.9rem;
+}
+
+.facility-req-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.facility-req-label {
+  font-family: var(--font-pixel);
+  font-variant-numeric: tabular-nums;
+}
+
+.req-bar {
+  position: relative;
+  height: 10px;
+  min-width: 60px;
+  background: #140c0a;
+  border: 2px solid #4d301c;
+}
+
+.req-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(180deg, #f0b44a, #b8862f);
+}
+
+.facility-req.is-met .req-bar-fill {
+  background: linear-gradient(180deg, #8fe07c, #3f8a4a);
+}
+
+.facility-status.is-ready {
+  color: #aee49e;
+  font-weight: 700;
+}
+
+.facility-card[data-state="owned"] {
+  border-color: #3f6a44 !important;
+}
+
+/* ------------------------------------------------------------------ HUD 유물 막대 */
+
+.hud-relics {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 6px;
+  background: rgba(10, 7, 6, 0.55);
+  border: 1px solid rgba(201, 154, 62, 0.35);
+}
+
+.hud-relic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid #6e4529;
+  background: radial-gradient(circle, rgba(255, 220, 160, 0.2), rgba(0, 0, 0, 0) 70%), #1c130d;
+  cursor: help;
+  outline: none;
+}
+
+.hud-relic[data-rarity="rare"] { border-color: #4f86cc; }
+.hud-relic[data-rarity="legendary"] { border-color: #f0b44a; box-shadow: 0 0 8px rgba(255, 180, 70, 0.45); }
+
+.hud-relic-icon {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.hud-relic-count {
+  position: absolute;
+  right: -4px;
+  bottom: -5px;
+  padding: 0 3px;
+  background: #140c0a;
+  color: #ffe08a;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.hud-relic::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 40;
+  width: max-content;
+  max-width: 300px;
+  padding: 7px 10px;
+  transform: translateX(-50%);
+  background: #1a120d;
+  border: 2px solid #c99a3e;
+  box-shadow: 0 0 0 2px #140c0a, 0 8px 18px rgba(0, 0, 0, 0.6);
+  color: #f6e8c8;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  text-shadow: none;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+}
+
+.hud-relic:hover::after,
+.hud-relic:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+.hud-relic:hover,
+.hud-relic:focus-visible {
+  border-color: #ffe08a;
+}
+
+/* ------------------------------------------------------------------ 오른쪽 패널: 오늘 적용 중 */
+
+.operations-run {
+  margin-top: 14px;
+}
+
+.operations-run-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.operations-run-chips .fx-chip {
+  font-size: 0.85rem;
+}
+
+.operations-run-notes {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.operations-run-notes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: rgba(10, 7, 6, 0.5);
+  border-left: 3px solid #c99a3e;
+  color: #ead9b8;
+  font-size: 0.86rem;
+  line-height: 1.35;
+}
+
+.operations-run-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  image-rendering: pixelated;
+}
+
+/* ------------------------------------------------------------------ 타이틀: 명성·특전 줄 */
+
+#legacy-picker {
+  gap: 10px 14px;
+  padding: 12px 20px;
+  max-width: min(760px, 92vw);
+  background: rgba(14, 10, 8, 0.94);
+  border-color: #c99a3e;
+}
+
+#legacy-renown {
+  color: #ffe2a4;
+  font-family: var(--font-pixel);
+  font-size: clamp(1rem, 1.1vw, 1.2rem);
+  line-height: 1.5;
+  text-shadow: 0 2px 0 #000;
+}
+
+#legacy-perk-label {
+  color: #f3e3c3;
+  font-size: 1.02rem;
+}
+
+#legacy-perk-select {
+  font-size: 1rem;
+}
+
+#legacy-perk-note,
+#challenge-level-rules {
+  color: #ead9b8;
+  font-size: 0.98rem;
+}
+
+/* ------------------------------------------------------------------ 최종 결과: 점수·명성 */
+
+.campaign-result-run .settlement-body dd {
+  font-size: 1.35rem;
+  color: #7a2e0c;
+}
+
+.campaign-result-run .settlement-body dt {
+  align-self: center;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.campaign-result-run .settlement-body dd .result-score {
+  font-size: 1.9rem;
+  color: #9a5a08;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.8), 0 0 12px rgba(255, 190, 80, 0.45);
+}
+
+.campaign-result-run .settlement-body dd .result-detail {
+  margin-left: 8px;
+  font-size: 0.95rem;
+  color: #6b4c2e;
+}
+
+.campaign-result-run {
+  text-align: center;
+}
+
+.campaign-result-run .settlement-body {
+  text-align: left;
+}
+
+.campaign-result-run .campaign-result-challenge.is-unlock {
+  display: inline-block;
+  margin: 8px 4px 0;
+  padding: 4px 12px;
+  background: #3a2414;
+  color: #ffe08a;
+  border: 2px solid #c99a3e;
+  font-weight: 700;
 }
 
 /* ------------------------------------------------------------------ 좁은 창 */
