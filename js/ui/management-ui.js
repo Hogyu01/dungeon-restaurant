@@ -1,9 +1,9 @@
 import { isRushTime } from "../domain/demand.js";
-import { projectRunUpgrades, RUN_UPGRADE_CATALOG } from "../domain/run-upgrades.js";
+import { getRunUpgradeCard, projectRunUpgrades, RUN_UPGRADE_CATALOG, RUN_UPGRADE_SET_BONUSES } from "../domain/run-upgrades.js";
 import { lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
 import { t } from "./i18n.js";
 import { guestTicketName } from "./guest-chatter.js";
-import { setStatCounter, tallyRows } from "./juice.js";
+import { flyToHud, prefersReducedMotion, restartClass, setStatCounter, tallyRows } from "./juice.js";
 import {
   CARD_ICON_PATH,
   EFFECT_ICON_PATH,
@@ -246,7 +246,72 @@ export function updateCampaignHud(root, {
   setText(root, "#hud-next-action", projectNextAction(snapshot, { activeOrderCount, dishCount }));
   updatePhaseRail(root, phase, { activeOrderCount, dishCount });
   updateOrderTickets(root, snapshot, guestCatalog);
+  updateLedger(root, snapshot);
   updateRunPresentation(root, snapshot);
+}
+
+const LEDGER_SPEND_CATEGORIES = new Set(["MARKET", "CONTRACT_PREPAID", "CONTRACT_BALANCE"]);
+
+/**
+ * 오른쪽 패널 "오늘의 장부": 오늘 들어온 돈과 본전(오늘 산 재료값·의뢰비 + 오늘 밤 고정비),
+ * 준비한 접시 중 판 접시, 오늘 평판 변화와 놓친 손님. 상태를 읽기만 한다.
+ */
+export function projectLedger(snapshot) {
+  const day = snapshot?.campaign?.day ?? null;
+  const revenueG = snapshot?.sales?.day === day ? snapshot.sales.revenueG ?? 0 : 0;
+  const soldQuantity = snapshot?.sales?.day === day ? snapshot.sales.soldQuantity ?? 0 : 0;
+  let spentG = 0;
+  for (const entry of snapshot?.economy?.ledger ?? []) {
+    if (entry.day === day && LEDGER_SPEND_CATEGORIES.has(entry.category)) spentG += entry.amountG ?? 0;
+  }
+  const fixedCostG = Number.isSafeInteger(snapshot?.contracts?.fixedCostG) ? snapshot.contracts.fixedCostG : 0;
+  const breakEvenG = spentG + fixedCostG;
+  const slots = snapshot?.saleSlots?.day === day ? snapshot.saleSlots.slots ?? [] : [];
+  const entries = snapshot?.menu?.locked ? snapshot.menu.confirmedEntries : snapshot?.menu?.draftEntries;
+  const plannedFromMenu = (entries ?? []).filter((entry) => entry.enabled)
+    .reduce((sum, entry) => sum + (entry.plannedQuantity ?? 0), 0);
+  const plannedQuantity = Math.max(slots.length > 0 ? slots.length : plannedFromMenu, soldQuantity);
+  const reputationDelta = (snapshot?.campaign?.reputationHistory ?? [])
+    .filter((entry) => entry.day === day)
+    .reduce((sum, entry) => sum + (entry.appliedDelta ?? 0), 0);
+  const missedGuests = snapshot?.service?.unmetDemandCount ?? 0;
+  return { revenueG, spentG, fixedCostG, breakEvenG, profitG: revenueG - breakEvenG, soldQuantity, plannedQuantity, reputationDelta, missedGuests };
+}
+
+function setBar(element, ratio) {
+  if (!element) return;
+  const width = `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`;
+  if (element.style.width !== width) element.style.width = width;
+}
+
+const signed = (value) => (value > 0 ? `+${value}` : String(value));
+
+function updateLedger(root, snapshot) {
+  const section = root.querySelector("#hud-ledger");
+  if (!section) return;
+  const ledger = projectLedger(snapshot);
+  setMoneyText(root.querySelector("#hud-ledger-revenue"), `${ledger.revenueG}G`);
+  setBar(root.querySelector("#hud-ledger-revenue-bar"), ledger.breakEvenG > 0 ? ledger.revenueG / ledger.breakEvenG : (ledger.revenueG > 0 ? 1 : 0));
+  setMoneyText(root.querySelector("#hud-ledger-revenue-note"), ledger.profitG >= 0 && ledger.revenueG > 0
+    ? t("본전 {0}G 넘김", ledger.breakEvenG)
+    : t("본전까지 {0}G", Math.max(0, ledger.breakEvenG - ledger.revenueG)));
+  setText(root, "#hud-ledger-sold", ledger.plannedQuantity > 0 ? `${ledger.soldQuantity}/${ledger.plannedQuantity}` : String(ledger.soldQuantity));
+  setBar(root.querySelector("#hud-ledger-sold-bar"), ledger.plannedQuantity > 0 ? ledger.soldQuantity / ledger.plannedQuantity : 0);
+  setText(root, "#hud-ledger-sold-note", ledger.plannedQuantity > 0
+    ? t("남은 접시 {0}", Math.max(0, ledger.plannedQuantity - ledger.soldQuantity))
+    : t("메뉴 확정 전"));
+  const reputationEl = root.querySelector("#hud-ledger-reputation");
+  if (reputationEl) {
+    setText(root, "#hud-ledger-reputation", signed(ledger.reputationDelta));
+    reputationEl.dataset.tone = ledger.reputationDelta > 0 ? "good" : ledger.reputationDelta < 0 ? "bad" : "neutral";
+  }
+  setText(root, "#hud-ledger-reputation-note", ledger.missedGuests > 0 ? t("놓친 손님 {0}명", ledger.missedGuests) : t("놓친 손님 없음"));
+  const summary = root.querySelector("#hud-ledger-summary");
+  if (summary) {
+    setMoneyText(summary, t("손익 {0}G", signed(ledger.profitG)));
+    summary.dataset.tone = ledger.profitG > 0 ? "good" : ledger.profitG < 0 ? "bad" : "neutral";
+  }
+  section.dataset.state = ledger.breakEvenG > 0 && ledger.profitG >= 0 && ledger.revenueG > 0 ? "profit" : "short";
 }
 
 // 유물 막대와 "오늘 적용 중" 칸은 카드·사건이 바뀔 때만 다시 그린다(HUD는 매 프레임 갱신된다).
@@ -460,6 +525,10 @@ export function upgradeCardMeta(offer) {
 }
 
 const PICK_FLOURISH_MS = 240;
+// style.css의 card-deal과 같은 값: 카드 한 장 0.5초, 장마다 0.14초 늦게, 첫 장은 0.08초 뒤.
+const DEAL_MS = 500;
+const DEAL_STAGGER_MS = 140;
+const DEAL_LEAD_MS = 80;
 
 /** 카드 아래 한 줄: 몇 장 가졌는지, 몇 장까지인지. 유물은 한 판에 1장. */
 export function upgradeCardStackText(offer) {
@@ -486,11 +555,91 @@ export function tagBadges(doc, tags = []) {
   return wrap;
 }
 
+const SET_STEPS = Object.freeze(Object.fromEntries(["hall", "kitchen", "ledger"].map((tag) => [
+  tag,
+  RUN_UPGRADE_SET_BONUSES.filter((bonus) => bonus.tag === tag).sort((a, b) => a.points - b.points),
+])));
+
+/**
+ * 이 카드를 고르면 계열 점수가 어떻게 바뀌는지(전설은 2점), 그 점수로 어떤 세트가 완성되는지,
+ * 같은 계열의 보유 카드는 무엇인지. 표시 전용 계산이다(규칙은 run-upgrades.js가 정한다).
+ */
+export function upgradeSynergy(offer, { tagPoints = {}, owned = [] } = {}) {
+  const gain = offer.rarity === "legendary" ? 2 : 1;
+  return (offer.tags ?? []).map((tag) => {
+    const before = tagPoints[tag] ?? 0;
+    const after = before + gain;
+    const steps = SET_STEPS[tag] ?? [];
+    const completes = steps.filter((step) => before < step.points && after >= step.points);
+    const next = steps.find((step) => step.points > after) ?? null;
+    // 눈금은 다음 단계까지 보여 준다(이미 다 모았으면 마지막 단계까지).
+    const goal = next?.points ?? steps.at(-1)?.points ?? after;
+    const kin = owned.filter((card) => card.cardId !== offer.cardId &&
+      (getRunUpgradeCard(card.cardId)?.tags ?? []).includes(tag));
+    return { tag, before, after, gain, goal, completes, next, kin };
+  });
+}
+
+const SYNERGY_KIN_SHOWN = 5;
+
+/** "주방 세트: 타이밍 구간 +0.04초" → "타이밍 구간 +0.04초". 계열 이름은 줄 머리에 이미 있다. */
+function setBonusEffectText(description) {
+  const text = t(description);
+  const split = text.indexOf(": ");
+  return split >= 0 ? text.slice(split + 2) : text;
+}
+
+/** 카드 아래 계열 줄: "주방 ◆◆◆◇ 3/4", 같은 계열 보유 카드 아이콘, 완성되는 세트 또는 남은 점수. */
+export function buildSynergyBlock(doc, offer, context) {
+  const wrap = span(doc, "card-synergy");
+  for (const entry of upgradeSynergy(offer, context)) {
+    const row = span(doc, `card-synergy-row card-synergy--${entry.tag}`);
+    row.dataset.complete = entry.completes.length > 0 ? "true" : "false";
+    const head = span(doc, "card-synergy-head");
+    if (TAG_ICON_PATH[entry.tag]) head.append(iconImage(doc, TAG_ICON_PATH[entry.tag], { className: "card-synergy-icon" }));
+    head.append(span(doc, "card-synergy-label", TAG_LABEL[entry.tag] ?? entry.tag));
+    const pips = span(doc, "card-synergy-pips");
+    const stepPoints = new Set((SET_STEPS[entry.tag] ?? []).map((step) => step.points));
+    for (let index = 0; index < Math.max(entry.goal, entry.after); index += 1) {
+      const state = index < entry.before ? "owned" : index < entry.after ? "gain" : "empty";
+      const pip = span(doc, `card-synergy-pip is-${state}`);
+      // 세트 단계가 걸린 눈금(4점·7점)은 테두리를 굵게 한다.
+      if (stepPoints.has(index + 1)) pip.classList.add("is-step");
+      pips.append(pip);
+    }
+    head.append(pips, span(doc, "card-synergy-count", entry.after >= entry.goal ? String(entry.after) : `${entry.after}/${entry.goal}`));
+    row.append(head);
+    if (entry.kin.length > 0) {
+      const kin = span(doc, "card-synergy-kin");
+      kin.append(span(doc, "card-synergy-kin-label", t("보유")));
+      for (const card of entry.kin.slice(0, SYNERGY_KIN_SHOWN)) {
+        const holder = span(doc, "card-synergy-kin-card");
+        holder.dataset.rarity = card.rarity ?? "common";
+        const path = CARD_ICON_PATH[card.cardId];
+        if (path) holder.append(iconImage(doc, path, { className: "card-synergy-kin-icon", alt: t(card.displayName) }));
+        holder.title = t(card.displayName);
+        kin.append(holder);
+      }
+      if (entry.kin.length > SYNERGY_KIN_SHOWN) kin.append(span(doc, "card-synergy-kin-more", `+${entry.kin.length - SYNERGY_KIN_SHOWN}`));
+      row.append(kin);
+    }
+    const bonus = entry.completes.at(-1);
+    const note = bonus
+      ? t("세트 완성! {0}", setBonusEffectText(bonus.description))
+      : entry.next
+        ? t("{0}점 더 모으면 {1}", entry.next.points - entry.after, setBonusEffectText(entry.next.description))
+        : t("이 계열 세트를 모두 모았어요");
+    row.append(span(doc, "card-synergy-note", note));
+    wrap.append(row);
+  }
+  return wrap;
+}
+
 /**
  * 카드 한 장: 희귀도 띠, 그림, 이름, 계열, 효과 칩, 설명, 보유 장수.
  * 희귀도(data-rarity)에 따라 테두리 색이 다르다(일반 양피지, 희귀 청동·파랑, 전설 금·주황).
  */
-export function buildUpgradeCard(doc, offer) {
+export function buildUpgradeCard(doc, offer, synergyContext = null) {
   const rarity = offer.rarity ?? "common";
   const isRelic = rarity !== "common";
   const button = doc.createElement("button");
@@ -514,8 +663,29 @@ export function buildUpgradeCard(doc, offer) {
   }
   const description = span(doc, "upgrade-card-desc", t(offer.description));
   const stack = span(doc, "upgrade-card-stack", upgradeCardStackText(offer));
-  button.append(ribbon, art, name, tagBadges(doc, offer.tags ?? []), chips, description, stack);
+  button.append(ribbon, art, name, tagBadges(doc, offer.tags ?? []), chips, description);
+  if (synergyContext) button.append(buildSynergyBlock(doc, offer, synergyContext));
+  button.append(stack);
   return button;
+}
+
+/**
+ * 카드는 한 장씩 뒤집히며 들어온다(CSS card-deal). 마지막 카드가 다 들어오면 resolve된다.
+ * 동작 줄이기를 켰거나 애니메이션 이벤트가 오지 않아도 정해진 시간 뒤에는 끝난다.
+ */
+export function watchCardDeal(root, buttons) {
+  const win = root?.defaultView;
+  const last = buttons.at(-1);
+  if (!last || !win || prefersReducedMotion(win)) return Promise.resolve();
+  const limitMs = DEAL_STAGGER_MS * (buttons.length - 1) + DEAL_LEAD_MS + DEAL_MS + 200;
+  return new Promise((resolve) => {
+    const timer = win.setTimeout(resolve, limitMs);
+    last.addEventListener("animationend", (event) => {
+      if (event.animationName !== "card-deal") return;
+      win.clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 export class UpgradeCardOverlay {
@@ -550,13 +720,15 @@ export class UpgradeCardOverlay {
         : t("한 장을 골라요. 고른 카드는 남은 날 동안 계속 쌓여요.");
     }
     this.overlay.dataset.treasure = projection.treasureDay ? "true" : "false";
+    const synergyContext = { tagPoints: projection.tagPoints ?? {}, owned: projection.owned ?? [] };
     const buttons = projection.offers.map((offer, index) => {
-      const button = buildUpgradeCard(this.root, offer);
+      const button = buildUpgradeCard(this.root, offer, synergyContext);
       button.style.setProperty("--deal-index", String(index));
       button.addEventListener("click", () => this.#pick(offer.cardId, buttons, button));
       return button;
     });
     this.cards.append(...buttons);
+    this._dealt = watchCardDeal(this.root, buttons);
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
@@ -564,6 +736,44 @@ export class UpgradeCardOverlay {
     this.#publishModalContextChange(true);
     this.focusManager.activate({ initialFocus: buttons[0] });
     return true;
+  }
+
+  /** 카드가 다 들어오면 resolve된다(스토어 캡처가 다 놓인 화면을 찍게 기다린다). */
+  get settled() {
+    return this._dealt ?? Promise.resolve();
+  }
+
+  /**
+   * 고른 카드의 그림이 HUD 유물 막대의 제자리로 날아가 들어간다(Slay the Spire의 유물 획득처럼).
+   * 표시 전용이고 클릭을 막지 않는다. HUD가 새 카드를 그린 다음 프레임에 자리를 잰다.
+   */
+  #flyChosenToHud(cardId, chosen) {
+    const source = chosen?.querySelector(".upgrade-card-icon");
+    const win = this.root.defaultView;
+    if (!source || !win || prefersReducedMotion(win)) return;
+    source.classList.add("is-taken");
+    const launch = () => {
+      const bar = this.root.querySelector("#hud-relics");
+      const item = bar?.querySelector(`[data-card-id="${cardId}"]`);
+      const itemRect = item?.getBoundingClientRect();
+      let target = null;
+      if (itemRect && itemRect.width > 0) {
+        target = { x: itemRect.left + itemRect.width / 2, y: itemRect.top + itemRect.height / 2, size: 32 };
+      } else {
+        // 막대가 아직 그려지지 않았으면 막대가 나타날 자리(지도 버튼 왼쪽)로 보낸다.
+        const rect = this.root.querySelector("#btn-route-map")?.getBoundingClientRect();
+        if (rect && rect.width > 0) target = { x: rect.left - 26, y: rect.top + rect.height / 2, size: 32 };
+      }
+      if (!target) return;
+      item?.classList.add("is-incoming");
+      flyToHud(this.root, { source, target }).then(() => {
+        const landed = this.root.querySelector(`#hud-relics [data-card-id="${cardId}"]`);
+        landed?.classList.remove("is-incoming");
+        if (landed) restartClass(landed, "is-new");
+      });
+    };
+    if (typeof win.requestAnimationFrame === "function") win.requestAnimationFrame(() => win.requestAnimationFrame(launch));
+    else launch();
   }
 
   async #pick(cardId, buttons, chosen = null) {
@@ -581,6 +791,7 @@ export class UpgradeCardOverlay {
       result = { ok: false, code: error?.code ?? "UNKNOWN" };
     }
     if (result?.ok) {
+      this.#flyChosenToHud(cardId, chosen);
       // 고른 카드가 잠깐 빛나고 나머지가 물러나는 것을 보여 준 뒤 닫는다(규칙과 무관한 연출).
       const win = this.root.defaultView;
       await new Promise((resolve) => (win ? win.setTimeout(resolve, PICK_FLOURISH_MS) : setTimeout(resolve, PICK_FLOURISH_MS)));
@@ -686,6 +897,7 @@ export class IncidentOverlay {
       return button;
     });
     this.options.append(...buttons);
+    this._dealt = watchCardDeal(this.root, buttons);
     // 판 끝까지 남는 선택지가 있으면 안내 문장도 바꾼다.
     const hint = this.overlay.querySelector(".incident-hint");
     if (hint) {
@@ -719,6 +931,11 @@ export class IncidentOverlay {
     }
     for (const button of buttons) button.disabled = false;
     this.status.textContent = t("선택하지 못했어요. ({0})", result?.code ?? "UNKNOWN");
+  }
+
+  /** 선택지 카드가 다 들어오면 resolve된다. */
+  get settled() {
+    return this._dealt ?? Promise.resolve();
   }
 
   close() {

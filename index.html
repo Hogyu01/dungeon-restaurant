@@ -129,6 +129,34 @@
           </div>
           <ul id="hud-order-list" class="hud-order-list" data-empty="손님이 주문하면 이곳에 표시됩니다"></ul>
         </section>
+        <section id="hud-ledger" class="operations-ledger" aria-labelledby="hud-ledger-title">
+          <div class="operations-section-heading">
+            <span id="hud-ledger-title">오늘의 장부</span>
+            <span id="hud-ledger-summary"></span>
+          </div>
+          <ul class="ledger-goals">
+            <li class="ledger-goal" data-goal="revenue">
+              <img class="ledger-goal-icon" src="assets/icons/hud/hud-gold.png" alt="">
+              <span class="ledger-goal-label">매출</span>
+              <strong id="hud-ledger-revenue" class="ledger-goal-value">0G</strong>
+              <span class="ledger-goal-bar"><i id="hud-ledger-revenue-bar"></i></span>
+              <span id="hud-ledger-revenue-note" class="ledger-goal-note"></span>
+            </li>
+            <li class="ledger-goal" data-goal="sold">
+              <img class="ledger-goal-icon" src="assets/icons/dishes/dish-jelly-bowl.png" alt="">
+              <span class="ledger-goal-label">판매</span>
+              <strong id="hud-ledger-sold" class="ledger-goal-value">0</strong>
+              <span class="ledger-goal-bar"><i id="hud-ledger-sold-bar"></i></span>
+              <span id="hud-ledger-sold-note" class="ledger-goal-note"></span>
+            </li>
+            <li class="ledger-goal" data-goal="reputation">
+              <img class="ledger-goal-icon" src="assets/icons/hud/hud-reputation.png" alt="">
+              <span class="ledger-goal-label">오늘 평판</span>
+              <strong id="hud-ledger-reputation" class="ledger-goal-value">0</strong>
+              <span id="hud-ledger-reputation-note" class="ledger-goal-note"></span>
+            </li>
+          </ul>
+        </section>
         <section id="hud-run-section" class="operations-run hidden" aria-labelledby="hud-run-title">
           <div class="operations-section-heading">
             <span id="hud-run-title">오늘 적용 중</span>

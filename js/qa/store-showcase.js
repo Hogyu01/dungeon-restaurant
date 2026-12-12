@@ -10,7 +10,7 @@
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
 import { servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
-import { getRunUpgradeCard, projectRunUpgrades } from "../domain/run-upgrades.js";
+import { getRunUpgradeCard, projectRunUpgrades, RUN_UPGRADE_NAMESPACE } from "../domain/run-upgrades.js";
 import {
   computeRunScore,
   emptyLegacyProgress,
@@ -282,6 +282,11 @@ function showcaseRouteProjection(snapshot) {
   return best;
 }
 
+// Common cards a player could have taken on days 2-7 (kitchen 3, hall 2, ledger 1).
+const SHOWCASE_EARLIER_PICKS = Object.freeze([
+  "card.seasoned_pan", "card.warm_tea", "card.chef_pride", "card.greeter", "card.prep_board", "card.tally_sticks",
+]);
+
 /** ?pick=a,b,c — 사건·보물 장면에서 다른 콘텐츠를 보여 줄 때(QA 전용). */
 function pickedIds(root) {
   const value = new URLSearchParams(root.defaultView?.location?.search ?? "").get("pick");
@@ -297,21 +302,32 @@ async function showRogueliteScene({ root, app, scene }) {
   }
   if (scene === "incident") {
     const incident = INCIDENT_CATALOG.find((entry) => entry.incidentId === (picks[0] ?? "incident.alley_festival")) ?? INCIDENT_CATALOG[0];
-    return { scene, opened: app.incidentOverlay.open({ pendingPick: true, incident, pickedOption: null }) };
+    const opened = app.incidentOverlay.open({ pendingPick: true, incident, pickedOption: null });
+    await app.incidentOverlay.settled;
+    return { scene, opened };
   }
   if (scene === "treasure") {
     const record = rogueliteRecordForNewRun({ seed: 1, legacy: { ...emptyLegacyProgress(), renown: 99 } });
+    // Day 8 of a run already holds the cards picked on days 2-7, so the set progress on each
+    // card shows what a mid-run pick looks like. Only the projection sees them; the save does not.
     const projection = projectRunUpgrades({
       ...snapshot,
       runtimePhase: "PLANNING",
       campaign: { ...snapshot.campaign, day: 8 },
-      extensions: { ...snapshot.extensions, [ROGUELITE_NAMESPACE]: record },
+      extensions: {
+        ...snapshot.extensions,
+        [ROGUELITE_NAMESPACE]: record,
+        [RUN_UPGRADE_NAMESPACE]: { picks: SHOWCASE_EARLIER_PICKS.map((cardId, index) => ({ day: index + 2, cardId })) },
+      },
     });
     const chosen = picks.map((cardId) => getRunUpgradeCard(cardId)).filter(Boolean);
     const offers = chosen.length > 0
       ? chosen.map((card) => ({ ...card, effect: card.effect ?? card.effects?.[0] ?? null, stacks: 0 }))
       : projection.offers;
-    return { scene, opened: app.upgradeCardOverlay.open({ ...projection, offers, treasureDay: offers.some((card) => card.rarity !== "common") }) };
+    const opened = app.upgradeCardOverlay.open({ ...projection, offers, treasureDay: offers.some((card) => card.rarity !== "common") });
+    // The cards deal in one by one; the store shot shows them all on the table.
+    await app.upgradeCardOverlay.settled;
+    return { scene, opened };
   }
   const terminalResult = { type: "VICTORY", days: 14, debtG: 0, reputation: 74, cashG: 412, arrearsG: 0, revenueG: 6120, terminalOperatingProfitG: 3212 };
   const scoreResult = computeRunScore({ terminalResult, startDebtG: 2800, soldTotal: 286, challengeLevel: 1 });
