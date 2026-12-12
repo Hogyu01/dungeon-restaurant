@@ -998,6 +998,11 @@ export class PrototypeHubAdapter {
   #orderPatienceTotals = new Map();
   #chatterLocale = null;
   #chatterByGuestId = new Map();
+  /**
+   * QA 전용(store-showcase의 serve 장면): 실제 판매 없이 판매 연출만 틀 때, 이 손님들을 이미 요리를
+   * 받은 모습(주문 말풍선 없음, 만족 반응)으로 그린다. 그리는 방식만 바꾸고 게임 상태는 그대로다.
+   */
+  presentationServedGuestIds = new Set();
 
   constructor({
     scene,
@@ -1519,7 +1524,9 @@ export class PrototypeHubAdapter {
       const world = seat ? navigationPointToWorld(seat) : { x: 0, y: 0 };
       // 앉은 손님은 테이블 쪽(자리의 facing)을 본다. 표시 전용이다.
       const lastOrder = (snapshot.service?.orders ?? []).filter((order) => order.guestId === guest.guestId).at(-1) ?? null;
-      const servedRecipeId = guest.reaction?.kind === "SUCCESS" ? lastOrder?.recipeId ?? null : null;
+      const shownServed = this.presentationServedGuestIds.has(guest.guestId);
+      const reactionKind = shownServed ? "SUCCESS" : guest.reaction?.kind ?? null;
+      const servedRecipeId = reactionKind === "SUCCESS" ? lastOrder?.recipeId ?? null : null;
       return {
         guestId: guest.guestId,
         archetypeId,
@@ -1534,11 +1541,11 @@ export class PrototypeHubAdapter {
         seated: Boolean(seat),
         tableId: seat?.tableId ?? null,
         guestState: guest.state,
-        reactionKind: guest.reaction?.kind ?? null,
+        reactionKind,
         servedRecipeId,
         // 주인장이 가 봐야 하는 손님 머리 위 표시: 앉아서 주문을 받아야 하거나, 요리를 기다리는 중.
         // 들고 있는 요리가 이 손님 주문과 같으면 강조한다.
-        waitingOrder: guest.state === ORDER_GUEST_STATE.SEATED || activeOrderByGuestId.has(guest.guestId),
+        waitingOrder: !shownServed && (guest.state === ORDER_GUEST_STATE.SEATED || activeOrderByGuestId.has(guest.guestId)),
         matchesCarriedDish: Boolean(carriedDish)
           && activeOrderByGuestId.get(guest.guestId)?.recipeId === carriedDish.recipeId,
         orderRecipeId: activeOrderByGuestId.get(guest.guestId)?.recipeId ?? null,
