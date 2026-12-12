@@ -136,6 +136,12 @@ const VFX_SHEET_CONFIG = Object.freeze({
     Object.freeze({ id: "vfx.order_failure", fps: 12, anchor: "BOTTOM_CENTER" }),
   ]),
 });
+// 판매 글자 묶음(표시 전용): 손님 자리 좌표에서 머리 위(손님 그림 높이 44px + 여백)부터 쌓고,
+// 줄 사이 간격, 줄마다 늦게 나타나는 시간, 묶음 전체가 보이는 시간.
+const SALE_POPUP_HEAD_OFFSET_PX = 48;
+const SALE_POPUP_GAP_PX = 2;
+const SALE_POPUP_STAGGER_MS = 130;
+const SALE_POPUP_MS = 1300;
 
 const PROTOTYPE_QA_ROUTE = "prototype-baseline";
 const DETERMINISTIC_CORE_QA_ROUTE = "deterministic-core";
@@ -1328,7 +1334,8 @@ export class AppBootstrap {
           if (Number.isFinite(event.payload.reputationDelta) && event.payload.reputationDelta < 0) {
             this.vfxSystem.spawnText({
               text: t("화났어요… 평판 {0}", event.payload.reputationDelta),
-              x: world.x, y: world.y - 30, atMs: event.simulationTimeMs, color: 0xff7a6a,
+              x: world.x, y: world.y - SALE_POPUP_HEAD_OFFSET_PX, atMs: event.simulationTimeMs, color: 0xff7a6a,
+              ownerId: event.payload.guestId ?? null,
             });
           }
         });
@@ -2186,29 +2193,28 @@ export class AppBootstrap {
     this.vfxSystem.spawnShape({ shape: "plate", recipeId: payload.recipeId, x: plateX, y: world.y, atMs, durationMs: 900 });
     if (perfect) this.vfxSystem.spawnShape({ shape: "flash", x: world.x, y: world.y, atMs, durationMs: 380, color: 0xfff2b0 });
     if (tipped) this.vfxSystem.spawnShape({ shape: "burst", x: world.x, y: world.y, atMs, durationMs: 420, color: 0xffa640 });
-    if (Number.isFinite(payload.priceG)) {
-      this.vfxSystem.spawnText({
-        text: `+${payload.priceG}`, icon: "coin", size: 15,
-        x: world.x, y: world.y - 30, atMs,
-      });
-    }
-    if (tipped) {
-      // 바쁜 모험가는 값을 더 얹어 준다(팁). 금액 옆에 작게 알린다.
-      this.vfxSystem.spawnText({ text: t("팁!"), x: world.x + 36, y: world.y - 28, atMs, color: 0xffa640, size: 11 });
-    }
+    // 떠오르는 글자는 손님 머리 위에 한 줄씩 쌓는다(아래부터 금액 → 팁 → 평판). 줄마다 조금씩
+    // 늦게 톡 나타나고, 묶음 전체가 같이 떠올라 줄 간격이 그대로다. 그동안 이 손님 말풍선은 접힌다.
+    const lines = [];
+    if (Number.isFinite(payload.priceG)) lines.push({ text: `+${payload.priceG}`, icon: "coin", size: 15, height: 19 });
+    // 바쁜 모험가는 값을 더 얹어 준다(팁).
+    if (tipped) lines.push({ text: t("팁!"), color: 0xffa640, size: 12, height: 16 });
     // 같은 요리를 너무 많이 팔아서 평판이 안 올랐으면 그걸 바로 알려 준다.
     if (payload.reputationDelta === 0) {
-      this.vfxSystem.spawnText({
-        text: t("또 이거? 평판 그대로"),
-        x: world.x, y: world.y - 46, atMs, color: 0xd9b26f,
-      });
+      lines.push({ text: t("또 이거? 평판 그대로"), color: 0xd9b26f, size: 12, height: 16 });
     } else if (payload.cookJudgment === "SUCCESS") {
       // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
-      this.vfxSystem.spawnText({
-        text: t("완벽! 평판 +{0}", payload.reputationDelta),
-        x: world.x, y: world.y - 46, atMs, color: 0x9be36a,
-      });
+      lines.push({ text: t("완벽! 평판 +{0}", payload.reputationDelta), color: 0x9be36a, size: 13, height: 17 });
     }
+    let lineBottom = world.y - SALE_POPUP_HEAD_OFFSET_PX;
+    lines.forEach((line, index) => {
+      this.vfxSystem.spawnText({
+        text: line.text, icon: line.icon ?? null, size: line.size, color: line.color,
+        x: world.x, y: lineBottom, atMs, durationMs: SALE_POPUP_MS, delayMs: index * SALE_POPUP_STAGGER_MS,
+        ownerId: payload.guestId ?? null,
+      });
+      lineBottom -= line.height + SALE_POPUP_GAP_PX;
+    });
     this.#flyPayout(world, payload, { perfect, tipped });
   }
 

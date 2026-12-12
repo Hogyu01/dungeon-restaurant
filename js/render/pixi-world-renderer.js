@@ -842,6 +842,11 @@ export class PixiWorldRenderer {
     if (!this._ready) return;
     this._calm = reducedMotion();
     const cameraOrigin = snapshot.camera?.origin ?? { x: 0, y: 0 };
+    // 머리 위에 판매·화남 글자가 떠 있는 손님. 그동안 그 손님의 말풍선·감정 말풍선을 잠시 접어
+    // 글자와 겹치지 않게 하고, 글자가 끝나면 남은 시간만큼 다시 보여 준다.
+    this._popupOwners = new Set((snapshot.vfxEvents ?? [])
+      .filter((event) => event.kind === "text" && event.ownerId)
+      .map((event) => event.ownerId));
     for (const name of ["tileGround", "tileBelow", "shadow", "entity", "above", "overlay", "vfx"]) {
       this._containers[name].position.set(-cameraOrigin.x, -cameraOrigin.y);
     }
@@ -968,6 +973,12 @@ export class PixiWorldRenderer {
       this._startEmote(life, guest.reactionKind === "SUCCESS" ? EMOTE.HEART : EMOTE.ANGRY, 150);
     }
     life.lastReaction = guest.reactionKind ?? life.lastReaction;
+    if (this._popupOwners?.has(guest.guestId)) {
+      // 판매 글자가 끝날 때까지 감정 말풍선은 숨기고 나이를 멈춘다(끝나면 처음부터 톡 튀어나온다).
+      if (life.emoteIndex >= 0) life.emoteBorn += 1;
+      if (life.emote) life.emote.visible = false;
+      return;
+    }
     const age = this._renderTick - life.emoteBorn;
     if (life.emoteIndex >= 0 && age >= life.emoteTicks) life.emoteIndex = -1;
     if (life.emoteIndex < 0 && guest.waitingOrder && Number.isFinite(guest.patienceRatio)) {
@@ -996,7 +1007,9 @@ export class PixiWorldRenderer {
     emote.scale.set(ageNow < POP_TICKS ? Math.max(0.05, easeOutBack(ageNow / POP_TICKS)) : 1);
     emote.alpha = ageNow > life.emoteTicks - 20 ? Math.max(0, (life.emoteTicks - ageNow) / 20) : 1;
     const besideBubble = guest.waitingOrder && !guest.moving;
-    emote.x = Math.round(guest.x) + (besideBubble ? 20 : 9);
+    // 말풍선이 떠 있으면 감정 말풍선은 그 오른쪽 끝 옆에 둔다(겹치지 않게).
+    const besideSpeech = !besideBubble && life.speech?.visible && (life.speechDuck ?? 1) > 0;
+    emote.x = Math.round(guest.x) + (besideBubble ? 20 : besideSpeech ? Math.ceil((life.speechWidth ?? 0) / 2) + 9 : 9);
     emote.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX + (besideBubble ? -10 : -2) - Math.min(6, Math.floor(ageNow / 10));
   }
 
@@ -1056,6 +1069,8 @@ export class PixiWorldRenderer {
       }
       if (guest.reactionKind && guest.reactionKind !== life.chatReaction) {
         life.chatReaction = guest.reactionKind;
+        // 요리를 받았거나 화가 났으면 그 전 말("아직인가…")은 낡은 말이라 바로 거둔다.
+        if (life.speech) life.speech.visible = false;
         if (guest.reactionKind === "SUCCESS") {
           const text = guest.favoriteServed ? lines.favoriteGreat : lines.great;
           if (text) this._queueSpeech(life, text, false);
@@ -1064,8 +1079,11 @@ export class PixiWorldRenderer {
         }
       }
     }
+    // 머리 위에 판매 글자가 떠 있는 동안에는 새 말풍선을 띄우지 않고 기다린다(기다리는 동안 버리지 않는다).
+    const ducked = this._popupOwners?.has(guest.guestId) ?? false;
+    if (life.speechPending && ducked) life.speechPending.queuedTick = this._renderTick;
     if (life.speechPending && this._renderTick - life.speechPending.queuedTick > SPEECH_PENDING_TICKS) life.speechPending = null;
-    if (life.speechPending) {
+    if (life.speechPending && !ducked) {
       const visible = [...this._guestLife.values()].filter((other) => other.speech?.visible).length;
       const free = this._renderTick - this._lastSpeechTick >= SPEECH_GAP_TICKS && visible < SPEECH_MAX_VISIBLE;
       if (life.speechPending.urgent || free) {
@@ -1075,13 +1093,16 @@ export class PixiWorldRenderer {
     }
     const speech = life.speech;
     if (!speech?.visible) return;
+    // 이미 떠 있던 말풍선은 글자가 떠 있는 동안 바로 숨고 나이를 멈췄다가, 끝나면 서서히 다시 보인다.
+    if (ducked) life.speechBorn += 1;
+    life.speechDuck = ducked ? 0 : Math.min(1, (life.speechDuck ?? 1) + 0.2);
     const age = this._renderTick - life.speechBorn;
     if (age >= SPEECH_SHOW_TICKS) {
       speech.visible = false;
       return;
     }
     speech.scale.set(age < POP_TICKS ? Math.max(0.05, easeOutBack(age / POP_TICKS)) : 1);
-    speech.alpha = age > SPEECH_SHOW_TICKS - 20 ? Math.max(0, (SPEECH_SHOW_TICKS - age) / 20) : 1;
+    speech.alpha = (age > SPEECH_SHOW_TICKS - 20 ? Math.max(0, (SPEECH_SHOW_TICKS - age) / 20) : 1) * life.speechDuck;
     const aboveMarker = guest.waitingOrder && !guest.moving;
     speech.x = Math.round(guest.x);
     speech.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX - (aboveMarker ? 30 : 4);
@@ -1109,6 +1130,7 @@ export class PixiWorldRenderer {
     if (label.text !== text) label.text = text;
     const width = Math.ceil(label.width) + 8;
     const height = Math.ceil(label.height) + 4;
+    life.speechWidth = width;
     // 꼬리(아래 가운데 삼각형)가 손님 머리를 가리킨다.
     background.clear();
     background.rect(-width / 2 - 1, -height - 5, width + 2, height + 2).fill({ color: 0x2a1712 });
@@ -1421,7 +1443,10 @@ export class PixiWorldRenderer {
         fontSize: event.size ?? 13,
         fontWeight: "bold",
         fill: event.color,
-        stroke: { color: 0x2a1712, width: 3 },
+        // 나무 바닥·러그·말풍선 위에서도 읽히게 두꺼운 테두리와 아래로 1px 그림자를 준다.
+        stroke: { color: 0x1a0e08, width: 4, join: "round" },
+        dropShadow: { color: 0x000000, alpha: 0.6, angle: Math.PI / 2, distance: 2, blur: 0 },
+        letterSpacing: 1,
       },
     });
     text.anchor.set(0.5, 1);
