@@ -189,7 +189,9 @@ export class CharacterMotionFx {
   steam(x, y) {
     if (this.calm) return;
     for (const side of [-1, 1]) {
-      this.#push({ kind: "steam", born: this.tick, ticks: 26, x: x + side * 7, y, vx: side * 0.25, vy: -0.45, size: 1.6 });
+      for (let puff = 0; puff < 2; puff += 1) {
+        this.#push({ kind: "steam", born: this.tick + puff * 5, ticks: 24, x: x + side * 7, y, vx: side * 0.35, vy: -0.55, size: 2 });
+      }
     }
   }
 
@@ -264,7 +266,7 @@ export class CharacterMotionFx {
       if (p.kind === "dust") {
         dust.circle(Math.round(x), Math.round(y), p.size + t * 2).fill({ color: DUST_COLOR, alpha: 0.5 * (1 - t) });
       } else if (p.kind === "steam") {
-        over.circle(Math.round(x), Math.round(y), p.size + t * 2.2).fill({ color: STEAM_COLOR, alpha: 0.75 * (1 - t) });
+        over.circle(Math.round(x), Math.round(y), p.size + t * 2.5).fill({ color: STEAM_COLOR, alpha: 0.85 * (1 - t * t) });
       } else if (p.kind === "heart") {
         const sway = Math.round(Math.sin(age * 0.18 + p.phase) * 2);
         const alpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
@@ -289,22 +291,30 @@ export class CharacterMotionFx {
     });
   }
 
-  /** 머리 옆에서 좌우로 흔드는 작은 손(손바닥 + 손가락 셋 + 엄지). */
+  /** 얼굴 옆에서 좌우로 흔드는 작은 손(벙어리장갑 모양: 손바닥, 붙은 손가락, 엄지, 팔 한 칸). */
   #drawWaves() {
     const g = this.overlayGraphics;
     for (const wave of this.waves) {
       const fade = wave.age > WAVE_TICKS - 10 ? (WAVE_TICKS - wave.age) / 10 : 1;
       if (fade <= 0) continue;
       const swing = this.calm ? 0 : Math.round(Math.sin(wave.age * 0.45) * 2);
-      const x = Math.round(wave.x + wave.side * 11 + swing);
-      const y = Math.round(wave.y - 2);
-      // 손목에서 몸쪽으로 내려가는 팔 한 칸.
-      g.rect(x - 1 - wave.side, y + 4, 3, 4).fill({ color: OUTLINE, alpha: fade });
-      g.rect(x - wave.side, y + 4, 1, 3).fill({ color: HAND_COLOR, alpha: fade });
-      g.rect(x - 3, y - 4, 7, 9).fill({ color: OUTLINE, alpha: fade });
-      g.rect(x - 2, y - 1, 5, 5).fill({ color: HAND_COLOR, alpha: fade });
-      for (const fx of [-2, 0, 2]) g.rect(x + fx, y - 3, 1, 2).fill({ color: HAND_COLOR, alpha: fade });
-      g.rect(x + (wave.side > 0 ? -3 : 3), y, 1, 2).fill({ color: HAND_COLOR, alpha: fade });
+      const x = Math.round(wave.x + wave.side * 12 + swing);
+      const y = Math.round(wave.y + 9);
+      const alpha = fade;
+      // 팔: 손목에서 몸쪽 아래로.
+      g.rect(x - 2 - wave.side, y + 3, 4, 5).fill({ color: OUTLINE, alpha });
+      g.rect(x - 1 - wave.side, y + 3, 2, 4).fill({ color: HAND_COLOR, alpha });
+      // 손 테두리(위쪽 모서리는 둥글게 한 칸씩 깎는다).
+      g.rect(x - 3, y - 3, 7, 7).fill({ color: OUTLINE, alpha });
+      g.rect(x - 2, y - 4, 5, 1).fill({ color: OUTLINE, alpha });
+      g.rect(x - 2, y - 3, 5, 6).fill({ color: HAND_COLOR, alpha });
+      // 손가락 사이 짧은 금 두 줄.
+      g.rect(x - 1, y - 3, 1, 2).fill({ color: 0xc89a78, alpha });
+      g.rect(x + 1, y - 3, 1, 2).fill({ color: 0xc89a78, alpha });
+      // 엄지(몸 쪽).
+      const thumbX = wave.side > 0 ? x - 4 : x + 4;
+      g.rect(thumbX - 1, y - 1, 3, 3).fill({ color: OUTLINE, alpha });
+      g.rect(thumbX, y, 1, 1).fill({ color: HAND_COLOR, alpha });
     }
   }
 

@@ -1137,8 +1137,8 @@ export class PixiWorldRenderer {
       if (guest.guestState === "MOVING_TO_SEAT" && bornAge < 12) pose.alpha = Math.max(0.15, bornAge / 12);
       if (leaving) {
         const exitAge = tick - life.exitTick;
-        const side = guest.direction === "LEFT" ? -1 : 1;
-        if (life.exitMood === "happy" && exitAge < WAVE_TICKS) fx.wave(guest.x, headY, side, exitAge);
+        // 손은 늘 오른쪽에 든다(왼쪽 위에는 손님 종류 배지가 있다).
+        if (life.exitMood === "happy" && exitAge < WAVE_TICKS) fx.wave(guest.x, headY, 1, exitAge);
         if (life.exitMood === "angry" && exitAge < 110 && exitAge % 26 === 0) fx.steam(guest.x, headY + 6);
       }
     } else {
@@ -1161,11 +1161,10 @@ export class PixiWorldRenderer {
       if (life.settleFromWalk) {
         pose.squashY *= settlePose(seatAge).squashY;
         const regular = guest.guestKind === "regular";
-        if (regular && player && seatAge < WAVE_TICKS) {
+        if (regular && player && seatAge < WAVE_TICKS && !guest.reactionKind) {
           // 단골은 앉자마자 주인장 쪽을 보며 손을 흔든다.
-          const toward = directionToward(guest, player);
-          pose.direction = toward;
-          fx.wave(guest.x, headY, toward === "LEFT" ? -1 : 1, seatAge);
+          pose.direction = directionToward(guest, player);
+          fx.wave(guest.x, headY, 1, seatAge);
         } else if (!regular && seatAge < LOOK_AROUND_TICKS) {
           pose.direction = lookAroundDirection(seatAge, guest.direction) ?? pose.direction;
         }

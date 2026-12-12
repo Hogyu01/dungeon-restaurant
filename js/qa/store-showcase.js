@@ -233,7 +233,9 @@ async function setUpScene({ root, app, scene }) {
   }
   // The software renderer used for captures runs the day slowly, so skip ahead half a second at a
   // time until several guests are seated at once, then give their arrival lines a moment.
-  const seatedGuests = room ? await fillRoom(root, app, 4) : null;
+  // A guest-life moment needs an order with patience left after the cook, so it cooks for the first guest.
+  const lifeFirst = scene === "hearth" && ["favorite", "leave"].includes(searchParam(root, "life"));
+  const seatedGuests = room ? await fillRoom(root, app, lifeFirst ? 1 : 4) : null;
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   // The hearth only needs one order to cook.
@@ -244,6 +246,8 @@ async function setUpScene({ root, app, scene }) {
   }
   let cook = null;
   if (scene === "hearth") cook = await showHearthCook({ root, app });
+  const lifeMoment = scene === "hearth" ? searchParam(root, "life") : null;
+  const life = lifeMoment ? await showLifeMoment({ root, app, moment: lifeMoment }) : null;
   const servedGuestId = scene === "serve" ? scheduleShowcaseSale(root, app) : null;
   // &juiceAfter=<ms> waits that long after the sale before reporting ready, so a capture shows what
   // follows the popups (the guest's reaction line coming back).
@@ -252,6 +256,7 @@ async function setUpScene({ root, app, scene }) {
   return {
     scene,
     cook,
+    life,
     servedGuestId,
     phase: app.store.runtimePhase,
     cashAfterBuying,
@@ -327,6 +332,83 @@ async function showHearthCook({ root, app }) {
   }
   const after = app.store.getSnapshot().service.timingCook;
   return { started, result: result ?? "running", state: after?.state ?? null, judgment: after?.judgment ?? null, frozen };
+}
+
+// &life=favorite|leave|angry (QA only, with scene=hearth&cookResult=perfect): after the cook, plays one guest
+// moment in the room and stops drawing &lifeTicks frames later so the capture holds it mid-motion.
+// favorite serves the dish to the first guest (on the showcase day a regular ordering their favourite: hop,
+// hearts); leave serves it and skips the meal so the guest walks out happy (wave, coins on the table); angry lets
+// another order run out of patience (shake, steam, stomping walk). These are real serves and timeouts in a
+// showcase day; the clock then holds so the guest stays in view while the room keeps drawing.
+async function showLifeMoment({ root, app, moment }) {
+  const loop = app.simulationLoop;
+  const renderer = app.hub.scene?._renderer ?? app.hub.scene;
+  const seatPoints = app.hub.mapDefinition?.navigation?.seatPoints ?? [];
+  const ticks = Number(searchParam(root, "lifeTicks") ?? 20);
+  const now = () => loop.clock.simulationTimeMs;
+  const guestById = (guestId) => app.store.getSnapshot().service.guests.find((guest) => guest.guestId === guestId) ?? null;
+  const waitTicks = async (count) => {
+    const start = renderer._renderTick;
+    for (let tries = 0; tries < 400 && renderer._renderTick - start < count; tries += 1) await wait(root, 16);
+  };
+  // Stand at the table's approach point so the camera shows the guest.
+  const standAtTable = (seat) => {
+    const point = (app.hub.mapDefinition?.navigation?.approachPoints ?? []).find((candidate) => candidate.pointId === `approach.${seat?.tableId}`);
+    if (point) app.hub.setPlayerPosition(navigationPointToWorld(point).x, navigationPointToWorld(point).y);
+  };
+  const waitFor = async (predicate, stepMs) => {
+    for (let tries = 0; tries < 80 && !predicate(); tries += 1) {
+      await loop.fastForwardTo(now() + stepMs);
+      await wait(root, 60);
+    }
+    return predicate();
+  };
+  app.hub.closePanel({ returnFocus: false });
+  // The hearth shot holds the clock; the guest moments need it running (serving checks it too).
+  loop.clock.resume();
+  let snapshot = app.store.getSnapshot();
+  const result = { moment };
+  if (moment === "angry") {
+    const carried = snapshot.inventory.completedDishes.find((dish) => dish.dishId === snapshot.service.carriedDishId);
+    const order = snapshot.service.orders
+      .filter((candidate) => candidate.state === "ACTIVE" && candidate.recipeId !== carried?.recipeId)
+      .sort((a, b) => (a.createdAtMs + a.patienceRemainingMs) - (b.createdAtMs + b.patienceRemainingMs))[0];
+    if (!order) return { ...result, ok: false };
+    standAtTable(seatPoints.find((point) => point.seatId === guestById(order.guestId)?.seatId));
+    await loop.fastForwardTo(Math.max(now(), order.createdAtMs + order.patienceRemainingMs - 400));
+    loop.clock.resume();
+    // Small steps so the room sees the angry reaction before the guest gets up.
+    const left = await waitFor(() => guestById(order.guestId)?.state === "MOVING_TO_EXIT", 60);
+    // Hold the guest a few steps from the seat while the room keeps drawing.
+    loop.clock.pause();
+    await loop.fastForwardTo(now() + 450);
+    await waitTicks(ticks);
+    app.hub.stop();
+    return { ...result, ok: left, guestId: order.guestId };
+  }
+  const carried = snapshot.inventory.completedDishes.find((dish) => dish.dishId === snapshot.service.carriedDishId);
+  const order = snapshot.service.orders.find((candidate) => candidate.state === "ACTIVE" && candidate.recipeId === carried?.recipeId);
+  const guest = order ? guestById(order.guestId) : null;
+  const seat = seatPoints.find((point) => point.seatId === guest?.seatId);
+  if (!carried || !order || !seat) return { ...result, ok: false, carried: Boolean(carried) };
+  standAtTable(seat);
+  await wait(root, 120);
+  app.hub.routeInteractionAction();
+  await wait(root, 120);
+  snapshot = app.store.getSnapshot();
+  result.served = !snapshot.service.orders.some((candidate) => candidate.orderId === order.orderId && candidate.state === "ACTIVE");
+  result.guestId = guest.guestId;
+  if (moment === "leave") {
+    // Let the room draw the happy reaction, then skip the meal.
+    await waitTicks(30);
+    loop.clock.resume();
+    result.left = await waitFor(() => guestById(guest.guestId)?.state === "MOVING_TO_EXIT", 250);
+    loop.clock.pause();
+    await loop.fastForwardTo(now() + 250);
+  }
+  await waitTicks(ticks);
+  app.hub.stop();
+  return result;
 }
 
 // Buys the first ingredient on the market so its icons fly into the storage row.
