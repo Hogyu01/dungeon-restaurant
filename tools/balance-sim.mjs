@@ -28,6 +28,13 @@ import { bestRoutePlan, getRouteNodeType, routeFor } from "../js/domain/route-ma
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { ORDER_TIMEOUT_REPUTATION_DELTA } from "../js/domain/orders.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
+import {
+  GUEST_KIND,
+  GUEST_PARTY_RULES,
+  guestKindRules,
+  guestKindSaleAdjustment,
+  planGuestParties,
+} from "../js/domain/guest-kinds.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -249,17 +256,33 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     let served = 0;
     // 실제 게임처럼 손님은 몰리는 시간대에 더 많이 오고(demand.js의 같은 변환), 앉자마자 주문한다.
     // 플레이어는 한 번에 한 접시만 들 수 있어서 접시를 하나씩 처리한다. 인내심 안에 못 가져가면 손님이 떠난다.
-    const bucketWidth = Math.floor(durationMs / guests);
-    const arrivals = Array.from({ length: guests }, (_unused, index) =>
-      shapeArrivalForRush(index * bucketWidth + Math.floor(rng() * bucketWidth), durationMs, overrides.rush));
+    // 손님은 일행(2~3명이 같이)으로 묶여 오고 종류(바쁜 모험가·단골·평론가)가 있다. 게임과 같은
+    // planGuestParties 규칙을 쓰고, 도착 시각도 일행 단위로 칸을 나눈다(demand.js와 같은 모양).
+    // overrides.guestKinds === false면 예전처럼 모두 혼자 온 보통 손님이다(전후 비교용).
+    const parties = overrides.guestKinds === false
+      ? Array.from({ length: guests }, () => ({ size: 1, kinds: [GUEST_KIND.NORMAL] }))
+      : planGuestParties({ day, guestCount: guests, nextInt: (bound) => Math.floor(rng() * bound) });
+    const arrivals = [];
+    const kinds = [];
+    const bucketWidth = Math.floor(durationMs / parties.length);
+    parties.forEach((party, index) => {
+      const partyAt = shapeArrivalForRush(index * bucketWidth + Math.floor(rng() * bucketWidth), durationMs, overrides.rush);
+      party.kinds.forEach((kind, member) => {
+        arrivals.push(Math.min(durationMs - 1, Math.max(arrivals.at(-1) ?? 0, partyAt + member * GUEST_PARTY_RULES.memberArrivalGapMs)));
+        kinds.push(kind);
+      });
+    });
     let handsFreeAtMs = 0;
     for (let guest = 0; guest < guests; guest += 1) {
       // 손님은 메뉴에서 고르는데, 같은 요리가 평판 한도를 넘기면 현명한 플레이어는 다른 요리를 권할 수 없다.
       // 그래서 손님 선택은 메뉴 안에서 고르게 퍼진다고 본다.
       const dish = menu[guest % menu.length];
+      const kind = kinds[guest];
+      const kindRules = guestKindRules(kind);
+      const guestPatienceMs = Math.min(60_000, Math.max(20_000, patienceMs + kindRules.patienceDeltaMs));
       const orderedAtMs = arrivals[guest];
       const deliveredAtMs = Math.max(handsFreeAtMs, orderedAtMs) + skill.secondsPerDish * 1000;
-      const tooLate = deliveredAtMs > orderedAtMs + patienceMs || deliveredAtMs > durationMs;
+      const tooLate = deliveredAtMs > orderedAtMs + guestPatienceMs || deliveredAtMs > durationMs;
       if (tooLate || rng() < timeoutRate) {
         reputationDelta += ORDER_TIMEOUT_REPUTATION_DELTA;
         continue;
@@ -270,12 +293,18 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       if (roll < skill.failureRate) continue; // 태운 요리: 재료만 날림
       const judgment = roll < skill.failureRate + perfectRate ? COOK_JUDGMENT.SUCCESS : COOK_JUDGMENT.NORMAL;
       const prior = soldByRecipe.get(dish.recipeId) ?? 0;
-      reputationDelta += calculateSaleReputationDelta({
+      // 단골은 기억하는 요리(가장 잘 낸 요리)를 시키므로 받은 요리가 곧 좋아하는 요리라고 본다.
+      const guestAdjustment = guestKindSaleAdjustment({
+        plan: kind === GUEST_KIND.REGULAR ? { guestKind: kind, favoriteRecipeId: dish.recipeId } : { guestKind: kind },
+        recipeId: dish.recipeId,
+        cookJudgment: judgment,
+      });
+      reputationDelta += Math.max(0, calculateSaleReputationDelta({
         priorSameRecipeSalesToday: prior,
         cookJudgment: judgment,
         configuration: DIRECT_SERVICE_DEFAULTS,
         upgradeEffects,
-      });
+      }) + guestAdjustment.reputationDelta);
       soldByRecipe.set(dish.recipeId, prior + 1);
       revenueG += calculateSalePriceG({
         menuPriceG: dish.priceG,
@@ -285,7 +314,8 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         cookJudgment: judgment,
         configuration: overrides.repeatPriceBp === undefined ? DIRECT_SERVICE_DEFAULTS
           : { ...DIRECT_SERVICE_DEFAULTS, repeatSalePriceBp: overrides.repeatPriceBp },
-        upgradeEffects,
+        upgradeEffects: guestAdjustment.salePriceBonusBp === 0 ? upgradeEffects
+          : { ...upgradeEffects, salePriceBonusBp: (upgradeEffects.salePriceBonusBp ?? 0) + guestAdjustment.salePriceBonusBp },
       });
       served += 1;
     }

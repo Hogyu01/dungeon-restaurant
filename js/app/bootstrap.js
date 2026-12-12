@@ -57,6 +57,7 @@ import {
   writeLegacyProgress,
 } from "../domain/roguelite.js";
 import { registerGuestFlowSystem } from "../world/guest-flow.js";
+import { guestMealDwellMs, registerGuestBookSystem } from "../domain/guest-kinds.js";
 import { registerGuestOutcomeSystem } from "../world/guest-outcomes.js";
 import { createGuestPassabilityGrid } from "../world/passability-grid.js";
 import {
@@ -1236,6 +1237,7 @@ export class AppBootstrap {
           contractSystem: this.contractSystem,
           dayLoopController: this.dayLoopController,
           unlockPublisher: this.unlockPublisher,
+          guestBookSystem: registerGuestBookSystem(this.commandBus),
         });
         this.guestFlowSystem = registerGuestFlowSystem(this.commandBus, {
           seatPoints: this.mapLoadReport.activeMap.navigation.seatPoints,
@@ -1416,7 +1418,10 @@ export class AppBootstrap {
         });
         this.commandBus.subscribeEvent("direct-service.sale-committed", (event) => {
           this.simulationLoop.timerSystem.disarmOrderTimeout(event.payload.orderId, "ORDER_SOLD");
-          this.simulationLoop.timerSystem.armGuestReaction({ guestId: event.payload.guestId });
+          this.simulationLoop.timerSystem.armGuestReaction({
+            guestId: event.payload.guestId,
+            dwellMs: guestMealDwellMs(event.payload.guestId),
+          });
         });
         this.commandBus.subscribeEvent("direct-service.wrong-served", (event) => {
           const order = this.store.getSnapshot().service.orders.find(

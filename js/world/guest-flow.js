@@ -95,6 +95,52 @@ export function firstVacantSeatPoint(seatPoints, guests) {
   return vacant[0] ?? null;
 }
 
+/**
+ * 손님 자리 고르기(표시와 체감용, 결정적).
+ * - 일행: 먼저 앉은 일행이 있는 테이블의 빈자리 → 일행 수만큼 빈 테이블 → 일행 테이블에서 가장 가까운 빈자리.
+ * - 혼자 온 손님: 아무도 없는 테이블 → 어디든 첫 빈자리.
+ * 같은 조건이면 Seat_ID 순(design 10.1). 일행 정보가 없는 예전 계획은 혼자 온 손님으로 본다.
+ */
+export function chooseSeatPoint(seatPoints, guests, plans, plan) {
+  const occupied = occupiedSeatIds(guests);
+  const vacant = seatPoints.filter((seat) => !occupied.has(seat.seatId))
+    .sort((a, b) => compareIds(a.seatId, b.seatId));
+  if (vacant.length === 0) return null;
+  const tableOf = new Map(seatPoints.map((seat) => [seat.seatId, seat.tableId ?? seat.seatId]));
+  const seatsByTable = new Map();
+  for (const seat of seatPoints) {
+    const tableId = tableOf.get(seat.seatId);
+    seatsByTable.set(tableId, [...(seatsByTable.get(tableId) ?? []), seat]);
+  }
+  const busyTables = new Set([...occupied].map((seatId) => tableOf.get(seatId)));
+  const emptyTableSeat = (minimumSeats) => vacant.find((seat) => {
+    const tableId = tableOf.get(seat.seatId);
+    return !busyTables.has(tableId) && (seatsByTable.get(tableId)?.length ?? 0) >= minimumSeats;
+  }) ?? null;
+  if (plan?.partyId) {
+    const partyGuestIds = new Set((plans ?? [])
+      .filter((candidate) => candidate.partyId === plan.partyId && candidate.guestId !== plan.guestId)
+      .map((candidate) => candidate.guestId));
+    const partySeats = guests
+      .filter((guest) => partyGuestIds.has(guest.guestId) && SEATED_LIKE_STATES.has(guest.state))
+      .map((guest) => seatPoints.find((seat) => seat.seatId === guest.seatId))
+      .filter(Boolean);
+    if (partySeats.length > 0) {
+      const partyTables = new Set(partySeats.map((seat) => tableOf.get(seat.seatId)));
+      const sameTable = vacant.find((seat) => partyTables.has(tableOf.get(seat.seatId)));
+      if (sameTable) return sameTable;
+      const anchor = partySeats[0];
+      return [...vacant].sort((a, b) =>
+        (Math.abs(a.tileX - anchor.tileX) + Math.abs(a.tileY - anchor.tileY)) -
+        (Math.abs(b.tileX - anchor.tileX) + Math.abs(b.tileY - anchor.tileY)) ||
+        compareIds(a.seatId, b.seatId))[0];
+    }
+    const size = partyGuestIds.size + 1;
+    return emptyTableSeat(size) ?? emptyTableSeat(1) ?? vacant[0];
+  }
+  return emptyTableSeat(1) ?? vacant[0];
+}
+
 /** path(tile 좌표 배열)의 총 이동 거리를 20ms/1,920milli-px 규칙으로 travelTimeMs로 변환한다. */
 export function computeTravelTimeMs(path, tileSize) {
   const distanceMilliPx = (path.length - 1) * tileSize * 1000;
@@ -128,7 +174,7 @@ export function planProcessArrival({ runtimePhase, service, campaign }, payload,
     return failure("GUEST_FLOW_ALREADY_PROCESSED", { guestId: payload.guestId });
   }
 
-  const seat = firstVacantSeatPoint(config.seatPoints, service.guests);
+  const seat = chooseSeatPoint(config.seatPoints, service.guests, service.plans, plan);
   const serviceCandidate = cloneValue(service);
   if (!seat) {
     serviceCandidate.pendingSeatQueue = [...service.pendingSeatQueue, payload.guestId];

@@ -66,6 +66,7 @@ import {
   validateServiceTimerState,
 } from "./timer-state.js";
 import { validateProgressionState } from "./unlocks.js";
+import { guestKindSaleAdjustment } from "./guest-kinds.js";
 import { qualityGradeInfo } from "./quality-grade.js";
 
 export const DIRECT_SERVICE_COMMAND = Object.freeze({
@@ -1003,9 +1004,19 @@ export function planMatchingSale(context, payload, configuration = {}) {
   }
   const ids = allocateIds(context, ["saleId:tx", "cogsMovementId:tx", "causeId:cause"]);
   if (!ids.ok) return ids;
-  const upgradeEffects = aggregateRunUpgradeEffects(context.extensions, { day: context.campaign.day });
+  const runEffects = aggregateRunUpgradeEffects(context.extensions, { day: context.campaign.day });
   const priorSameRecipeSalesToday = context.sales.sales
     .filter((sale) => sale.recipeId === target.plan.order.recipeId).length;
+  // 손님 종류(바쁜 모험가의 팁, 평론가의 완벽 조리 값, guest-kinds.js)는 이 판매에만 붙는다.
+  const guestAdjustment = guestKindSaleAdjustment({
+    plan: context.service.plans.find((plan) => plan.guestId === target.plan.order.guestId),
+    recipeId: target.plan.order.recipeId,
+    cookJudgment: timingCook.judgment,
+  });
+  const upgradeEffects = guestAdjustment.salePriceBonusBp === 0 ? runEffects : {
+    ...runEffects,
+    salePriceBonusBp: (runEffects.salePriceBonusBp ?? 0) + guestAdjustment.salePriceBonusBp,
+  };
   const salePriceG = calculateSalePriceG({
     menuPriceG: menuEntry.plan.entry.priceG,
     priorSameRecipeSalesToday,
@@ -1058,12 +1069,12 @@ export function planMatchingSale(context, payload, configuration = {}) {
   };
   const reputation = applyReputationCauseToDraft(campaign, progression, {
     causeId: ids.plan.causeId,
-    delta: calculateSaleReputationDelta({
+    delta: Math.max(0, calculateSaleReputationDelta({
       priorSameRecipeSalesToday,
       cookJudgment: timingCook.judgment,
       configuration: config,
       upgradeEffects,
-    }),
+    }) + guestAdjustment.reputationDelta),
   });
   if (!reputation.ok) return reputation;
   const saleRecord = {
@@ -1144,6 +1155,8 @@ export function planMatchingSale(context, payload, configuration = {}) {
         cookJudgment: saleRecord.cookJudgment,
         causeId: saleRecord.causeId,
         reputationDelta: saleRecord.reputationDelta,
+        guestKind: guestAdjustment.kind,
+        favoriteServed: guestAdjustment.favorite,
       },
     },
   });

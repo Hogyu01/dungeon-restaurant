@@ -196,7 +196,7 @@ function showRogueliteScene({ app, scene }) {
     return { scene, opened: app.upgradeCardOverlay.open(projection) };
   }
   const terminalResult = { type: "VICTORY", days: 14, debtG: 0, reputation: 74, cashG: 412, arrearsG: 0, revenueG: 6120, terminalOperatingProfitG: 3212 };
-  const scoreResult = computeRunScore({ terminalResult, startDebtG: 2800, soldTotal: 286, challengeLevel: 1 });
+  const scoreResult = computeRunScore({ terminalResult, startDebtG: 3000, soldTotal: 286, challengeLevel: 1 });
   const renownTotal = 26;
   const next = nextLegacyStep(renownTotal);
   app.campaignResultOverlay.open(terminalResult, null, {

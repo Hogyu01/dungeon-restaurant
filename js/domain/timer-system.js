@@ -163,10 +163,15 @@ export class TimerSystem {
   }
 
   /** stockout/sale/timeout commit 직후 호출한다. 지금부터 480ms 뒤 reaction 종료를 예약한다. */
-  armGuestReaction({ guestId }) {
+  armGuestReaction({ guestId, dwellMs = ORDER_REACTION_DURATION_MS }) {
+    // 요리를 받은 손님은 바로 일어나지 않고 먹는 동안 앉아 있다(dwellMs, guest-kinds.js). 반응
+    // 기록(reaction.durationMs)은 그대로 480ms이고, 자리에서 일어나는 예약만 늦춘다.
+    const delayMs = Number.isSafeInteger(dwellMs) && dwellMs >= ORDER_REACTION_DURATION_MS
+      ? dwellMs
+      : ORDER_REACTION_DURATION_MS;
     return this.scheduler.schedule({
       eventClass: SCHEDULER_EVENT_CLASS.ARRIVAL,
-      simulationTimeMs: this.scheduler.simulationTimeMs + ORDER_REACTION_DURATION_MS,
+      simulationTimeMs: this.scheduler.simulationTimeMs + delayMs,
       stableId: guestReactionStableId(guestId),
     });
   }

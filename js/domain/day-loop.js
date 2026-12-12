@@ -579,6 +579,7 @@ function generateServicePlans(context, { guestArchetypes, demandConfiguration })
     upgradeGuestBonus: aggregateRunUpgradeEffects(context.read("extensions"), {
       day: context.read("campaign").day,
     }).guestCountBonus,
+    extensions: context.read("extensions"),
   });
 }
 

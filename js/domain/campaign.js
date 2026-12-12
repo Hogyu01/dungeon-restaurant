@@ -10,7 +10,7 @@ import { CONTRACT_STATUS } from "./contract.js";
 export class CampaignManager {
   constructor({
     store, commandBus, campaignOutcomeSystem, dayInitializationSystem, contractSystem, dayLoopController,
-    unlockPublisher = null,
+    unlockPublisher = null, guestBookSystem = null,
   }) {
     if (!store || !commandBus) throw new TypeError("CampaignManager에는 store/commandBus가 필요합니다.");
     this.store = store;
@@ -20,6 +20,7 @@ export class CampaignManager {
     this.contractSystem = contractSystem;
     this.dayLoopController = dayLoopController;
     this.unlockPublisher = unlockPublisher;
+    this.guestBookSystem = guestBookSystem;
   }
 
   /**
@@ -62,6 +63,10 @@ export class CampaignManager {
       if (!transitioned.ok) return { ok: false, stage: "campaign-terminal-transition", result: transitioned };
       return { ok: true, terminal: true, terminalResult: outcome };
     }
+
+    // 다음 날 판매 기록이 지워지기 전에 손님 장부(단골이 기억하는 가장 잘 낸 요리)에 적는다.
+    // 장부는 연출·작은 평판 보너스용이라 실패해도 하루 넘기기를 막지 않는다.
+    if (this.guestBookSystem) await this.guestBookSystem.recordDay(this._commandInput({}));
 
     const initialized = await this.dayInitializationSystem.initialize(this._commandInput({}));
     if (!initialized.ok) return { ok: false, stage: "day-initialization", result: initialized };
