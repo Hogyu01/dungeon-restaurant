@@ -225,7 +225,12 @@ function extensionsFor({ picks, startRelicIds }, day, routeType) {
   for (let past = 2; past < day; past += 1) routePicks.push({ day: past, nodeId: `d${past}s0`, type: past % 2 === 0 ? "market" : "event" });
   if (day >= 2) routePicks.push({ day, nodeId: `d${day}s0`, type: routeType });
   const incidents = [];
-  for (let past = 2; past <= day; past += 1) incidents.push({ day: past, incidentId: "incident.rival_opening", optionId: "hold" });
+  // 둘째 날은 판 끝까지 남는 선택(대장장이): 남는 갈림길 수를 세는 카드(도장 찍힌 계약서)도 시험된다.
+  for (let past = 2; past <= day; past += 1) {
+    incidents.push(past === 2
+      ? { day: past, incidentId: "incident.traveling_smith", optionId: "sharpen" }
+      : { day: past, incidentId: "incident.rival_opening", optionId: "hold" });
+  }
   return {
     runUpgrades: { picks: picks.map((cardId, index) => ({ day: index + 2, cardId })) },
     roguelite: { incidents, routePicks, startRelicIds },
@@ -233,9 +238,11 @@ function extensionsFor({ picks, startRelicIds }, day, routeType) {
 }
 
 const SALES = RECIPES.flatMap((recipe) => [COOK_JUDGMENT.SUCCESS, COOK_JUDGMENT.NORMAL].flatMap((cookJudgment) =>
-  [[0, 0, 2_000, 0], [3, 6, 0, 0], [1, 1, 900, 120]].map(([prior, saleIndexToday, debtG, arrearsG]) => ({
-    recipe, priorSameRecipeSalesToday: prior, saleIndexToday, cookJudgment, debtG, arrearsG,
-  }))));
+  // 마지막 두 칸: 그 접시에 동네 인심이 붙었는지, 도전 단계의 길드 몫이 붙었는지(direct-service가 넘긴다).
+  [[0, 0, 2_000, 0, false, false], [3, 6, 0, 0, true, false], [1, 1, 900, 120, false, false], [0, 9, 1_200, 0, true, true]]
+    .map(([prior, saleIndexToday, debtG, arrearsG, catchUpActive, guildLevied]) => ({
+      recipe, priorSameRecipeSalesToday: prior, saleIndexToday, cookJudgment, debtG, arrearsG, catchUpActive, guildLevied,
+    }))));
 
 function changesEvaluator(cardId) {
   for (const base of [{ picks: [], startRelicIds: [] }, fillerHand(cardId)]) {

@@ -58,6 +58,22 @@ export const CARD_ICON_PATH = Object.freeze({
   "relic.bottomless_pot": `${ICON_DIR}/relic-bottomless-pot.png`,
   "relic.mercenary_tab": `${ICON_DIR}/relic-mercenary-tab.png`,
   "relic.harvest_charm": `${ICON_DIR}/relic-harvest-charm.png`,
+  // 3차 카드·유물: 새 그림은 주인 승인이 필요해 기존 아이콘을 다시 쓴다(docs/roguelite-plan.md 13).
+  "card.quiet_corner": `${ICON_DIR}/card-warm-tea.png`,
+  "card.rope_line": `${ICON_DIR}/card-greeter.png`,
+  "card.mise_en_place": `${ICON_DIR}/card-prep-board.png`,
+  "card.forager_basket": `${ICON_DIR}/relic-harvest-charm.png`,
+  "card.goodwill_jar": `${ICON_DIR}/relic-honey-crock.png`,
+  "card.night_ledger": `${ICON_DIR}/card-tally-sticks.png`,
+  "card.signed_contract": `${ICON_DIR}/relic-paid-stamp.png`,
+  "relic.hall_crest": `${ICON_DIR}/tag-hall.png`,
+  "relic.kitchen_crest": `${ICON_DIR}/tag-kitchen.png`,
+  "relic.ledger_crest": `${ICON_DIR}/tag-ledger.png`,
+  "relic.neighbor_pot": `${ICON_DIR}/relic-copper-pots.png`,
+  "relic.guild_charter": `${ICON_DIR}/incident-guild-tax.png`,
+  "relic.trophy_wall": `${ICON_DIR}/fx-rare.png`,
+  "relic.debtors_gambit": `${ICON_DIR}/relic-lucky-coin.png`,
+  "relic.ember_hearth": `${ICON_DIR}/relic-dragon-ember.png`,
 });
 
 export const TAG_ICON_PATH = Object.freeze({
@@ -87,6 +103,17 @@ export const INCIDENT_ICON_PATH = Object.freeze({
   "incident.stray_kittens": `${ICON_DIR}/incident-stray-kittens.png`,
   "incident.ghost_patron": `${ICON_DIR}/incident-ghost-patron.png`,
   "incident.cooking_contest": `${ICON_DIR}/incident-cooking-contest.png`,
+  // 3차 사건: 기존 아이콘 재사용(docs/roguelite-plan.md 13).
+  "incident.knight_order": `${ICON_DIR}/relic-adventurer-banner.png`,
+  "incident.old_recipe_book": `${ICON_DIR}/relic-tavern-songbook.png`,
+  "incident.night_market": `${ICON_DIR}/incident-wandering-merchant.png`,
+  "incident.rival_challenge": `${ICON_DIR}/incident-cooking-contest.png`,
+  "incident.moneylender_offer": `${ICON_DIR}/relic-moneylender-seal.png`,
+  "incident.neighbor_feast": `${ICON_DIR}/incident-noble-banquet.png`,
+  "incident.frost_morning": `${ICON_DIR}/incident-heavy-rain.png`,
+  "incident.dragon_sighting": `${ICON_DIR}/incident-monster-raid.png`,
+  "incident.cursed_cauldron": `${ICON_DIR}/relic-bottomless-pot.png`,
+  "incident.mushroom_rain": `${ICON_DIR}/fx-market.png`,
 });
 
 export const EFFECT_ICON_PATH = Object.freeze({

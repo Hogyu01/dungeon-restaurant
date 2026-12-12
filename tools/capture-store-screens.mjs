@@ -26,6 +26,10 @@ const shots = [
   { name: "06-treasure", query: "newGame=1&qa=store-showcase&scene=treasure", waitMs: 20000 },
   { name: "07-result", query: "newGame=1&qa=store-showcase&scene=result", waitMs: 20000 },
   { name: "08-map", query: "newGame=1&qa=store-showcase&scene=map", waitMs: 20000 },
+  // Content evidence (docs/roguelite-plan.md 13): new relics in a treasure pick and a new incident.
+  { name: "qa-treasure-r8", query: "newGame=1&qa=store-showcase&scene=treasure&pick=relic.ember_hearth,relic.hall_crest,relic.guild_charter", waitMs: 20000, qaOnly: true },
+  { name: "qa-incident-r8", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.cursed_cauldron", waitMs: 20000, qaOnly: true },
+  { name: "qa-incident-r8-long", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.dragon_sighting", waitMs: 20000, qaOnly: true },
   // Onboarding evidence, not store art: only captured when CAPTURE_SHOTS names them.
   { name: "qa-hint-board", query: "newGame=1&qa=store-showcase&scene=title&hints=1", waitMs: 20000, qaOnly: true },
   { name: "qa-hint-hearth", query: "newGame=1&qa=store-showcase&scene=service&hints=1", waitMs: 90000, qaOnly: true },

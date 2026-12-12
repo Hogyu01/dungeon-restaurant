@@ -303,6 +303,120 @@ export const INCIDENT_CATALOG = freezeDeep([
       { optionId: "stay", label: "가게를 지킨다", description: "변화 없음", reputationDelta: 0, effects: {} },
     ],
   },
+  // --- 사건 3차(2026-12-12). 셋 중 둘은 "지금 손해 보고 판 내내 받는" 거래이고, 몇몇은 유물·카드 조건(맛, 지도 위험)과 맞물린다.
+  {
+    incidentId: "incident.knight_order",
+    displayName: "떠돌이 기사단",
+    description: "기사단이 이 식당을 원정 집결지로 삼고 싶다고 합니다.",
+    options: [
+      { optionId: "muster", label: "집결지로 내준다", description: "판 끝까지 손님 +1, 판매가 -4% (기사단 할인을 해 줘야 해요)",
+        reputationDelta: 0, effects: {}, lastingEffects: { guestCountBonus: 1, salePriceBonusBp: -400 } },
+      { optionId: "one_night", label: "하룻밤만 재운다", description: "오늘 손님 +2, 인내심 -5초 (시끌벅적)", reputationDelta: 0,
+        effects: { guestCountBonus: 2, patienceBonusMs: -5_000 } },
+      { optionId: "refuse", label: "정중히 사양한다", description: "오늘 판매가 -3% (기사들이 문 앞에서 투덜거림)", reputationDelta: 0,
+        effects: { salePriceBonusBp: -300 } },
+    ],
+  },
+  {
+    incidentId: "incident.old_recipe_book",
+    displayName: "낡은 요리책",
+    description: "창고 구석에서 전 주인의 요리책이 나왔습니다. 글씨가 반쯤 지워졌어요.",
+    options: [
+      { optionId: "study", label: "밤새 익힌다", description: "오늘 인내심 -6초 (졸려요), 판 끝까지 완벽 조리 값 +1.5%",
+        reputationDelta: 0, effects: { patienceBonusMs: -6_000 }, lastingEffects: { perfectCookPriceBonusBp: 150 } },
+      { optionId: "sell", label: "골동품상에 판다", description: "오늘 판매가 +3%", reputationDelta: 0, effects: { salePriceBonusBp: 300 } },
+    ],
+  },
+  {
+    incidentId: "incident.night_market",
+    displayName: "야시장",
+    description: "오늘 밤 광장에 야시장이 섭니다.",
+    options: [
+      { optionId: "stall", label: "노점을 낸다", description: "오늘 손님 +2, 인내심 -7초", reputationDelta: 0,
+        effects: { guestCountBonus: 2, patienceBonusMs: -7_000 } },
+      { optionId: "bargains", label: "재료를 싸게 사 온다", description: "오늘 시장값 -10%, 손님 -1", reputationDelta: 0,
+        effects: { marketPriceBonusBp: -1_000, guestCountBonus: -1 } },
+      { optionId: "stay", label: "가게만 지킨다", description: "오늘 손님 -1 (다들 야시장에 감)", reputationDelta: 0, effects: { guestCountBonus: -1 } },
+    ],
+  },
+  {
+    incidentId: "incident.rival_challenge",
+    displayName: "경쟁 요리사의 도전장",
+    description: "길 건너 요리사가 오늘 손님 앞에서 솜씨를 겨루자고 합니다.",
+    options: [
+      { optionId: "accept", label: "도전을 받는다", description: "오늘 완벽 조리 값 +15%, 모든 판매가 -6% (실수하면 손해)",
+        reputationDelta: 0, effects: { perfectCookPriceBonusBp: 1_500, salePriceBonusBp: -600 } },
+      { optionId: "laugh", label: "웃어넘긴다", description: "평판 -1, 오늘 손님 -1 (겁쟁이라는 소문)", reputationDelta: -1, effects: { guestCountBonus: -1 } },
+    ],
+  },
+  {
+    incidentId: "incident.moneylender_offer",
+    displayName: "고리대금업자의 제안",
+    description: "빚 문서를 사들인 고리대금업자가 장부를 보여 주면 이자를 봐주겠다고 합니다.",
+    options: [
+      { optionId: "show_books", label: "장부를 보여 준다", description: "평판 -3, 오늘 손님 -3 (하루 종일 장부를 뒤짐), 판 끝까지 판매가 +2%",
+        reputationDelta: -3, effects: { guestCountBonus: -3 }, lastingEffects: { salePriceBonusBp: 200 } },
+      { optionId: "throw_out", label: "쫓아낸다", description: "오늘 인내심 -3초 (가게 앞 소란)", reputationDelta: 0,
+        effects: { patienceBonusMs: -3_000 } },
+    ],
+  },
+  {
+    incidentId: "incident.neighbor_feast",
+    displayName: "이웃 잔치",
+    description: "옆집 혼례 잔치 음식을 맡아 줄 수 있느냐고 묻습니다.",
+    options: [
+      { optionId: "cater", label: "잔치 음식을 맡는다", description: "평판 +2, 오늘 손님 -3, 판 끝까지 인내심 +1초 (이웃들이 기억해요)",
+        reputationDelta: 2, effects: { guestCountBonus: -3 }, lastingEffects: { patienceBonusMs: 1_000 } },
+      { optionId: "open", label: "가게를 연다", description: "평판 -1, 오늘 손님 -1 (서운한 이웃들이 안 옴)", reputationDelta: -1,
+        effects: { guestCountBonus: -1 } },
+    ],
+  },
+  {
+    incidentId: "incident.frost_morning",
+    displayName: "서리 내린 아침",
+    description: "밤사이 서리가 내려 문고리가 얼었습니다.",
+    options: [
+      { optionId: "warm_soup", label: "따뜻한 국을 돌린다", description: "오늘 인내심 +4초, 판매가 -3%", reputationDelta: 0,
+        effects: { patienceBonusMs: 4_000, salePriceBonusBp: -300 } },
+      { optionId: "save_fuel", label: "장작을 아낀다", description: "오늘 요리 품질 -8, 시장값 -5%", reputationDelta: 0,
+        effects: { dishQualityBonus: -8, marketPriceBonusBp: -500 } },
+    ],
+  },
+  {
+    incidentId: "incident.dragon_sighting",
+    displayName: "용 목격담",
+    description: "산 너머로 용이 날아가는 걸 봤다는 사람이 몰려옵니다.",
+    options: [
+      { optionId: "gawkers", label: "구경꾼을 받는다", description: "오늘 손님 +2, 인내심 -7초", reputationDelta: 0,
+        effects: { guestCountBonus: 2, patienceBonusMs: -7_000 } },
+      { optionId: "bar_door", label: "문을 걸어 잠근다", description: "오늘 손님 -3, 인내심 +3초", reputationDelta: 0,
+        effects: { guestCountBonus: -3, patienceBonusMs: 3_000 } },
+      { optionId: "souvenirs", label: "가짜 비늘을 판다", description: "평판 -2, 오늘 손님 -1, 판매가 +5%", reputationDelta: -2,
+        effects: { guestCountBonus: -1, salePriceBonusBp: 500 } },
+    ],
+  },
+  {
+    incidentId: "incident.cursed_cauldron",
+    displayName: "저주받은 솥",
+    description: "고물상에게 산 솥이 밤마다 혼자 끓어오릅니다. 요리는 끝없이 나오는데 맛이 묘해요.",
+    options: [
+      { optionId: "keep", label: "그냥 쓴다", description: "판 끝까지 같은 요리 제값 한도 +1, 요리 품질 -8",
+        reputationDelta: 0, effects: {}, lastingEffects: { varietyLimitBonus: 1, dishQualityBonus: -8 } },
+      { optionId: "cleanse", label: "신전에 맡긴다", description: "오늘 판매가 -4%", reputationDelta: 0, effects: { salePriceBonusBp: -400 } },
+      { optionId: "melt", label: "녹여서 판다", description: "오늘 시장값 -8%, 요리 품질 -6 (헌 냄비로 버팀)", reputationDelta: 0,
+        effects: { marketPriceBonusBp: -800, dishQualityBonus: -6 } },
+    ],
+  },
+  {
+    incidentId: "incident.mushroom_rain",
+    displayName: "버섯 비",
+    description: "따뜻한 비가 그치자 뒷골목에 동굴 버섯이 잔뜩 돋았습니다.",
+    options: [
+      { optionId: "forage", label: "버섯을 따러 간다", description: "오늘 손님 -2, 판 끝까지 시장값 -3%",
+        reputationDelta: 0, effects: { guestCountBonus: -2 }, lastingEffects: { marketPriceBonusBp: -300 } },
+      { optionId: "clear", label: "문 앞만 치운다", description: "오늘 손님 -1 (버섯이 길을 막아요)", reputationDelta: 0, effects: { guestCountBonus: -1 } },
+    ],
+  },
 ]);
 
 const INCIDENT_BY_ID = new Map(INCIDENT_CATALOG.map((incident) => [incident.incidentId, incident]));
@@ -905,23 +1019,26 @@ export const BASE_RELIC_IDS = Object.freeze([
 
 /** 누적 명성에 따라 열리는 것. relicIds는 이번 판 유물 풀에, perkId는 특전 선택지에 더해진다. */
 export const LEGACY_TRACK = freezeDeep([
-  { renown: 4, title: "희귀 유물 3종", relicIds: ["relic.abacus", "relic.early_kettle", "relic.gilded_cloche"], perkId: null },
-  { renown: 8, title: "희귀 유물 5종", relicIds: [
+  { renown: 4, title: "희귀 유물 4종", relicIds: ["relic.abacus", "relic.early_kettle", "relic.gilded_cloche", "relic.trophy_wall"], perkId: null },
+  { renown: 8, title: "희귀 유물 6종", relicIds: [
     "relic.lucky_coin", "relic.tavern_songbook", "relic.festival_lanterns", "relic.brine_barrel", "relic.honey_crock",
+    "relic.neighbor_pot",
   ], perkId: null },
   { renown: 12, title: "시작 특전: 비상금", relicIds: [], perkId: "perk.nest_egg" },
-  { renown: 16, title: "희귀 유물 4종", relicIds: [
-    "relic.pepper_mill", "relic.regulars_board", "relic.tasting_menu", "relic.moneylender_seal",
+  { renown: 16, title: "희귀 유물 5종", relicIds: [
+    "relic.pepper_mill", "relic.regulars_board", "relic.tasting_menu", "relic.moneylender_seal", "relic.guild_charter",
   ], perkId: null },
   { renown: 20, title: "전설 유물: 황금 국자", relicIds: ["relic.golden_ladle"], perkId: null },
   { renown: 25, title: "희귀 유물 4종", relicIds: [
     "relic.ferment_jar", "relic.copper_pots", "relic.gossip_jar", "relic.paid_stamp",
   ], perkId: null },
+  { renown: 28, title: "계열 문장 유물 3종", relicIds: ["relic.hall_crest", "relic.kitchen_crest", "relic.ledger_crest"], perkId: null },
   { renown: 30, title: "시작 특전: 단골 명부", relicIds: [], perkId: "perk.regulars" },
   { renown: 36, title: "전설 유물: 미믹 상자·마검 식칼", relicIds: ["relic.mimic_chest", "relic.demon_cleaver"], perkId: null },
   { renown: 42, title: "전설 유물 2종", relicIds: ["relic.kings_ledger", "relic.adventurer_banner"], perkId: null },
   { renown: 49, title: "전설 유물: 끝없는 솥·용병 외상장부", relicIds: ["relic.bottomless_pot", "relic.mercenary_tab"], perkId: null },
   { renown: 56, title: "시작 특전: 물려받은 향신료 선반", relicIds: [], perkId: "perk.heirloom_spices" },
+  { renown: 60, title: "전설 유물: 빚쟁이의 배짱·잔불 화덕", relicIds: ["relic.debtors_gambit", "relic.ember_hearth"], perkId: null },
   { renown: 64, title: "전설 유물: 수확달 부적", relicIds: ["relic.harvest_charm"], perkId: null },
   { renown: 72, title: "전설 유물: 용의 화로 불씨", relicIds: ["relic.dragon_ember"], perkId: null },
 ]);
