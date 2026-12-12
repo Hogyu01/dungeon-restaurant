@@ -40,6 +40,7 @@ export const RUN_UPGRADE_EFFECT = Object.freeze({
   PERFECT_COOK_PRICE_BONUS_BP: "PERFECT_COOK_PRICE_BONUS_BP",
   REPEAT_SALE_PRICE_BONUS_BP: "REPEAT_SALE_PRICE_BONUS_BP",
   SALE_REPUTATION_BONUS: "SALE_REPUTATION_BONUS",
+  MARKET_PRICE_BONUS_BP: "MARKET_PRICE_BONUS_BP",
 });
 
 /** 카드 희귀도. 일반 카드는 매일, 유물(희귀·전설)은 보물 상자 날(4·8·12일)에만 나온다. */
@@ -102,6 +103,81 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
     rarity: "common",
     tags: ["kitchen"],
     effect: { type: E.PERFECT_COOK_REPUTATION_BONUS, value: 1 },
+    maxStacks: 2,
+  },
+  // --- 일반 카드 2차(계열마다 4장). hooks가 붙은 카드는 그 조건이 맞을 때만 효과가 난다.
+  {
+    cardId: "card.greeter",
+    displayName: "문간 인사",
+    description: "매일 처음 3접시는 평판이 1 더 올라요.",
+    rarity: "common",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{ label: "하루 첫 3접시", when: { saleIndexBelow: 3 }, effects: [{ type: E.SALE_REPUTATION_BONUS, value: 1 }] }],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.lantern_row",
+    displayName: "처마 등불줄",
+    description: "한산한 날(쉬어 가는 날·장날)에 지나가던 손님 +1명.",
+    rarity: "common",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{
+      label: "한산한 날",
+      when: { routeTypes: ["rest", "market"] },
+      effects: [{ type: E.PATIENCE_BONUS_MS, value: 3_000 }],
+    }],
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.prep_board",
+    displayName: "손질 도마",
+    description: "모든 요리 품질 +5.",
+    rarity: "common",
+    tags: ["kitchen"],
+    effect: { type: E.DISH_QUALITY_BONUS, value: 5 },
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.spice_pouch",
+    displayName: "향신료 주머니",
+    description: "완벽하게 조리한 요리 값 +5%.",
+    rarity: "common",
+    tags: ["kitchen"],
+    effect: { type: E.PERFECT_COOK_PRICE_BONUS_BP, value: 500 },
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.tally_sticks",
+    displayName: "셈 막대",
+    description: "모든 판매가 +2%.",
+    rarity: "common",
+    tags: ["ledger"],
+    effect: { type: E.SALE_PRICE_BONUS_BP, value: 200 },
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.bulk_order",
+    displayName: "도매 주문서",
+    description: "시장 재료값 -5%.",
+    rarity: "common",
+    tags: ["ledger"],
+    effect: { type: E.MARKET_PRICE_BONUS_BP, value: -500 },
+    maxStacks: 2,
+  },
+  {
+    cardId: "card.daily_special",
+    displayName: "오늘의 특선",
+    description: "그날 요리마다 첫 접시를 완벽하게 내면 값 +10%. 메뉴가 넓을수록 좋아요.",
+    rarity: "common",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{
+      label: "요리별 첫 접시 완벽 조리",
+      when: { firstOfRecipe: true, judgment: "SUCCESS" },
+      effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 1_000 }],
+    }],
     maxStacks: 2,
   },
   // --- 유물: 한 판에 1장씩. 명성 해금 트랙(roguelite.js)이 이번 판 풀에 넣는다.
@@ -195,6 +271,279 @@ export const RUN_UPGRADE_CATALOG = freezeDeep([
     effects: [{ type: E.PERFECT_COOK_REPUTATION_BONUS, value: 1 }, { type: E.DISH_QUALITY_BONUS, value: 10 }],
     maxStacks: 1,
   },
+  // --- 유물 2차(2026-12-12): 지도 칸·계열 점수·재료 맛·날짜·빚과 엮이는 조건부 유물. 몇몇은 대가가 있다.
+  // 홀
+  {
+    cardId: "relic.festival_lanterns",
+    displayName: "축제 등불",
+    description: "축제 러시·길드 단체 예약·결산의 날에 인내심 +5초, 판매가 +4%.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{
+      label: "축제·단체·결산 날",
+      when: { routeTypes: ["festival", "guild", "boss"] },
+      effects: [{ type: E.PATIENCE_BONUS_MS, value: 5_000 }, { type: E.SALE_PRICE_BONUS_BP, value: 400 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.wide_awning",
+    displayName: "넓은 차양",
+    description: "정비하는 날과 소문 칸에서 손님 +2명, 인내심 +2초.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{
+      label: "정비·소문 날",
+      when: { routeTypes: ["rest", "event"] },
+      effects: [{ type: E.GUEST_COUNT_BONUS, value: 2 }, { type: E.PATIENCE_BONUS_MS, value: 2_000 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.gossip_jar",
+    displayName: "소문 항아리",
+    description: "지금까지 겪은 갈림길 사건마다 인내심 +1.5초(최대 6번). 사건이 있는 날은 손님 +1명.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [
+      { label: "겪은 사건마다", per: { incidentsTaken: true }, cap: 6, effects: [{ type: E.PATIENCE_BONUS_MS, value: 1_500 }] },
+      { label: "사건이 있는 날", when: { incidentToday: true }, effects: [{ type: E.GUEST_COUNT_BONUS, value: 1 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.regulars_board",
+    displayName: "단골 게시판",
+    description: "홀 점수 1점마다 인내심 +1초(최대 8초). 홀 6점부터 손님 +1명.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [
+      { label: "홀 점수마다", per: { tagPoints: "hall" }, cap: 8, effects: [{ type: E.PATIENCE_BONUS_MS, value: 1_000 }] },
+      { label: "홀 6점부터", when: { tagPointsAtLeast: { tag: "hall", points: 6 } }, effects: [{ type: E.GUEST_COUNT_BONUS, value: 1 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.early_kettle",
+    displayName: "새벽 주전자",
+    description: "7일차까지 손님 +1명, 인내심 +3초. 그 뒤로는 효과가 없어요.",
+    rarity: "rare",
+    tags: ["hall"],
+    effects: [],
+    hooks: [{
+      label: "7일차까지",
+      when: { dayAtMost: 7 },
+      effects: [{ type: E.GUEST_COUNT_BONUS, value: 1 }, { type: E.PATIENCE_BONUS_MS, value: 3_000 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.mimic_chest",
+    displayName: "배고픈 미믹 상자",
+    description: "손님 +3명. 대신 미믹이 좋은 재료를 먹어 요리 품질 -10.",
+    rarity: "legendary",
+    tags: ["hall"],
+    effects: [
+      { type: E.GUEST_COUNT_BONUS, value: 3 },
+      { type: E.DISH_QUALITY_BONUS, value: -10 },
+    ],
+    maxStacks: 1,
+  },
+  // 주방
+  {
+    cardId: "relic.honey_crock",
+    displayName: "꿀단지",
+    description: "단맛 재료(슬라임 젤리·달빛 당근)가 든 요리 값 +6%, 그 재료 시장값 -10%.",
+    rarity: "rare",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [
+      { label: "단맛 요리", when: { dishIngredients: ["ingredient.slime_gel", "ingredient.moonroot"] },
+        effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 600 }] },
+      { label: "단맛 재료", when: { marketIngredients: ["ingredient.slime_gel", "ingredient.moonroot"] },
+        effects: [{ type: E.MARKET_PRICE_BONUS_BP, value: -1_000 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.pepper_mill",
+    displayName: "후추 분쇄기",
+    description: "매운 재료(늪지 양파·화염 도마뱀 고기)가 든 요리 품질 +15, 완벽 조리 평판 +1.",
+    rarity: "rare",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [{
+      label: "매운 요리",
+      when: { dishIngredients: ["ingredient.ember_pepper", "ingredient.griffin_egg"] },
+      effects: [{ type: E.DISH_QUALITY_BONUS, value: 15 }, { type: E.PERFECT_COOK_REPUTATION_BONUS, value: 1 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.brine_barrel",
+    displayName: "소금물 통",
+    description: "짠 재료(소금 수정·서리 멧돼지 고기)가 든 요리 품질 +10, 그 재료 시장값 -15%.",
+    rarity: "rare",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [
+      { label: "짠 요리", when: { dishIngredients: ["ingredient.crystal_salt", "ingredient.moss_cheese"] },
+        effects: [{ type: E.DISH_QUALITY_BONUS, value: 10 }] },
+      { label: "짠 재료", when: { marketIngredients: ["ingredient.crystal_salt", "ingredient.moss_cheese"] },
+        effects: [{ type: E.MARKET_PRICE_BONUS_BP, value: -1_500 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.ferment_jar",
+    displayName: "발효 항아리",
+    description: "신맛·쓴맛 재료(산성 열매·해독초)가 든 요리 값 +3%, 질린 뒤에도 값 +10%p.",
+    rarity: "rare",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [{
+      label: "신맛·쓴맛 요리",
+      when: { dishIngredients: ["ingredient.mimic_bean", "ingredient.stonegrain"] },
+      effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 300 }, { type: E.REPEAT_SALE_PRICE_BONUS_BP, value: 1_000 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.copper_pots",
+    displayName: "구리 냄비 세트",
+    description: "주방 점수 1점마다 조리 타이밍 구간 +0.02초(최대 0.16초).",
+    rarity: "rare",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [{ label: "주방 점수마다", per: { tagPoints: "kitchen" }, cap: 8, effects: [{ type: E.TIMING_WINDOW_BONUS_MS, value: 20 }] }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.gilded_cloche",
+    displayName: "금빛 덮개",
+    description: "미식 평론가·원정대 연회 날 완벽 조리 값 +15%, 요리 품질 +10.",
+    rarity: "rare",
+    tags: ["kitchen"],
+    effects: [],
+    hooks: [{
+      label: "평론가·연회 날",
+      when: { routeTypes: ["critic", "elite"] },
+      effects: [{ type: E.PERFECT_COOK_PRICE_BONUS_BP, value: 1_500 }, { type: E.DISH_QUALITY_BONUS, value: 10 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.demon_cleaver",
+    displayName: "마검 식칼",
+    description: "완벽하게 조리한 요리 값 +15%. 대신 그냥 조리한 요리는 값 -15%.",
+    rarity: "legendary",
+    tags: ["kitchen"],
+    effects: [{ type: E.PERFECT_COOK_PRICE_BONUS_BP, value: 1_500 }],
+    hooks: [{ label: "보통 조리", when: { judgment: "NORMAL" }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: -1_500 }] }],
+    maxStacks: 1,
+  },
+  // 장부
+  {
+    cardId: "relic.moneylender_seal",
+    displayName: "사채업자 도장",
+    description: "빚이 1200G 이상 남아 있으면 판매가 +3%. 연체 중이면 판매가 -10%.",
+    rarity: "rare",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [
+      { label: "빚 1200G 이상", when: { debtAtLeast: 1_200 }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 300 }] },
+      { label: "연체 중", when: { inArrears: true }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: -1_000 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.paid_stamp",
+    displayName: "완납 도장",
+    description: "빚을 다 갚은 뒤로 판매가 +5%, 판매마다 평판 +1.",
+    rarity: "rare",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{
+      label: "빚을 다 갚은 뒤",
+      when: { debtCleared: true },
+      effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 500 }, { type: E.SALE_REPUTATION_BONUS, value: 1 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.abacus",
+    displayName: "주판",
+    description: "장부 점수 2점마다 판매가 +1.5%(최대 6%).",
+    rarity: "rare",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{ label: "장부 2점마다", per: { tagPoints: "ledger" }, every: 2, cap: 4, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 150 }] }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.haggler_scales",
+    displayName: "흥정 저울",
+    description: "장날 시장 할인이 10%p 더 커져요. 지금까지 지난 장날마다 판매가 +1%(최대 5%).",
+    rarity: "rare",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [
+      { label: "장날", when: { routeTypes: ["market"] }, effects: [{ type: E.MARKET_PRICE_BONUS_BP, value: -1_000 }] },
+      { label: "지난 장날마다", per: { routeTaken: ["market"] }, cap: 5, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 100 }] },
+    ],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.tasting_menu",
+    displayName: "시식 메뉴판",
+    description: "그날 요리마다 첫 접시는 값 +6%, 평판 +1. 메뉴를 넓게 쓸수록 좋아요.",
+    rarity: "rare",
+    tags: ["ledger"],
+    effects: [],
+    hooks: [{
+      label: "요리별 첫 접시",
+      when: { firstOfRecipe: true },
+      effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 600 }, { type: E.SALE_REPUTATION_BONUS, value: 1 }],
+    }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.bottomless_pot",
+    displayName: "끝없는 솥",
+    description: "같은 요리를 하루 2번 더 제값에 팔아요. 대신 요리 품질 -20.",
+    rarity: "legendary",
+    tags: ["ledger"],
+    effects: [{ type: E.VARIETY_LIMIT_BONUS, value: 2 }, { type: E.DISH_QUALITY_BONUS, value: -20 }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.mercenary_tab",
+    displayName: "용병 외상장부",
+    description: "원정대 연회·축제 러시·결산의 날 판매가 +9%. 다른 날은 판매가 -3%.",
+    rarity: "legendary",
+    tags: ["ledger"],
+    effects: [{ type: E.SALE_PRICE_BONUS_BP, value: -300 }],
+    hooks: [{ label: "연회·축제·결산 날", when: { routeTypes: ["elite", "festival", "boss"] }, effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 1_200 }] }],
+    maxStacks: 1,
+  },
+  {
+    cardId: "relic.harvest_charm",
+    displayName: "수확달 부적",
+    description: "10일차부터 판매가 +6%, 손님 +1명. 그 전에는 판매가 -4%.",
+    rarity: "legendary",
+    tags: ["ledger"],
+    effects: [{ type: E.SALE_PRICE_BONUS_BP, value: -400 }],
+    hooks: [{
+      label: "10일차부터",
+      when: { dayAtLeast: 10 },
+      effects: [{ type: E.SALE_PRICE_BONUS_BP, value: 1_000 }, { type: E.GUEST_COUNT_BONUS, value: 1 }],
+    }],
+    maxStacks: 1,
+  },
 ]);
 
 /**
@@ -210,6 +559,7 @@ export const RUN_UPGRADE_SET_BONUSES = freezeDeep([
 ]);
 
 const CARD_BY_ID = new Map(RUN_UPGRADE_CATALOG.map((card) => [card.cardId, card]));
+const HOOKED_CARDS = RUN_UPGRADE_CATALOG.filter((card) => Array.isArray(card.hooks) && card.hooks.length > 0);
 export const RELIC_IDS = Object.freeze(RUN_UPGRADE_CATALOG.filter((card) => card.rarity !== "common").map((card) => card.cardId));
 const RELIC_ID_SET = new Set(RELIC_IDS);
 
@@ -235,6 +585,7 @@ const EFFECT_FIELD = Object.freeze({
   [E.PERFECT_COOK_PRICE_BONUS_BP]: "perfectCookPriceBonusBp",
   [E.REPEAT_SALE_PRICE_BONUS_BP]: "repeatSalePriceBonusBp",
   [E.SALE_REPUTATION_BONUS]: "saleReputationBonus",
+  [E.MARKET_PRICE_BONUS_BP]: "marketPriceBonusBp",
 });
 
 const MESSAGE_BY_CODE = Object.freeze({
@@ -306,8 +657,10 @@ export function validateRunUpgradeState(state) {
   return validationSuccess();
 }
 
+const ZERO_STACKS = Object.freeze(Object.fromEntries(RUN_UPGRADE_CATALOG.map((card) => [card.cardId, 0])));
+
 export function countRunUpgradeStacks(state) {
-  const stacks = Object.fromEntries(RUN_UPGRADE_CATALOG.map((card) => [card.cardId, 0]));
+  const stacks = { ...ZERO_STACKS };
   for (const pick of state.picks) stacks[pick.cardId] += 1;
   return stacks;
 }
@@ -334,38 +687,140 @@ function ownedStacks(extensions) {
 
 /** 계열 점수: 카드 장수, 전설은 장당 2점. */
 export function countTagPoints(stacks) {
-  const points = Object.fromEntries(Object.values(RUN_UPGRADE_TAG).map((tag) => [tag, 0]));
-  for (const card of RUN_UPGRADE_CATALOG) {
-    const count = stacks[card.cardId] ?? 0;
-    if (count === 0) continue;
+  const points = { hall: 0, kitchen: 0, ledger: 0 };
+  for (const cardId in stacks) {
+    const count = stacks[cardId];
+    if (!count) continue;
+    const card = CARD_BY_ID.get(cardId);
+    if (!card) continue;
     for (const tag of card.tags) points[tag] += count * (card.rarity === "legendary" ? 2 : 1);
   }
   return points;
 }
 
-export function activeSetBonuses(stacks) {
-  const points = countTagPoints(stacks);
+export function activeSetBonuses(stacks, points = countTagPoints(stacks)) {
   return RUN_UPGRADE_SET_BONUSES.filter((bonus) => points[bonus.tag] >= bonus.points);
 }
 
 /**
- * 고른 카드·들고 시작한 유물·계열 세트, 그리고 day를 주면 그날 고른 갈림길 사건과 지도 칸까지 더한 효과 합계.
- * 다른 시스템은 이 함수만 거쳐서 카드 효과를 읽는다. day가 없으면 사건·지도 칸 효과는 빠진다.
+ * 카드·유물의 조건부 효과(hooks). 조건이 무엇을 보느냐에 따라 세 범위로 나뉜다.
+ *   - 하루(day): 오늘 고른 지도 칸, 날짜, 계열 점수, 오늘 사건 여부. aggregateRunUpgradeEffects가 더한다.
+ *   - 판매(sale): 이번 접시의 재료, 오늘 그 요리 몇 번째, 조리 판정, 오늘 몇 번째 접시, 빚·연체.
+ *     saleRunUpgradeEffects가 판매 command 안에서 더한다(가격·평판·품질 필드만).
+ *   - 시장(market): 사는 재료. marketPriceBonusBpForIngredient가 더한다(시장값 필드만).
+ * per를 주면 효과에 개수(계열 점수, 지난 지도 칸 수, 겪은 사건 수, 가진 유물 수)를 곱한다(every개마다 1번, cap까지).
+ * 일반 카드를 여러 장 가지면 장수만큼 곱한다.
  */
-export function aggregateRunUpgradeEffects(extensions, { day = null } = {}) {
+export const HOOK_DAY_KEYS = Object.freeze(["routeTypes", "dayAtLeast", "dayAtMost", "tagPointsAtLeast", "incidentToday"]);
+export const HOOK_SALE_KEYS = Object.freeze([
+  "dishIngredients", "firstOfRecipe", "judgment", "debtAtLeast", "debtCleared", "inArrears", "saleIndexBelow",
+]);
+export const HOOK_MARKET_KEYS = Object.freeze(["marketIngredients"]);
+export const HOOK_PER_KEYS = Object.freeze(["tagPoints", "routeTaken", "incidentsTaken", "relicsOwned"]);
+/** 판매·시장 범위 hook이 바꿀 수 있는 필드. */
+export const HOOK_SALE_FIELDS = Object.freeze([
+  "salePriceBonusBp", "dishQualityBonus", "perfectCookPriceBonusBp", "repeatSalePriceBonusBp",
+  "saleReputationBonus", "perfectCookReputationBonus", "varietyLimitBonus",
+]);
+export const HOOK_MARKET_FIELDS = Object.freeze(["marketPriceBonusBp"]);
+
+export function hookScope(hook) {
+  const keys = Object.keys(hook?.when ?? {});
+  if (keys.some((key) => HOOK_MARKET_KEYS.includes(key))) return "market";
+  if (keys.some((key) => HOOK_SALE_KEYS.includes(key))) return "sale";
+  return "day";
+}
+
+/** 하루 효과 계산에 필요한 판 상황. day가 없으면 날짜·지도·사건 조건은 맞지 않는 것으로 본다. */
+function runContext(extensions, day) {
+  const stacks = ownedStacks(extensions);
+  const rogue = readRogueliteState(extensions);
+  const knownDay = Number.isSafeInteger(day);
+  const routePicks = knownDay && Array.isArray(rogue.routePicks)
+    ? rogue.routePicks.filter((entry) => entry?.day <= day) : [];
+  const incidents = knownDay && Array.isArray(rogue.incidents)
+    ? rogue.incidents.filter((entry) => entry?.day <= day) : [];
+  return {
+    day: knownDay ? day : null,
+    stacks,
+    tagPoints: countTagPoints(stacks),
+    todayRouteType: routePicks.find((entry) => entry.day === day)?.type ?? null,
+    routePicks,
+    incidents,
+    relicsOwned: RELIC_IDS.filter((id) => stacks[id] > 0).length,
+    hooked: HOOKED_CARDS.filter((card) => stacks[card.cardId] > 0).map((card) => ({ card, count: stacks[card.cardId] })),
+  };
+}
+
+function dayConditionHolds(when, ctx) {
+  if (when.routeTypes && !when.routeTypes.includes(ctx.todayRouteType)) return false;
+  if (when.dayAtLeast !== undefined && !(ctx.day !== null && ctx.day >= when.dayAtLeast)) return false;
+  if (when.dayAtMost !== undefined && !(ctx.day !== null && ctx.day <= when.dayAtMost)) return false;
+  if (when.tagPointsAtLeast && (ctx.tagPoints[when.tagPointsAtLeast.tag] ?? 0) < when.tagPointsAtLeast.points) return false;
+  if (when.incidentToday && !ctx.incidents.some((entry) => entry.day === ctx.day)) return false;
+  return true;
+}
+
+function saleConditionHolds(when, sale) {
+  if (!sale) return false;
+  if (when.dishIngredients) {
+    const used = (sale.recipe?.ingredientRequirements ?? []).map((requirement) => requirement.ingredientId);
+    if (!when.dishIngredients.some((id) => used.includes(id))) return false;
+  }
+  if (when.firstOfRecipe && sale.priorSameRecipeSalesToday !== 0) return false;
+  if (when.judgment && sale.cookJudgment !== when.judgment) return false;
+  if (when.debtAtLeast !== undefined && !((sale.debtG ?? 0) >= when.debtAtLeast)) return false;
+  if (when.debtCleared && (sale.debtG ?? 1) !== 0) return false;
+  if (when.inArrears && !((sale.arrearsG ?? 0) > 0)) return false;
+  if (when.saleIndexBelow !== undefined && !((sale.saleIndexToday ?? Infinity) < when.saleIndexBelow)) return false;
+  return true;
+}
+
+function hookMultiplier(hook, ctx) {
+  const per = hook.per;
+  if (!per) return 1;
+  let count = 0;
+  if (per.tagPoints) count = ctx.tagPoints[per.tagPoints] ?? 0;
+  else if (per.routeTaken) count = ctx.routePicks.filter((entry) => per.routeTaken.includes(entry.type)).length;
+  else if (per.incidentsTaken) count = ctx.incidents.length;
+  else if (per.relicsOwned) count = ctx.relicsOwned;
+  if (Number.isSafeInteger(hook.every) && hook.every > 1) count = Math.floor(count / hook.every);
+  return Number.isSafeInteger(hook.cap) ? Math.min(hook.cap, count) : count;
+}
+
+/** 가진 카드의 hook 중 scope 범위이고 조건이 맞는 것의 효과를 total에 더한다. */
+function addHookEffects(total, ctx, scope, { sale = null, ingredientId = null } = {}) {
+  for (const { card, count } of ctx.hooked) {
+    for (const hook of card.hooks) {
+      if (hookScope(hook) !== scope) continue;
+      const when = hook.when ?? {};
+      if (!dayConditionHolds(when, ctx)) continue;
+      if (scope === "sale" && !saleConditionHolds(when, sale)) continue;
+      if (scope === "market" && !(ingredientId && when.marketIngredients.includes(ingredientId))) continue;
+      const times = count * hookMultiplier(hook, ctx);
+      if (times === 0) continue;
+      for (const effect of hook.effects) total[EFFECT_FIELD[effect.type]] += effect.value * times;
+    }
+  }
+}
+
+function aggregateWithContext(extensions, day) {
   const state = readRunUpgradeState(extensions);
   const total = { ...ZERO_RUN_UPGRADE_EFFECTS };
   const add = (effect) => {
     total[EFFECT_FIELD[effect.type]] += effect.value;
   };
-  if (validateRunUpgradeState(state).ok) {
+  const valid = validateRunUpgradeState(state).ok;
+  if (valid) {
     for (const pick of state.picks) cardEffects(CARD_BY_ID.get(pick.cardId)).forEach(add);
   }
-  const picked = new Set(validateRunUpgradeState(state).ok ? state.picks.map((pick) => pick.cardId) : []);
+  const picked = new Set(valid ? state.picks.map((pick) => pick.cardId) : []);
   for (const relicId of startRelicIds(extensions)) {
     if (!picked.has(relicId)) cardEffects(CARD_BY_ID.get(relicId)).forEach(add);
   }
-  for (const bonus of activeSetBonuses(ownedStacks(extensions))) bonus.effects.forEach(add);
+  const ctx = runContext(extensions, day);
+  for (const bonus of activeSetBonuses(ctx.stacks, ctx.tagPoints)) bonus.effects.forEach(add);
+  addHookEffects(total, ctx, "day");
   if (Number.isSafeInteger(day)) {
     for (const [field, value] of Object.entries(incidentEffectsForDay(extensions, day))) {
       if (field in total && Number.isSafeInteger(value)) total[field] += value;
@@ -374,7 +829,55 @@ export function aggregateRunUpgradeEffects(extensions, { day = null } = {}) {
       if (field in total && Number.isSafeInteger(value)) total[field] += value;
     }
   }
+  return { total, ctx };
+}
+
+/**
+ * 고른 카드·들고 시작한 유물·계열 세트·하루 범위 hook, 그리고 day를 주면 그날 고른 갈림길 사건과 지도 칸까지 더한 효과 합계.
+ * 다른 시스템은 이 함수(판매는 saleRunUpgradeEffects, 시장은 marketPriceBonusBpForIngredient)만 거쳐서 카드 효과를 읽는다.
+ * day가 없으면 사건·지도 칸·날짜 조건 효과는 빠진다.
+ */
+export function aggregateRunUpgradeEffects(extensions, { day = null } = {}) {
+  return freezeDeep(aggregateWithContext(extensions, day).total);
+}
+
+/**
+ * 이번 판매 한 접시에 적용되는 효과: 하루 합계 + 판매 범위 hook.
+ * sale = { recipe, priorSameRecipeSalesToday, saleIndexToday, cookJudgment, debtG, arrearsG }
+ */
+export function saleRunUpgradeEffects(extensions, { day, ...sale } = {}) {
+  const { total, ctx } = aggregateWithContext(extensions, day);
+  addHookEffects(total, ctx, "sale", { sale });
   return freezeDeep(total);
+}
+
+/**
+ * 같은 날 판매·시장 효과를 여러 번 물을 때 쓰는 계산기(하루 합계와 판 상황을 한 번만 만든다).
+ * 결과는 saleRunUpgradeEffects/marketPriceBonusBpForIngredient와 같다.
+ */
+export function createRunEffectEvaluator(extensions, day) {
+  const { total, ctx } = aggregateWithContext(extensions, day);
+  const dayTotal = freezeDeep({ ...total });
+  return Object.freeze({
+    day: dayTotal,
+    sale(sale) {
+      const copy = { ...dayTotal };
+      addHookEffects(copy, ctx, "sale", { sale });
+      return copy;
+    },
+    market(ingredientId) {
+      const copy = { ...dayTotal };
+      addHookEffects(copy, ctx, "market", { ingredientId });
+      return copy.marketPriceBonusBp;
+    },
+  });
+}
+
+/** 이 재료를 오늘 살 때의 시장값 보정(만분율): 하루 합계 + 시장 범위 hook. */
+export function marketPriceBonusBpForIngredient(extensions, day, ingredientId) {
+  const { total, ctx } = aggregateWithContext(extensions, day);
+  addHookEffects(total, ctx, "market", { ingredientId });
+  return total.marketPriceBonusBp;
 }
 
 export function isTreasureDay(day) {
@@ -431,9 +934,10 @@ function offerForExtensions({ campaignId, day, extensions, state }) {
 }
 
 function presentCard(card) {
+  const first = card.effect ?? card.effects?.[0] ?? null;
   return {
     ...cloneValue(card),
-    effect: card.effect ? cloneValue(card.effect) : cloneValue(card.effects[0]),
+    effect: first ? cloneValue(first) : null,
   };
 }
 
