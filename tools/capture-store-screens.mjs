@@ -27,6 +27,11 @@ const shots = [
   { name: "qa-hint-board", query: "newGame=1&qa=store-showcase&scene=title&hints=1", waitMs: 20000, qaOnly: true },
   { name: "qa-hint-hearth", query: "newGame=1&qa=store-showcase&scene=service&hints=1", waitMs: 90000, qaOnly: true },
   { name: "qa-hint-map", query: "newGame=1&qa=store-showcase&scene=map&hints=1", waitMs: 20000, qaOnly: true },
+  // Sale effect evidence: the serve scene plays a sale shortly after it reports ready, so the capture
+  // lands while the popups and flying coins are on screen.
+  { name: "qa-serve", query: "newGame=1&qa=store-showcase&scene=serve&juiceLead=350&juiceEvery=4000", waitMs: 90000, qaOnly: true },
+  { name: "qa-serve-late", query: "newGame=1&qa=store-showcase&scene=serve&juiceLead=0&juiceEvery=4000", waitMs: 90000, qaOnly: true },
+  { name: "qa-serve-after", query: "newGame=1&qa=store-showcase&scene=serve&juiceAfter=1400", waitMs: 90000, qaOnly: true },
 ];
 // CAPTURE_LOCALES=ko limits a run to one language.
 const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");

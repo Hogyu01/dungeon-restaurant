@@ -119,6 +119,25 @@ export async function runVfxSystemProbe() {
     },
   ));
 
+  results.push(await runCase(
+    "stacked-text-appears-in-turn-and-keeps-owner",
+    "여러 줄 글자는 delayMs가 지나야 나타나고, 묶음 시작(atMs)부터 같이 떠올라 줄 간격이 그대로이며 ownerId를 넘긴다",
+    "design 11.1",
+    () => {
+      const vfx = new VfxSystem(SHEET);
+      vfx.spawnText({ text: "+26", x: 0, y: 100, atMs: 0, ownerId: "guest.1" });
+      vfx.spawnText({ text: "Tip!", x: 0, y: 80, atMs: 0, delayMs: 200, ownerId: "guest.1" });
+      const early = vfx.update(100);
+      assert(early.length === 1 && early[0].ownerId === "guest.1", "늦게 나올 줄이 먼저 보이거나 주인이 빠졌습니다.");
+      const later = vfx.update(400);
+      assert(later.length === 2, "늦게 나올 줄이 나타나지 않았습니다.");
+      const gap = later[0].y - later[1].y;
+      assert(Math.abs(gap - 20) < 1e-9, `줄 간격이 바뀌었습니다(${gap}).`);
+      assert(vfx.update(1101).length === 0, "묶음이 끝났는데 남아 있습니다.");
+      return { gap };
+    },
+  ));
+
   const passed = results.filter((result) => result.status === "PASS").length;
   return freezeDeep({
     status: passed === results.length ? "PASS" : "FAIL",

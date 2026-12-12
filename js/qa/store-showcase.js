@@ -2,7 +2,8 @@
 // Reached with ?newGame=1&qa=store-showcase&scene=<board|service|serve|hearth|incident|treasure|result|map|legacy>.
 // serve is the service room plus one sale's presentation (plate, coin number, coins flying to the HUD,
 // tip burst, perfect flash and star); &juiceLead=<ms> plays it that long after the page reports ready
-// and &juiceEvery=<ms> repeats it, so a capture can land mid-effect. It is not in the store shot list.
+// and &juiceEvery=<ms> repeats it, so a capture can land mid-effect; &juiceAfter=<ms> reports ready that
+// long after the sale instead. It is not in the store shot list (qa-serve* are QA-only captures).
 // incident and treasure take an optional &pick=<incidentId> or &pick=<cardId>,<cardId>,<cardId> to show other content.
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
@@ -103,6 +104,9 @@ function scheduleShowcaseSale(root, app) {
   const lead = Number(params.get("juiceLead") ?? 0);
   const every = Number(params.get("juiceEvery") ?? 0);
   const play = () => {
+    // In real play the order bubble goes away when the dish is delivered and the guest reacts;
+    // draw this guest that way too (presentation only, the order stays in the state).
+    app.hub.presentationServedGuestIds?.add(order.guestId);
     app.presentSale({
       guestId: order.guestId,
       recipeId: order.recipeId,
@@ -227,6 +231,10 @@ async function setUpScene({ root, app, scene }) {
     await wait(root, 60);
   }
   const servedGuestId = scene === "serve" ? scheduleShowcaseSale(root, app) : null;
+  // &juiceAfter=<ms> waits that long after the sale before reporting ready, so a capture shows what
+  // follows the popups (the guest's reaction line coming back).
+  const juiceAfter = Number(new URL(root.defaultView.location.href).searchParams.get("juiceAfter") ?? 0);
+  if (servedGuestId && juiceAfter > 0) await wait(root, juiceAfter);
   return {
     scene,
     servedGuestId,

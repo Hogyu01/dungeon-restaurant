@@ -493,12 +493,15 @@ export class PixiWorldRenderer {
         if (!blockedAt(x, y + 1)) edges.rect(px, py + TILE_SIZE - 3, TILE_SIZE, 3).fill(rim);
       }
     }
-    // 위쪽 벽 아래로 드리우는 그림자, 왼쪽 벽 옆 그림자 (몇 줄을 점점 옅게).
+    // 위쪽 벽 아래로 드리우는 그림자, 양옆 벽 옆 그림자 (몇 줄을 점점 옅게).
     for (let step = 0; step < 6; step += 1) {
       const alpha = 0.34 * (1 - step / 6);
       shadow.rect(TILE_SIZE, TILE_SIZE + step * 2, (width - 2) * TILE_SIZE, 2).fill({ color: 0x000000, alpha });
       shadow.rect(TILE_SIZE + step * 2, TILE_SIZE, 2, (height - 2) * TILE_SIZE).fill({ color: 0x000000, alpha: alpha * 0.6 });
+      shadow.rect((width - 1) * TILE_SIZE - (step + 1) * 2, TILE_SIZE, 2, (height - 2) * TILE_SIZE).fill({ color: 0x000000, alpha: alpha * 0.6 });
     }
+    const walls = new PIXI.Graphics();
+    this._drawWallTops(walls, mapDefinition, blockedAt);
     // 주방 돌바닥과 홀 나무 바닥 사이 문턱: 어두운 줄 위에 밝은 줄 하나.
     const trim = new PIXI.Graphics();
     const kx = (KITCHEN_TILES.x1 + 1) * TILE_SIZE;
@@ -509,10 +512,73 @@ export class PixiWorldRenderer {
     trim.rect(kLeft, ky - 2, kx - kLeft + 2, 4).fill(0x2a2026);
     trim.rect(kx + 2, kTop, 1, ky - kTop + 3).fill({ color: 0x9a7a52, alpha: 0.7 });
     trim.rect(kLeft, ky + 2, kx - kLeft + 3, 1).fill({ color: 0x9a7a52, alpha: 0.7 });
-    this._containers.tileGround.addChild(edges, shadow, trim);
+    this._containers.tileGround.addChild(edges, walls, shadow, trim);
     this._floorTiles.push(trim);
-    this._floorTiles.push(edges, shadow);
+    this._floorTiles.push(edges, walls, shadow);
   }
+
+  /**
+   * 양옆·아래 벽 윗면(벽 캡 타일)에 돌 갓돌과 나무 걸레받이를 그린다. 캡 타일만 있으면 홀 가장자리가
+   * 빈 검은 띠처럼 보이므로, 위쪽 벽 정면과 같은 색의 돌 블록을 엇갈려 쌓고 바닥과 닿는 곳에 정면 벽의
+   * 나무 판과 같은 색의 걸레받이를 둔다. 그림 파일 없이 Graphics로 그린다(색은 wall-face 그림에서 따왔다).
+   */
+  _drawWallTops(graphics, mapDefinition, blockedAt) {
+    const { width, height } = mapDefinition;
+    const STONE = { joint: 0x1f1a20, light: 0x5c4c53, mid: 0x493b42, dark: 0x3d3137, lit: 0x6a5960 };
+    const WOOD = { light: 0x86603b, mid: 0x4a3020, dark: 0x2c1c12 };
+    const SKIRT = 3;
+    // 갓돌은 세 줄(홀 쪽부터 9·9·8px)로, 블록 길이 16px를 반 칸씩 엇갈려 쌓는다. 바깥 3px만 어두운
+    // 캡으로 남아 벽 두께의 그림자 선이 된다.
+    const COURSES = [
+      { depth: 9, shift: 0, face: STONE.mid },
+      { depth: 9, shift: 8, face: STONE.mid },
+      { depth: 8, shift: 4, face: STONE.dark },
+    ];
+    const BLOCK = 16;
+    // 벽 한 칸의 갓돌: along은 벽을 따라가는 축(x 또는 y), across는 홀에서 바깥으로 가는 축.
+    // rect(a0, a1, c0, c1)는 따라가는 축 a0~a1, 가로지르는 축 c0~c1(홀 쪽 가장자리에서 잰 거리) 사각형이다.
+    const drawStretch = (rect, along0, along1) => {
+      rect(along0, along1, 0, SKIRT, WOOD.mid);
+      rect(along0, along1, 0, 1, WOOD.light);
+      rect(along0, along1, SKIRT - 1, SKIRT, WOOD.dark);
+      let depth = SKIRT;
+      COURSES.forEach((course, index) => {
+        rect(along0, along1, depth, depth + course.depth, STONE.joint);
+        for (let blockStart = Math.floor((along0 - course.shift) / BLOCK) * BLOCK + course.shift; blockStart < along1; blockStart += BLOCK) {
+          const a0 = Math.max(along0, blockStart + 1);
+          const a1 = Math.min(along1, blockStart + BLOCK);
+          if (a1 - a0 < 1) continue;
+          const c0 = depth + (index === 0 ? 0 : 1);
+          const c1 = depth + course.depth - 1;
+          rect(a0, a1, c0, c1, course.face);
+          // 홀을 향한 모서리는 빛을 받아 밝고, 블록 끝은 조금 어둡다.
+          rect(a0, a1, c0, c0 + 1, index === 0 ? STONE.lit : STONE.light);
+          if (a1 - a0 > 2) rect(a1 - 1, a1, c0, c1, STONE.dark);
+        }
+        depth += course.depth;
+      });
+    };
+    // 세로 벽(왼쪽 x=0, 오른쪽 x=width-1). 위쪽 벽 정면 높이(0행)부터 아래 벽 바로 위까지 잇는다.
+    for (const [x, inward] of [[0, 1], [width - 1, -1]]) {
+      const innerEdge = inward > 0 ? (x + 1) * TILE_SIZE : x * TILE_SIZE;
+      const rect = (a0, a1, c0, c1, color) => {
+        const left = inward > 0 ? innerEdge - c1 : innerEdge + c0;
+        graphics.rect(left, a0, c1 - c0, a1 - a0).fill(color);
+      };
+      let runStart = 0;
+      for (let y = 1; y <= height - 1; y += 1) {
+        const open = y < height - 1 && !blockedAt(x + inward, y);
+        if (open) continue;
+        if (y > runStart) drawStretch(rect, runStart * TILE_SIZE, y * TILE_SIZE);
+        runStart = y + 1;
+      }
+    }
+    // 아래쪽 벽: 홀 쪽(위)에 걸레받이와 갓돌. 문 그림이 그 위를 덮는다.
+    const innerEdge = (height - 1) * TILE_SIZE;
+    const rect = (a0, a1, c0, c1, color) => graphics.rect(a0, innerEdge + c0, a1 - a0, c1 - c0).fill(color);
+    drawStretch(rect, TILE_SIZE, (width - 1) * TILE_SIZE);
+  }
+
 
   /** 러그·의자·벽 장식·바닥 소품·큰 가구·고양이·문, 그리고 조명 목록. */
   _buildDecor(mapDefinition) {
@@ -776,6 +842,11 @@ export class PixiWorldRenderer {
     if (!this._ready) return;
     this._calm = reducedMotion();
     const cameraOrigin = snapshot.camera?.origin ?? { x: 0, y: 0 };
+    // 머리 위에 판매·화남 글자가 떠 있는 손님. 그동안 그 손님의 말풍선·감정 말풍선을 잠시 접어
+    // 글자와 겹치지 않게 하고, 글자가 끝나면 남은 시간만큼 다시 보여 준다.
+    this._popupOwners = new Set((snapshot.vfxEvents ?? [])
+      .filter((event) => event.kind === "text" && event.ownerId)
+      .map((event) => event.ownerId));
     for (const name of ["tileGround", "tileBelow", "shadow", "entity", "above", "overlay", "vfx"]) {
       this._containers[name].position.set(-cameraOrigin.x, -cameraOrigin.y);
     }
@@ -902,6 +973,12 @@ export class PixiWorldRenderer {
       this._startEmote(life, guest.reactionKind === "SUCCESS" ? EMOTE.HEART : EMOTE.ANGRY, 150);
     }
     life.lastReaction = guest.reactionKind ?? life.lastReaction;
+    if (this._popupOwners?.has(guest.guestId)) {
+      // 판매 글자가 끝날 때까지 감정 말풍선은 숨기고 나이를 멈춘다(끝나면 처음부터 톡 튀어나온다).
+      if (life.emoteIndex >= 0) life.emoteBorn += 1;
+      if (life.emote) life.emote.visible = false;
+      return;
+    }
     const age = this._renderTick - life.emoteBorn;
     if (life.emoteIndex >= 0 && age >= life.emoteTicks) life.emoteIndex = -1;
     if (life.emoteIndex < 0 && guest.waitingOrder && Number.isFinite(guest.patienceRatio)) {
@@ -930,7 +1007,9 @@ export class PixiWorldRenderer {
     emote.scale.set(ageNow < POP_TICKS ? Math.max(0.05, easeOutBack(ageNow / POP_TICKS)) : 1);
     emote.alpha = ageNow > life.emoteTicks - 20 ? Math.max(0, (life.emoteTicks - ageNow) / 20) : 1;
     const besideBubble = guest.waitingOrder && !guest.moving;
-    emote.x = Math.round(guest.x) + (besideBubble ? 20 : 9);
+    // 말풍선이 떠 있으면 감정 말풍선은 그 오른쪽 끝 옆에 둔다(겹치지 않게).
+    const besideSpeech = !besideBubble && life.speech?.visible && (life.speechDuck ?? 1) > 0;
+    emote.x = Math.round(guest.x) + (besideBubble ? 20 : besideSpeech ? Math.ceil((life.speechWidth ?? 0) / 2) + 9 : 9);
     emote.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX + (besideBubble ? -10 : -2) - Math.min(6, Math.floor(ageNow / 10));
   }
 
@@ -990,6 +1069,8 @@ export class PixiWorldRenderer {
       }
       if (guest.reactionKind && guest.reactionKind !== life.chatReaction) {
         life.chatReaction = guest.reactionKind;
+        // 요리를 받았거나 화가 났으면 그 전 말("아직인가…")은 낡은 말이라 바로 거둔다.
+        if (life.speech) life.speech.visible = false;
         if (guest.reactionKind === "SUCCESS") {
           const text = guest.favoriteServed ? lines.favoriteGreat : lines.great;
           if (text) this._queueSpeech(life, text, false);
@@ -998,8 +1079,11 @@ export class PixiWorldRenderer {
         }
       }
     }
+    // 머리 위에 판매 글자가 떠 있는 동안에는 새 말풍선을 띄우지 않고 기다린다(기다리는 동안 버리지 않는다).
+    const ducked = this._popupOwners?.has(guest.guestId) ?? false;
+    if (life.speechPending && ducked) life.speechPending.queuedTick = this._renderTick;
     if (life.speechPending && this._renderTick - life.speechPending.queuedTick > SPEECH_PENDING_TICKS) life.speechPending = null;
-    if (life.speechPending) {
+    if (life.speechPending && !ducked) {
       const visible = [...this._guestLife.values()].filter((other) => other.speech?.visible).length;
       const free = this._renderTick - this._lastSpeechTick >= SPEECH_GAP_TICKS && visible < SPEECH_MAX_VISIBLE;
       if (life.speechPending.urgent || free) {
@@ -1009,13 +1093,16 @@ export class PixiWorldRenderer {
     }
     const speech = life.speech;
     if (!speech?.visible) return;
+    // 이미 떠 있던 말풍선은 글자가 떠 있는 동안 바로 숨고 나이를 멈췄다가, 끝나면 서서히 다시 보인다.
+    if (ducked) life.speechBorn += 1;
+    life.speechDuck = ducked ? 0 : Math.min(1, (life.speechDuck ?? 1) + 0.2);
     const age = this._renderTick - life.speechBorn;
     if (age >= SPEECH_SHOW_TICKS) {
       speech.visible = false;
       return;
     }
     speech.scale.set(age < POP_TICKS ? Math.max(0.05, easeOutBack(age / POP_TICKS)) : 1);
-    speech.alpha = age > SPEECH_SHOW_TICKS - 20 ? Math.max(0, (SPEECH_SHOW_TICKS - age) / 20) : 1;
+    speech.alpha = (age > SPEECH_SHOW_TICKS - 20 ? Math.max(0, (SPEECH_SHOW_TICKS - age) / 20) : 1) * life.speechDuck;
     const aboveMarker = guest.waitingOrder && !guest.moving;
     speech.x = Math.round(guest.x);
     speech.y = Math.round(guest.y) - GUEST_VISUAL_HEIGHT_PX - (aboveMarker ? 30 : 4);
@@ -1043,6 +1130,7 @@ export class PixiWorldRenderer {
     if (label.text !== text) label.text = text;
     const width = Math.ceil(label.width) + 8;
     const height = Math.ceil(label.height) + 4;
+    life.speechWidth = width;
     // 꼬리(아래 가운데 삼각형)가 손님 머리를 가리킨다.
     background.clear();
     background.rect(-width / 2 - 1, -height - 5, width + 2, height + 2).fill({ color: 0x2a1712 });
@@ -1355,7 +1443,10 @@ export class PixiWorldRenderer {
         fontSize: event.size ?? 13,
         fontWeight: "bold",
         fill: event.color,
-        stroke: { color: 0x2a1712, width: 3 },
+        // 나무 바닥·러그·말풍선 위에서도 읽히게 두꺼운 테두리와 아래로 1px 그림자를 준다.
+        stroke: { color: 0x1a0e08, width: 4, join: "round" },
+        dropShadow: { color: 0x000000, alpha: 0.6, angle: Math.PI / 2, distance: 2, blur: 0 },
+        letterSpacing: 1,
       },
     });
     text.anchor.set(0.5, 1);

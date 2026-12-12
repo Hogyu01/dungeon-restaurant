@@ -212,6 +212,9 @@ export const DECOR = Object.freeze({
     // 홀 아래쪽이 너무 어둡지 않게 깔아 주는 은은한 반사광.
     { x: 9, y: 15.5, color: WARM, radius: 7, strength: 0.12 },
     { x: 22, y: 16.5, color: WARM, radius: 6, strength: 0.1 },
+    // 오른쪽 벽 쪽(책장·화분)도 빛이 닿지 않아 검은 띠처럼 보이지 않게 은은하게 밝힌다.
+    { x: 27.2, y: 5.5, color: WARM, radius: 5.5, strength: 0.12 },
+    { x: 27.2, y: 12, color: WARM, radius: 5.5, strength: 0.1 },
   ]),
   candleLight: Object.freeze({ color: CANDLE, radius: 2.2, strength: 0.4 }),
   /**
