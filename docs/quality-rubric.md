@@ -157,3 +157,18 @@ Also fixed: the menu section title mixed English into Korean ("Recipe").
 Average 3.63 to 3.84.
 
 Left for later: order-failure VFX frames, the panel backdrop over the world hearth, the English treasure chip wrap, casual L2 at 0 percent.
+
+### Round 7 result (2026-12-12, feat/quality-r1 after merging r7-density, r7-polish and r7-curve)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 1 | 3.5 | 4 | Middle band gets a faded serving runner; prop groups by the kitchen, bar, door, corners and walls; tables differ in rug shape, seats and items; plank joints, knots and worn lanes drawn on the floor. Paths to every seat still valid |
+| 9 | 4 | 4.5 | Failed orders show a red X with smoke and broken-plate shards instead of the blurred grey frames; relic chips fit on one line in both languages |
+| 11 | 3.5 | 4 | Neighbourly goodwill catch-up on calm map days after walkouts; challenge rules now hit plate counts and cook quality. 24-seed ladder 75/100/100, 21/79/100, 4/67/92, 4/50/88, 0/42/75, 0/21/71 |
+| 12 | 4 | 4 | Station panels no longer black out the room; the hearth still sits under the panel corner |
+
+Base starting debt is now 3200G. The runner was toned down after review (narrower, darker) so it sits behind the table rugs.
+
+Average 3.84 to 3.97.
+
+Left for later: casual L2 at 4 percent and expert L3 at 88 percent (one seed short of target); station panel placement; store captures land near the end of the day on slow renderers, so guests may be leaving in the service shot.

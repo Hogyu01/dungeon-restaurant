@@ -114,7 +114,7 @@ export const RUGS = Object.freeze([
   // 서빙 길 깔개: 술 카운터 끝에서 두 테이블 줄 사이 통로를 따라 오른쪽 벽까지. 위아래 테이블 줄 사이
   // 빈 바닥을 채우고, 주인장이 음식을 나르는 길을 눈으로 보여 준다(밟고 지나가는 바닥 그림).
   // 오래 밟혀 바랜 색(tint)이라 테이블 러그보다 한 톤 가라앉는다.
-  Object.freeze({ art: "rug", x: 11.5, y: 8.25, width: 15.5, height: 1.5, tint: 0xb39c8c }),
+  Object.freeze({ art: "rug", x: 11.5, y: 8.25, width: 15.5, height: 1.1, tint: 0x8c7b70 }),
 ]);
 
 /**
