@@ -60,13 +60,19 @@ export function applyChallengeToBalance(balance, level) {
   });
 }
 
+/** 재료 하나의 기본값에 단계 가격(만분율)을 붙인다. 재료마다 반올림하므로 싼 재료는 안 오를 수도 있다. */
+export function adjustIngredientPriceG(basePriceG, ingredientPriceDeltaBp) {
+  if (ingredientPriceDeltaBp === 0) return basePriceG;
+  return Math.max(1, Math.round((basePriceG * (10_000 + ingredientPriceDeltaBp)) / 10_000));
+}
+
 /** 재료 카탈로그 복사본의 기본값에 단계 가격을 적용한다. 시장·의뢰·원가 표시가 모두 이 값을 쓴다. */
 export function applyChallengeToIngredients(ingredients, level) {
   const { ingredientPriceDeltaBp } = challengeModifiers(level);
   if (ingredientPriceDeltaBp === 0) return ingredients;
   return Object.freeze(ingredients.map((ingredient) => Object.freeze({
     ...ingredient,
-    basePriceG: Math.max(1, Math.round((ingredient.basePriceG * (10_000 + ingredientPriceDeltaBp)) / 10_000)),
+    basePriceG: adjustIngredientPriceG(ingredient.basePriceG, ingredientPriceDeltaBp),
   })));
 }
 
@@ -78,7 +84,7 @@ export function challengeSimOverrides(balance, level) {
     startCashG: applied.campaign.startCashG,
     fixedCostGrowthG: applied.economy.fixedCostGrowthG,
     basePatienceMs: applied.service.basePatienceMs,
-    ingredientPriceMultiplier: (10_000 + challengeModifiers(level).ingredientPriceDeltaBp) / 10_000,
+    ingredientPriceDeltaBp: challengeModifiers(level).ingredientPriceDeltaBp,
   });
 }
 

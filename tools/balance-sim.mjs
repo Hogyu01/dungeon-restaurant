@@ -28,6 +28,7 @@ import { bestRoutePlan, getRouteNodeType, routeFor } from "../js/domain/route-ma
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { ORDER_TIMEOUT_REPUTATION_DELTA } from "../js/domain/orders.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
+import { adjustIngredientPriceG } from "../js/domain/challenge.js";
 import {
   GUEST_KIND,
   GUEST_PARTY_RULES,
@@ -214,7 +215,9 @@ function estimateCardValues(cardIds, { record, picks, incidents, routePicks, day
 export function simulateCampaign({ content, skill, menuStrategy, cardPriority, seed = 1, overrides = {} }) {
   const { balance, recipes, ingredients } = content;
   const rng = createRng(seed);
-  const priceOf = new Map(ingredients.map((entry) => [entry.ingredientId, entry.basePriceG]));
+  // 도전 단계 재료값은 게임(applyChallengeToIngredients)처럼 재료마다 반올림한 기본값에 붙는다.
+  const priceOf = new Map(ingredients.map((entry) => [entry.ingredientId,
+    adjustIngredientPriceG(entry.basePriceG, overrides.ingredientPriceDeltaBp ?? 0)]));
   const distributionOf = new Map(ingredients.map((entry) => [entry.ingredientId, entry.qualityDistribution]));
   // 시장에는 재료마다 그날 품질이 하나 붙는다. 같은 분포에서 뽑아 요리 품질(수량 가중 평균)을 만든다.
   const sampleQuality = (distribution) => {
@@ -230,7 +233,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     recipeId: recipe.recipeId,
     priceG: recipe.basePriceG,
     costG: Math.round(recipe.ingredientRequirements.reduce((sum, requirement) =>
-      sum + priceOf.get(requirement.ingredientId) * requirement.quantity, 0) * (overrides.ingredientPriceMultiplier ?? 1)),
+      sum + priceOf.get(requirement.ingredientId) * requirement.quantity, 0)),
     threshold: recipe.unlock.type === "STARTING" ? 0 : recipe.unlock.reputationThreshold,
     requirements: recipe.ingredientRequirements,
   })).map((dish) => ({ ...dish, marginG: dish.priceG - dish.costG }));
@@ -333,8 +336,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       const bps = dish.requirements.map((requirement) => ingredientBp(requirement.ingredientId));
       if (bps.every((bp) => bp === 0)) return dish;
       const costG = dish.requirements.reduce((sum, requirement, index) =>
-        sum + priceOf.get(requirement.ingredientId) * requirement.quantity * (10_000 + bps[index]) / 10_000, 0) *
-        (overrides.ingredientPriceMultiplier ?? 1);
+        sum + priceOf.get(requirement.ingredientId) * requirement.quantity * (10_000 + bps[index]) / 10_000, 0);
       return { ...dish, costG: Math.max(1, Math.round(costG)) };
     });
     const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked);
@@ -436,15 +438,19 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     reputation = Math.max(0, reputation - decay);
     const todayFixedCostG = calculateDailyFixedCostG(economyBalance, day);
     cashG += revenueG - costG - todayFixedCostG;
+    // 게임(terminal-result.js)처럼 못 낸 고정비가 한도 이상이면 그날 바로, 한도 밑이라도 이틀 이어지면 파산이다.
     if (cashG < 0) {
-      arrearsStreak = -cashG >= balance.bankruptcy.arrearsThresholdG ? arrearsStreak + 1 : 0;
-      if (arrearsStreak >= balance.bankruptcy.consecutiveArrearsThreshold) { bankrupt = true; }
+      arrearsStreak += 1;
+      if (-cashG >= balance.bankruptcy.arrearsThresholdG ||
+        arrearsStreak >= balance.bankruptcy.consecutiveArrearsThreshold) { bankrupt = true; }
     } else {
       arrearsStreak = 0;
     }
-    // 다음 날 재료값만 남기고 전부 갚는다.
+    // 빚은 다음 날 준비 단계에서만 갚을 수 있다(economy.js, 연체가 없을 때). 그래서 다음 날 재료값만 남기고 전부 갚는다.
+    // 마지막 날은 다음 준비 단계가 없어 그날 번 돈으로는 못 갚는다. 그 전 밤(= 마지막 날 준비)까지 갚은 것만 친다.
     const reserveG = guests * Math.max(...menu.map((dish) => dish.costG));
-    const repayG = Math.max(0, Math.min(debtG, cashG - reserveG));
+    const canRepay = day < days && cashG >= 0;
+    const repayG = canRepay ? Math.max(0, Math.min(debtG, cashG - reserveG)) : 0;
     debtG -= repayG;
     cashG -= repayG;
     if (debtG === 0 && debtClearedDay === null) debtClearedDay = day;
