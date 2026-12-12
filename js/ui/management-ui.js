@@ -830,13 +830,21 @@ export class ContractRevealOverlay {
   close() {
     if (!this.isOpen) return;
     this.#clearTimers();
+    // 창을 닫기 전에 받은 재료 아이콘의 화면 위치를 적어 둔다. 닫은 뒤 보관고로 날아가는 연출에 쓴다.
+    const delivered = [...this.list.querySelectorAll(".reveal-item-in .reveal-icon")]
+      .map((icon) => {
+        const rect = icon.getBoundingClientRect?.();
+        const src = icon.getAttribute("src");
+        return rect && rect.width > 0 && src ? { src, from: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } } : null;
+      })
+      .filter(Boolean);
     this.isOpen = false;
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
     this.root.documentElement.dataset.modalOpen = "closed";
     this.#publishModalContextChange(false);
     this.focusManager.deactivate({ returnFocus: false });
-    this.onClose();
+    this.onClose({ delivered });
   }
 
   destroy() {

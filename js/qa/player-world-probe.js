@@ -406,8 +406,11 @@ export async function runPlayerWorldBrowserProbe({ root, hub, shell, baseMap }) 
           hub.setPlayerPosition(points.inside.x, points.inside.y);
           assert(hub.getState().panelOpen && hub.getState().activePanelZoneId === semantic, `${semantic} panel이 자동 open되지 않았습니다.`);
           if (semantic === "storage") {
-            const body = root.querySelector("#panel-body").textContent;
-            assert(body.includes("lot") && body.includes("dish"), "storage panel이 lot/carried dish를 표시하지 않습니다.");
+            // 게임이 붙은 hub는 재료 목록 패널(storage-stock + 들고 있는 요리 줄)을, 아니면 정적 문구를 그린다.
+            const panelBody = root.querySelector("#panel-body");
+            const body = panelBody.textContent;
+            const richStorage = panelBody.querySelector("[data-storage-stock]") && panelBody.querySelector("[data-storage-carried]");
+            assert(richStorage || (body.includes("lot") && body.includes("dish")), "storage panel이 lot/carried dish를 표시하지 않습니다.");
           }
           hub.closePanel({ returnFocus: false });
           hub.step(0);

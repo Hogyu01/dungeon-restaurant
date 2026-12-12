@@ -107,6 +107,7 @@ import {
 import { OnboardingGuide } from "../ui/onboarding.js";
 import { attachFirstTimeTips, OnboardingHints } from "../ui/onboarding-hints.js";
 import { PayoutFx } from "../ui/juice.js";
+import { flyIcons } from "../ui/craft-fx.js";
 import { RouteMapOverlay } from "../ui/route-map-overlay.js";
 import { CONTRACT_RISK_LABEL, INGREDIENT_ICON_PATH, PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
@@ -1312,13 +1313,30 @@ export class AppBootstrap {
             ? { x: stoveZone.rect.x + stoveZone.rect.width / 2, y: stoveZone.rect.y + stoveZone.rect.height / 2 }
             : { x: 0, y: 0 };
         };
+        // 화로 위에 판정 한 마디(완벽/좋아요/탔어요). 표시 전용이다.
+        const COOK_JUDGMENT_POPUP = {
+          SUCCESS: { text: t("완벽!"), color: 0x9be36a },
+          NORMAL: { text: t("좋아요"), color: 0xffd45a },
+          FAILURE: { text: t("탔어요…"), color: 0xff7a6a },
+        };
+        const spawnCookJudgment = (event) => {
+          const popup = COOK_JUDGMENT_POPUP[event.payload?.judgment];
+          if (!popup) return;
+          const world = stoveWorldPoint();
+          this.vfxSystem.spawnText({
+            text: popup.text, color: popup.color, size: 13,
+            x: world.x, y: world.y - 30, atMs: event.simulationTimeMs, durationMs: 900,
+          });
+        };
         this.commandBus.subscribeEvent("direct-service.cook-completed", (event) => {
           const world = stoveWorldPoint();
           this.vfxSystem.spawn({ vfxId: "vfx.cooking_success", x: world.x, y: world.y, atMs: event.simulationTimeMs });
+          spawnCookJudgment(event);
         });
         this.commandBus.subscribeEvent("direct-service.cook-failed", (event) => {
           const world = stoveWorldPoint();
           this.vfxSystem.spawn({ vfxId: "vfx.cooking_waste", x: world.x, y: world.y, atMs: event.simulationTimeMs });
+          spawnCookJudgment(event);
         });
         this.commandBus.subscribeEvent("direct-service.dish-wasted", (event) => {
           const world = stoveWorldPoint();
@@ -1699,9 +1717,12 @@ export class AppBootstrap {
       status: requireElement(this.root, "#contract-reveal-status"),
       list: requireElement(this.root, "#contract-reveal-list"),
       confirmButton: requireElement(this.root, "#btn-contract-reveal-confirm"),
-      onClose: () => {
+      onClose: ({ delivered = [] } = {}) => {
         canvas.focus({ preventScroll: true });
-        this.offerRunUpgradeIfPending?.();
+        // 받은 재료가 보관고로 날아가 닿으면 다음 창(오늘의 카드)을 띄운다. 연출이 없으면 바로.
+        const landInMs = this.#flyContractDelivery(delivered);
+        if (landInMs > 0) this.root.defaultView.setTimeout(() => this.offerRunUpgradeIfPending?.(), landInMs);
+        else this.offerRunUpgradeIfPending?.();
       },
     });
     const REVEAL_SEEN_KEY = "dungeon-restaurant:contract-reveals-seen";
@@ -2239,6 +2260,32 @@ export class AppBootstrap {
       if (perfect) this.payoutFx.star({ from: { x: point.x, y: point.y - 16 }, target: this.root.querySelector("#hud-reputation") });
     } catch {
       // 연출은 없어도 된다.
+    }
+  }
+
+  /**
+   * 모험가 의뢰 입고: 공개 창에서 받은 재료 아이콘이 월드의 보관고로 날아가고, 닿으면 보관고 재고 표시가 튄다.
+   * 표시 전용이다. 반환: 마지막 아이콘이 닿는 데 걸리는 ms(연출이 없으면 0).
+   */
+  #flyContractDelivery(delivered) {
+    if (!Array.isArray(delivered) || delivered.length === 0 || !this.hub) return 0;
+    try {
+      const to = this.hub.stationClientPoint?.("storage");
+      if (!to) return 0;
+      let longest = 0;
+      let remaining = Math.min(delivered.length, 4);
+      delivered.slice(0, 4).forEach((item, index) => {
+        longest = Math.max(longest, flyIcons({
+          root: this.root, src: item.src, from: item.from, to, count: 1, delayMs: index * 70, size: 34, lift: 90,
+          onLand: () => {
+            remaining -= 1;
+            if (remaining === 0) this.hub?.pulseStation?.("storage");
+          },
+        }));
+      });
+      return longest;
+    } catch {
+      return 0;
     }
   }
 

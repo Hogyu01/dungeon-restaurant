@@ -4,12 +4,18 @@
 // tip burst, perfect flash and star); &juiceLead=<ms> plays it that long after the page reports ready
 // and &juiceEvery=<ms> repeats it, so a capture can land mid-effect; &juiceAfter=<ms> reports ready that
 // long after the sale instead. It is not in the store shot list (qa-serve* are QA-only captures).
+// hearth opens the hearth on the first order and starts cooking it; the clock then holds with the needle in
+// the perfect zone (the store shot). &cookResult=perfect|burnt finishes the cook instead to show the result.
+// &world=1 then closes the hearth panel so the room shows the hearth working.
+// storage opens the storage station after the day's shopping; buy is the market mid-purchase (ingredient icons
+// flying into the storage row); delivery closes a sample adventurer haul so its ingredients fly to the storage.
+// &freezeFx=<ms> holds the gather/cook effects (pot drops, result pop, flying icons) that far in, for QA shots.
 // incident and treasure take an optional &pick=<incidentId> or &pick=<cardId>,<cardId>,<cardId> to show other content.
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { navigationPointToWorld } from "../world/map-schema.js";
-import { servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
+import { INGREDIENT_ICON_PATH, servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
 import { getRunUpgradeCard, projectRunUpgrades } from "../domain/run-upgrades.js";
 import {
   computeRunScore,
@@ -149,10 +155,12 @@ async function setUpScene({ root, app, scene }) {
     return { scene, hints: keepHints };
   }
   if (scene === "incident" || scene === "treasure" || scene === "result" || scene === "map") return showRogueliteScene({ root, app, scene });
+  if (scene === "delivery") return showDeliveryScene({ root, app });
   const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
   app.hub.openPanel(board);
   await wait(root, 60);
   if (scene === "board") return { scene, phase: app.store.runtimePhase };
+  if (scene === "buy") return showBuyScene({ root, app });
 
   // Buy what the unlocked dishes need for a few servings each, cheapest dishes first,
   // so the room fills with orders. Market buttons are drawn in market.offers order.
@@ -198,11 +206,18 @@ async function setUpScene({ root, app, scene }) {
     checkbox.dispatchEvent(new root.defaultView.Event("change"));
     qty.dispatchEvent(new root.defaultView.Event("input"));
   });
+  if (scene === "storage") {
+    app.hub.closePanel({ returnFocus: false });
+    const storage = app.hub.zonePresentations.find((zone) => zone.semantic === "storage");
+    app.hub.openPanel(storage);
+    await wait(root, 300);
+    return { scene, phase: app.store.runtimePhase, cashAfterBuying };
+  }
   const menuConfirmed = click(root, '[data-board-action="menu-confirm"]');
   await wait(root, 60);
   const serviceStarted = click(root, '[data-board-action="service-start"]');
   await wait(root, 60);
-  const room = scene === "service" || scene === "serve";
+  const room = scene === "service" || scene === "serve" || scene === "hearth";
   const dressedGuests = room && serviceStarted ? dressShowcaseGuests(app) : 0;
   app.hub.closePanel({ returnFocus: false });
 
@@ -221,15 +236,14 @@ async function setUpScene({ root, app, scene }) {
   const seatedGuests = room ? await fillRoom(root, app, 4) : null;
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
+  // The hearth only needs one order to cook.
+  const ordersWanted = scene === "hearth" ? 1 : 3;
   for (let waited = 0; waited < 60_000; waited += 500) {
-    if (Number(root.querySelector("#hud-order-count")?.textContent) >= 3) break;
+    if (Number(root.querySelector("#hud-order-count")?.textContent) >= ordersWanted) break;
     await wait(root, 500);
   }
-  if (scene === "hearth") {
-    const stove = app.hub.zonePresentations.find((zone) => zone.semantic === "stove");
-    app.hub.openPanel(stove);
-    await wait(root, 60);
-  }
+  let cook = null;
+  if (scene === "hearth") cook = await showHearthCook({ root, app });
   const servedGuestId = scene === "serve" ? scheduleShowcaseSale(root, app) : null;
   // &juiceAfter=<ms> waits that long after the sale before reporting ready, so a capture shows what
   // follows the popups (the guest's reaction line coming back).
@@ -237,6 +251,7 @@ async function setUpScene({ root, app, scene }) {
   if (servedGuestId && juiceAfter > 0) await wait(root, juiceAfter);
   return {
     scene,
+    cook,
     servedGuestId,
     phase: app.store.runtimePhase,
     cashAfterBuying,
@@ -249,6 +264,108 @@ async function setUpScene({ root, app, scene }) {
     clockPaused: app.simulationLoop?.clock.paused ?? null,
     activeOrders: Number(root.querySelector("#hud-order-count")?.textContent ?? 0),
   };
+}
+
+function searchParam(root, name) {
+  return new URL(root.defaultView.location.href).searchParams.get(name);
+}
+
+// &freezeFx=<ms>: hold the gather/cook effects that far in so a capture lands mid-effect (QA only).
+const FREEZABLE_FX = ".cook-pot-scene, .cook-result, .craft-fx-layer, .stock-chip";
+
+function freezeCraftEffects(root) {
+  const value = searchParam(root, "freezeFx");
+  if (value === null) return 0;
+  const atMs = Math.max(0, Number(value) || 0);
+  let frozen = 0;
+  for (const animation of root.getAnimations?.() ?? []) {
+    if (!animation.effect?.target?.closest?.(FREEZABLE_FX)) continue;
+    animation.pause();
+    animation.currentTime = atMs;
+    frozen += 1;
+  }
+  return frozen;
+}
+
+// Cooks the first order at the hearth the way a player would. Without &cookResult the clock holds with the
+// needle just before the best moment (inside the perfect zone), which is the hearth store shot.
+async function showHearthCook({ root, app }) {
+  const loop = app.simulationLoop;
+  const stove = app.hub.zonePresentations.find((zone) => zone.semantic === "stove");
+  // Stand beside the hearth (not in front of it) so the camera shows it working behind the panel.
+  app.hub.setPlayerPosition(stove.x + stove.w + 22, stove.y + stove.h + 14);
+  app.hub.closePanel({ returnFocus: false });
+  app.hub.openPanel(stove);
+  await wait(root, 80);
+  const started = click(root, '[data-service-action="cook-start"]');
+  await wait(root, 120);
+  const timingCook = app.store.getSnapshot().service.timingCook;
+  if (!started || timingCook?.state !== "RUNNING_ESCROW" || !loop?.fastForwardTo) {
+    return { started, state: timingCook?.state ?? null };
+  }
+  // Hold the clock first: the software renderer's slow frames would otherwise carry the needle on.
+  loop.clock.pause();
+  const result = searchParam(root, "cookResult");
+  if (result === "perfect") {
+    await loop.fastForwardTo(timingCook.targetAtMs);
+    await wait(root, 40);
+    click(root, '[data-service-action="cook-complete"]');
+  } else if (result === "burnt") {
+    // Taking it out long after the best moment burns it (the domain judges it a failure).
+    await loop.fastForwardTo(timingCook.failureAtMs);
+    await wait(root, 40);
+    click(root, '[data-service-action="cook-complete"]');
+  } else {
+    await loop.fastForwardTo(timingCook.targetAtMs - Math.round(timingCook.successWindowMs * 0.4));
+  }
+  await wait(root, 160);
+  const frozen = freezeCraftEffects(root);
+  // &world=1 closes the panel so the capture shows the hearth working in the room (glow, steam, timing bar).
+  if (searchParam(root, "world") === "1") {
+    app.hub.closePanel({ returnFocus: false });
+    await wait(root, 400);
+  }
+  const after = app.store.getSnapshot().service.timingCook;
+  return { started, result: result ?? "running", state: after?.state ?? null, judgment: after?.judgment ?? null, frozen };
+}
+
+// Buys the first ingredient on the market so its icons fly into the storage row.
+async function showBuyScene({ root, app }) {
+  const button = root.querySelector('[data-board-action="market-buy"]');
+  const input = button?.closest("li")?.querySelector(".panel-qty-input");
+  if (!button || button.disabled || !input) return { scene: "buy", bought: false };
+  input.value = "4";
+  button.click();
+  await wait(root, 140);
+  const frozen = freezeCraftEffects(root);
+  return { scene: "buy", bought: true, frozen };
+}
+
+// A sample adventurer haul (no state change): the reveal opens, then closes the way the OK button does,
+// and the delivered ingredients fly to the storage station in the room.
+async function showDeliveryScene({ root, app }) {
+  const overlay = app.contractRevealOverlay;
+  const sample = ["ingredient.cave_mushroom", "ingredient.glow_herb", "ingredient.crystal_salt"];
+  overlay.revealDelayMs = 0;
+  overlay.itemDelayMs = 0;
+  overlay.open([{
+    outcome: "SUCCESS",
+    riskLabel: "",
+    prepaidLostG: 0,
+    lines: sample.map((ingredientId, index) => ({
+      name: ingredientId,
+      iconPath: INGREDIENT_ICON_PATH[ingredientId],
+      quantity: 3 + index,
+      quality: 60 + index * 10,
+      gradeLabel: "",
+      gradeColor: "#c99a3e",
+    })),
+  }]);
+  await wait(root, 500);
+  overlay.close();
+  await wait(root, 120);
+  const frozen = freezeCraftEffects(root);
+  return { scene: "delivery", frozen };
 }
 
 // A mid-run map (day 6-8) waiting for today's pick. Of a bold and a careful line through the

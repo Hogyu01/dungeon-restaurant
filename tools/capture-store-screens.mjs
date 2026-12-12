@@ -32,6 +32,16 @@ const shots = [
   { name: "qa-serve", query: "newGame=1&qa=store-showcase&scene=serve&juiceLead=350&juiceEvery=4000", waitMs: 90000, qaOnly: true },
   { name: "qa-serve-late", query: "newGame=1&qa=store-showcase&scene=serve&juiceLead=0&juiceEvery=4000", waitMs: 90000, qaOnly: true },
   { name: "qa-serve-after", query: "newGame=1&qa=store-showcase&scene=serve&juiceAfter=1400", waitMs: 90000, qaOnly: true },
+  // Gather and cook chain evidence: ingredients dropping into the pot, the cook result, storage, buying and a
+  // haul arriving. freezeFx holds the effect that many ms in so the capture shows it mid-way.
+  { name: "qa-hearth-drop", query: "newGame=1&qa=store-showcase&scene=hearth&freezeFx=230", waitMs: 90000, qaOnly: true },
+  { name: "qa-hearth-perfect", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&freezeFx=240", waitMs: 90000, qaOnly: true },
+  { name: "qa-hearth-burnt", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=burnt&freezeFx=300", waitMs: 90000, qaOnly: true },
+  { name: "qa-hearth-world", query: "newGame=1&qa=store-showcase&scene=hearth&world=1", waitMs: 90000, qaOnly: true },
+  { name: "qa-hearth-world-perfect", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&world=1", waitMs: 90000, qaOnly: true },
+  { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
+  { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
+  { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },
 ];
 // CAPTURE_LOCALES=ko limits a run to one language.
 const locales = (process.env.CAPTURE_LOCALES ?? "en,ko").split(",");

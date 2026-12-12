@@ -10,7 +10,8 @@ import { getRouteNodeType } from "../domain/route-map.js";
 import { effectiveMarketUnitPriceG, marketPriceBonusBpFor } from "../domain/market.js";
 import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
 import { SALE_SLOT_STATE } from "../domain/sale-slots.js";
-import { COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
+import { COOK_JUDGMENT, COOK_TRIGGER, TIMING_COOK_STATE } from "../domain/timing-cook.js";
+import { RECIPE_TEXTURE_PATH } from "../render/carried-overlay.js";
 import { RUNTIME_PHASE } from "../domain/timer-state.js";
 import { timerZeroStableId } from "../domain/timer-system.js";
 import { navigationPointToWorld } from "../world/map-schema.js";
@@ -32,6 +33,7 @@ import {
 } from "../world/player-controller.js";
 import { CANVAS_LOGICAL_SIZE } from "../world/viewport-contract.js";
 import { InputRouter } from "./input-router.js";
+import { centerOf, flyIcons, holdStockCount } from "./craft-fx.js";
 import { updateCampaignHud } from "./management-ui.js";
 import { PanelManager, STATIC_PANEL_DEFINITIONS } from "./panel-manager.js";
 import { currentLocale, t } from "./i18n.js";
@@ -386,6 +388,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       textContent: t("오늘의 갈림길: {0} — {1}", t(incidentView.incident.displayName), t(incidentView.pickedOption.label)),
     }));
   }
+  bodyEl.append(stockStrip({ root, el, snapshot, ingredientName }));
   const offerList = el("ul", { className: "panel-list" });
   for (const offer of snapshot.market?.offers ?? []) {
     const soldOut = offer.availableQuantity <= 0;
@@ -402,8 +405,12 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     buyButton.addEventListener("click", async () => {
       buyButton.disabled = true;
       const quantity = Math.max(1, Math.min(offer.availableQuantity, Number(qtyInput.value) || 1));
+      // 산 재료가 이 줄의 아이콘에서 보관고 칸으로 날아간다(다시 그리기 전에 출발점을 적어 둔다).
+      const from = centerOf(icon);
+      const before = String(unreservedIngredientCounts(app.store.getSnapshot().inventory).get(offer.ingredientId) ?? 0);
       const result = await composition.buyMarketOffer({ offerId: offer.offerId, quantity });
       rerender(boardResultMessage(result, t("구매 완료: {0} x{1}", ingredientName(offer.ingredientId), quantity)));
+      if (result.ok) flyPurchaseToStock({ root, bodyEl, ingredientId: offer.ingredientId, quantity, from, before });
     });
     const definition = ingredient(offer.ingredientId);
     const icon = el("img", {
@@ -710,6 +717,113 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
 
 }
 
+/**
+ * 시장 위 "보관고" 줄: 오늘 파는 재료와 가진 재료를 아이콘 + 남은 수(메뉴에 아직 안 잡힌 수)로 보여 준다.
+ * 재료를 사면 아이콘이 이 칸으로 날아와 수가 올라간다.
+ */
+function stockStrip({ root, el, snapshot, ingredientName }) {
+  const free = unreservedIngredientCounts(snapshot.inventory);
+  const ids = [...new Set([
+    ...(snapshot.market?.offers ?? []).map((offer) => offer.ingredientId),
+    ...[...free.keys()].filter((ingredientId) => (free.get(ingredientId) ?? 0) > 0),
+  ])];
+  const strip = el("div", { className: "stock-strip" });
+  strip.dataset.stockStrip = "market";
+  strip.append(el("span", { className: "stock-strip-label", textContent: t("보관고") }));
+  for (const ingredientId of ids) {
+    const count = free.get(ingredientId) ?? 0;
+    const chipEl = el("span", { className: `stock-chip${count === 0 ? " is-empty" : ""}`, title: ingredientName(ingredientId) });
+    chipEl.dataset.stockIngredient = ingredientId;
+    if (INGREDIENT_ICON_PATH[ingredientId]) chipEl.append(iconImage(root, INGREDIENT_ICON_PATH[ingredientId], { className: "stock-chip-icon" }));
+    chipEl.append(el("b", { className: "stock-chip-count", textContent: String(count) }));
+    strip.append(chipEl);
+  }
+  return strip;
+}
+
+/** 구매 연출: 산 수량만큼(최대 4개) 재료 아이콘이 보관고 칸으로 날아가고, 닿으면 수가 바뀌며 튄다. */
+function flyPurchaseToStock({ root, bodyEl, ingredientId, quantity, from, before }) {
+  const chipEl = [...bodyEl.querySelectorAll("[data-stock-ingredient]")]
+    .find((candidate) => candidate.dataset.stockIngredient === ingredientId);
+  if (!chipEl) return;
+  const land = holdStockCount(chipEl, chipEl.querySelector(".stock-chip-count"), before);
+  flyIcons({
+    root,
+    src: INGREDIENT_ICON_PATH[ingredientId],
+    from,
+    to: centerOf(chipEl.querySelector(".stock-chip-icon") ?? chipEl),
+    count: quantity,
+    size: 30,
+    lift: 60,
+    onLand: land,
+  });
+}
+
+/** 보관고 패널: 가진 재료를 아이콘·수량으로, 메뉴에 잡힌(예약) 수와 남은 수를 나눠 보여 준다. */
+function renderStoragePanel(app, bodyEl, root) {
+  bodyEl.textContent = "";
+  const snapshot = app.store.getSnapshot();
+  const el = (tag, props = {}, children = []) => {
+    const node = root.createElement(tag);
+    Object.assign(node, props);
+    for (const child of children) node.append(child);
+    return node;
+  };
+  const ingredientName = (ingredientId) =>
+    t(app.ingredientCatalog?.find((entry) => entry.ingredientId === ingredientId)?.displayName ?? ingredientId);
+  const totals = new Map();
+  const bestQuality = new Map();
+  for (const lot of snapshot.inventory?.lots ?? []) {
+    if (!(lot.quantity > 0)) continue;
+    totals.set(lot.ingredientId, (totals.get(lot.ingredientId) ?? 0) + lot.quantity);
+    bestQuality.set(lot.ingredientId, Math.max(bestQuality.get(lot.ingredientId) ?? 0, lot.quality ?? 0));
+  }
+  const free = unreservedIngredientCounts(snapshot.inventory);
+  const units = [...totals.values()].reduce((sum, value) => sum + value, 0);
+  bodyEl.append(el("h3", { className: "panel-section-title", textContent: t("보관 중인 재료") }));
+  const guide = el("p", {
+    className: "panel-service-guide",
+    textContent: units === 0
+      ? t("보관고가 비어 있어요. 준비 단계에 길드 게시판 시장에서 재료를 사면 여기로 들어와요.")
+      : t("재료 {0}개 · 메뉴에 잡아 둔 재료는 조리할 때 꺼내 써요.", units),
+  });
+  if (units > 0 && units <= LOW_STOCK_UNITS) {
+    guide.dataset.tone = "warning";
+    guide.textContent = t("재료가 거의 떨어졌어요 ({0}개). 준비 단계에 길드 게시판 시장에서 사 두세요.", units);
+  }
+  bodyEl.append(guide);
+  const grid = el("ul", { className: "storage-stock" });
+  grid.dataset.storageStock = "true";
+  for (const [ingredientId, total] of totals) {
+    const left = free.get(ingredientId) ?? 0;
+    const reserved = Math.max(0, total - left);
+    const grade = qualityGradeInfo(bestQuality.get(ingredientId) ?? 0);
+    const gradeBadge = el("b", { className: "quality-grade", textContent: t(grade.label) });
+    gradeBadge.style.color = grade.color;
+    const card = el("li", { className: "storage-stock-card" }, [
+      iconImage(root, INGREDIENT_ICON_PATH[ingredientId] ?? "", { className: "storage-stock-icon" }),
+      el("div", { className: "storage-stock-text" }, [
+        el("strong", { textContent: ingredientName(ingredientId) }),
+        el("span", { textContent: reserved > 0 ? t("메뉴 예약 {0} · 남음 {1}", reserved, left) : t("남음 {0}", left) }),
+        gradeBadge,
+      ]),
+      el("b", { className: "storage-stock-count", textContent: `x${total}` }),
+    ]);
+    card.dataset.stockIngredient = ingredientId;
+    grid.append(card);
+  }
+  bodyEl.append(grid);
+  const carried = snapshot.service?.carriedDishId
+    ? snapshot.inventory?.completedDishes?.find((dish) => dish.dishId === snapshot.service.carriedDishId) ?? null
+    : null;
+  const carriedLine = el("p", {
+    className: "panel-service-guide storage-carried",
+    textContent: carried ? t("들고 있는 요리: {0}", recipeName(app, carried.recipeId)) : t("들고 있는 요리: 없음"),
+  });
+  carriedLine.dataset.storageCarried = carried ? carried.recipeId : "none";
+  bodyEl.append(carriedLine);
+}
+
 /** stove panel: ACTIVE order가 있으면 그 slot을, 없으면 첫 AVAILABLE slot을 조리한다. */
 function stoveActions(app) {
   const composition = createRuntimeComposition(app);
@@ -794,6 +908,193 @@ function guestLabel(app, guestId) {
   return guestTicketName(plan, name ? t(name) : t("손님"));
 }
 
+/**
+ * 조리 타이밍 막대의 구간(0~1 비율). 막대 전체는 조리 시작부터 저절로 타 버리는 시각까지다.
+ * 판정은 domain judgeTimingCook과 같은 기준(목표 시각 ± successWindowMs / normalWindowMs)으로 그린다.
+ * 표시 전용이다.
+ */
+export function cookTimingZones(timingCook) {
+  const span = Math.max(1, timingCook.failureAtMs - timingCook.startedAtMs);
+  const at = (ms) => Math.max(0, Math.min(1, (ms - timingCook.startedAtMs) / span));
+  return {
+    normalStart: at(timingCook.targetAtMs - timingCook.normalWindowMs),
+    successStart: at(timingCook.targetAtMs - timingCook.successWindowMs),
+    target: at(timingCook.targetAtMs),
+    successEnd: at(timingCook.targetAtMs + timingCook.successWindowMs),
+    normalEnd: at(timingCook.targetAtMs + timingCook.normalWindowMs),
+  };
+}
+
+/** 지금 꺼내면 어떤 판정이 나올지(막대 바늘 색·버튼 강조용). raw: 덜 익음, normal, perfect, burnt. */
+export function cookTimingPhase(timingCook, nowMs) {
+  const error = nowMs - timingCook.targetAtMs;
+  if (Math.abs(error) <= timingCook.successWindowMs) return "perfect";
+  if (Math.abs(error) <= timingCook.normalWindowMs) return "normal";
+  return error < 0 ? "raw" : "burnt";
+}
+
+const COOK_RESULT_COPY = Object.freeze({
+  [COOK_JUDGMENT.SUCCESS]: { tone: "perfect", title: t("완벽해요!") },
+  [COOK_JUDGMENT.NORMAL]: { tone: "normal", title: t("잘 익었어요") },
+  [COOK_JUDGMENT.FAILURE]: { tone: "burnt", title: t("타 버렸어요") },
+});
+// 보관고 재료가 이만큼(개) 이하이면 월드의 보관고 위에 부족 표시를 띄운다(표시 전용 기준).
+export const LOW_STOCK_UNITS = 3;
+const shownCookResults = new WeakMap();
+const shownCookPots = new WeakMap();
+const PLAY_ONCE_MS = 900;
+
+/**
+ * 패널은 조리를 시작·완료한 직후 주문 목록이 바뀌어 한 번 더 그려진다. 다시 그려도 연출이 처음부터
+ * 다시 돌지 않게, 처음 보여 준 시각부터 흐른 만큼 CSS 애니메이션을 앞당기고(--fx-elapsed) 다 끝났으면 멈춰 둔다.
+ */
+function playOnce(memory, bodyEl, key, node, root) {
+  const now = root.defaultView?.performance?.now?.() ?? Date.now();
+  const seen = memory.get(bodyEl);
+  if (seen?.key === key) {
+    const elapsed = now - seen.at;
+    if (elapsed >= PLAY_ONCE_MS) node.classList.add("is-settled");
+    else node.style.setProperty("--fx-elapsed", `${Math.round(elapsed)}ms`);
+    return;
+  }
+  memory.set(bodyEl, { key, at: now });
+}
+// 저절로 타 버린 결과는 이만큼(시뮬레이션 ms) 지나면 더 보여 주지 않는다.
+const COOK_RESULT_SHOW_MS = 6_000;
+
+function recipeDefinition(app, recipeId) {
+  return app.recipeCatalog?.find((recipe) => recipe.recipeId === recipeId) ?? null;
+}
+
+/** 요리에 들어가는 재료 아이콘 [{ingredientId, src}] — 재료 수량만큼(최대 5개). */
+function potIngredients(app, recipeId) {
+  const icons = [];
+  for (const requirement of recipeDefinition(app, recipeId)?.ingredientRequirements ?? []) {
+    for (let index = 0; index < requirement.quantity && icons.length < 5; index += 1) {
+      const src = INGREDIENT_ICON_PATH[requirement.ingredientId];
+      if (src) icons.push({ ingredientId: requirement.ingredientId, src });
+    }
+  }
+  return icons;
+}
+
+/**
+ * 냄비 장면: 재료가 하나씩 냄비로 떨어지고(CSS, 짧게) 김이 오른다. 오른쪽에는 만들 요리.
+ * 그림 파일을 새로 쓰지 않고 기존 재료·요리 아이콘과 CSS로만 그린다.
+ */
+function renderCookPot(app, root, recipeId) {
+  const scene = root.createElement("div");
+  scene.className = "cook-pot-scene";
+  scene.setAttribute("aria-hidden", "true");
+  const pot = root.createElement("div");
+  pot.className = "cook-pot";
+  const drops = root.createElement("div");
+  drops.className = "cook-pot-drops";
+  // 왼쪽: 들어갈 재료. 하나씩 냄비로 떨어지면 왼쪽 아이콘은 흐려진다(들어갔다는 표시).
+  const inputs = root.createElement("div");
+  inputs.className = "cook-pot-inputs";
+  potIngredients(app, recipeId).forEach((ingredient, index, list) => {
+    const img = iconImage(root, ingredient.src, { className: "cook-pot-ingredient" });
+    img.style.setProperty("--i", String(index));
+    img.style.setProperty("--x", `${Math.round((index - (list.length - 1) / 2) * 15)}px`);
+    drops.append(img);
+    const input = iconImage(root, ingredient.src, { className: "cook-pot-input" });
+    input.style.setProperty("--i", String(index));
+    inputs.append(input);
+  });
+  const plus = root.createElement("span");
+  plus.className = "cook-pot-arrow";
+  plus.textContent = "→";
+  scene.append(inputs, plus);
+  const steam = root.createElement("div");
+  steam.className = "cook-pot-steam";
+  for (let index = 0; index < 3; index += 1) steam.append(root.createElement("span"));
+  const body = root.createElement("div");
+  body.className = "cook-pot-body";
+  const flame = root.createElement("div");
+  flame.className = "cook-pot-flame";
+  pot.append(drops, steam, body, flame);
+  scene.append(pot);
+  const dishSrc = RECIPE_TEXTURE_PATH[recipeId];
+  if (dishSrc) {
+    const arrow = root.createElement("span");
+    arrow.className = "cook-pot-arrow";
+    arrow.textContent = "→";
+    scene.append(arrow, iconImage(root, dishSrc, { className: "cook-pot-dish" }));
+  }
+  return scene;
+}
+
+/** 막대: 덜 익음 · 좋음 · 완벽 · 좋음 · 탐 구간과 움직이는 바늘. */
+function renderCookTrack(root, timingCook) {
+  const zones = cookTimingZones(timingCook);
+  const track = root.createElement("div");
+  track.className = "cook-timing-track";
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-label", t("조리 진행도"));
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", String(timingCook.failureAtMs - timingCook.startedAtMs));
+  const band = (className, from, to) => {
+    const node = root.createElement("span");
+    node.className = `cook-zone ${className}`;
+    node.style.left = `${(from * 100).toFixed(2)}%`;
+    node.style.width = `${(Math.max(0, to - from) * 100).toFixed(2)}%`;
+    track.append(node);
+    return node;
+  };
+  band("cook-zone--normal", zones.normalStart, zones.normalEnd);
+  band("cook-zone--perfect", zones.successStart, zones.successEnd);
+  band("cook-zone--burnt", zones.normalEnd, 1);
+  const fill = root.createElement("span");
+  fill.className = "cook-timing-fill";
+  const needle = root.createElement("span");
+  needle.className = "cook-timing-needle";
+  track.append(fill, needle);
+  const labels = root.createElement("div");
+  labels.className = "cook-timing-labels";
+  labels.setAttribute("aria-hidden", "true");
+  const label = (text, at, className) => {
+    const node = root.createElement("span");
+    node.className = className;
+    node.textContent = text;
+    node.style.left = `${(at * 100).toFixed(2)}%`;
+    labels.append(node);
+  };
+  label(t("완벽"), zones.target, "cook-label cook-label--perfect");
+  label(t("탐"), (zones.normalEnd + 1) / 2, "cook-label cook-label--burnt");
+  return { track, labels, fill, needle };
+}
+
+/** 조리가 끝난 순간: 판정 글자와 요리(탔으면 그을린 요리와 연기)가 톡 튀어나온다. */
+function renderCookResult(app, root, timingCook) {
+  const copy = COOK_RESULT_COPY[timingCook.judgment];
+  if (!copy) return null;
+  const card = root.createElement("div");
+  card.className = `cook-result cook-result--${copy.tone}`;
+  card.dataset.judgment = timingCook.judgment;
+  const dishSrc = RECIPE_TEXTURE_PATH[timingCook.recipeId];
+  const art = root.createElement("div");
+  art.className = "cook-result-art";
+  art.setAttribute("aria-hidden", "true");
+  if (dishSrc) art.append(iconImage(root, dishSrc, { className: "cook-result-dish" }));
+  if (copy.tone === "burnt") {
+    for (let index = 0; index < 3; index += 1) art.append(root.createElement("span"));
+  } else if (copy.tone === "perfect") {
+    art.append(iconImage(root, REPUTATION_ICON_PATH, { className: "cook-result-star" }));
+  }
+  const text = root.createElement("div");
+  text.className = "cook-result-text";
+  const title = root.createElement("strong");
+  title.textContent = copy.title;
+  const detail = root.createElement("small");
+  detail.textContent = copy.tone === "burnt"
+    ? t("{0} · 재료는 버려졌어요", recipeName(app, timingCook.recipeId))
+    : t("{0} · 품질 {1}", recipeName(app, timingCook.recipeId), timingCook.outputQuality ?? timingCook.quality);
+  text.append(title, detail);
+  card.append(art, text);
+  return card;
+}
+
 function renderStovePanel(app, bodyEl, root) {
   bodyEl.textContent = "";
   const composition = createRuntimeComposition(app);
@@ -810,26 +1111,34 @@ function renderStovePanel(app, bodyEl, root) {
     const summary = root.createElement("p");
     summary.className = "panel-service-guide";
     summary.textContent = t("{0} 조리 중", recipeName(app, timingCook.recipeId));
-    const progress = root.createElement("progress");
-    progress.className = "cook-timing-progress";
-    progress.max = timingCook.failureAtMs - timingCook.startedAtMs;
-    progress.setAttribute("aria-label", t("조리 진행도"));
+    const { track, labels, fill, needle } = renderCookTrack(root, timingCook);
     const hint = root.createElement("p");
     hint.className = "panel-service-guide cook-timing-hint";
+    const complete = root.createElement("button");
+    complete.type = "button";
+    complete.dataset.serviceAction = "cook-complete";
+    complete.className = "cook-complete-button";
+    complete.textContent = t("지금 꺼내기");
+    const span = timingCook.failureAtMs - timingCook.startedAtMs;
     const updateProgress = () => {
-      if (!progress.isConnected) return;
+      if (!track.isConnected) return;
       const now = app.scheduler?.simulationTimeMs ?? timingCook.startedAtMs;
-      progress.value = Math.max(0, Math.min(progress.max, now - timingCook.startedAtMs));
+      const elapsed = Math.max(0, Math.min(span, now - timingCook.startedAtMs));
+      const ratio = span > 0 ? elapsed / span : 0;
+      fill.style.width = `${(ratio * 100).toFixed(2)}%`;
+      needle.style.left = `${(ratio * 100).toFixed(2)}%`;
+      track.setAttribute("aria-valuenow", String(Math.round(elapsed)));
+      const phase = cookTimingPhase(timingCook, now);
+      if (track.dataset.phase !== phase) {
+        track.dataset.phase = phase;
+        complete.dataset.phase = phase;
+      }
       const remaining = timingCook.targetAtMs - now;
       hint.textContent = remaining > 0
         ? t("최적 타이밍까지 {0}초", (remaining / 1000).toFixed(1))
         : t("최적 타이밍에서 {0}초 경과", (Math.abs(remaining) / 1000).toFixed(1));
       root.defaultView.requestAnimationFrame(updateProgress);
     };
-    const complete = root.createElement("button");
-    complete.type = "button";
-    complete.dataset.serviceAction = "cook-complete";
-    complete.textContent = t("지금 꺼내기");
     complete.addEventListener("click", async () => {
       complete.disabled = true;
       const inputAtMs = app.scheduler?.simulationTimeMs ?? timingCook.startedAtMs;
@@ -840,9 +1149,33 @@ function renderStovePanel(app, bodyEl, root) {
         complete.disabled = false;
       }
     });
-    bodyEl.append(summary, progress, hint, complete);
+    const pot = renderCookPot(app, root, timingCook.recipeId);
+    // 조리를 시작하면 패널이 곧 한 번 더 그려진다. 재료가 떨어지는 연출은 처음 한 번만.
+    playOnce(shownCookPots, bodyEl, timingCook.cookId, pot, root);
+    bodyEl.append(summary, pot, track, labels, hint, complete);
     updateProgress();
     return;
+  }
+
+  // 방금 끝난 조리: 들고 있는 요리이거나, 막 타 버린 요리면 결과를 보여 준다.
+  if (timingCook && (timingCook.state === TIMING_COOK_STATE.COMPLETED_DISH || timingCook.state === TIMING_COOK_STATE.FAILED_WASTE)) {
+    const now = app.scheduler?.simulationTimeMs ?? 0;
+    const holding = timingCook.resultDishId && timingCook.resultDishId === snapshot.service.carriedDishId;
+    const fresh = Number.isFinite(timingCook.completedAtMs) && now - timingCook.completedAtMs <= COOK_RESULT_SHOW_MS;
+    const card = holding || (timingCook.state === TIMING_COOK_STATE.FAILED_WASTE && fresh)
+      ? renderCookResult(app, root, timingCook)
+      : null;
+    if (card) {
+      // 패널이 곧바로 한 번 더 그려져도(주문 목록 갱신) 튀어나오는 연출은 한 번만.
+      playOnce(shownCookResults, bodyEl, timingCook.cookId, card, root);
+      const resultHeading = root.createElement("h3");
+      resultHeading.className = "panel-section-title";
+      resultHeading.textContent = t("조리 결과");
+      // 결과가 맨 위, 그다음 안내(들고 가서 서빙하세요)와 대기 주문.
+      bodyEl.prepend(resultHeading, card);
+      // 요리를 들고 있으면 대기 주문 목록은 그리지 않으니 제목도 뺀다.
+      if (snapshot.service.carriedDishId) heading.remove();
+    }
   }
 
   if (snapshot.service.carriedDishId) {
@@ -874,9 +1207,19 @@ function renderStovePanel(app, bodyEl, root) {
       }
     });
     const line = root.createElement("li");
+    line.className = "cook-order-row";
+    const dishSrc = RECIPE_TEXTURE_PATH[order.recipeId];
+    if (dishSrc) line.append(iconImage(root, dishSrc, { className: "cook-order-dish" }));
     const label = root.createElement("span");
     label.textContent = t("{0} · {1}", recipeName(app, order.recipeId), guestLabel(app, order.guestId));
-    line.append(label, button);
+    // 이 요리에 들어갈 재료(조리를 시작하면 냄비로 들어간다).
+    const ingredients = root.createElement("span");
+    ingredients.className = "cook-order-ingredients";
+    ingredients.setAttribute("aria-hidden", "true");
+    for (const ingredient of potIngredients(app, order.recipeId)) {
+      ingredients.append(iconImage(root, ingredient.src, { className: "cook-order-ingredient" }));
+    }
+    line.append(label, ingredients, button);
     list.append(line);
   }
   if (activeOrders.length === 0) {
@@ -1233,6 +1576,14 @@ export class PrototypeHubAdapter {
         renderContent: (bodyEl, root) => renderStovePanel(app, bodyEl, root),
       });
     }
+    if (app && zone.semantic === "storage") {
+      return this.panelManager.open({
+        zoneId: zone.zoneId,
+        semantic: zone.semantic,
+        label: zone.label,
+        renderContent: (bodyEl, root) => renderStoragePanel(app, bodyEl, root),
+      });
+    }
     if (app && zone.semantic === "counter") {
       return this.panelManager.open({
         zoneId: zone.zoneId,
@@ -1438,8 +1789,65 @@ export class PrototypeHubAdapter {
         ) ?? null
         : null,
       vfxEvents: app?.vfxSystem ? app.vfxSystem.update(simulationTimeMs) : [],
+      stations: runtimeSnapshot ? this.#stationState(runtimeSnapshot, simulationTimeMs) : null,
       simulationTimeMs,
     });
+  }
+
+  /** 설비 연출 신호(표시 전용): 보관고 아이콘이 날아와 닿을 때 renderer가 재고 표시를 튀게 한다. */
+  #stationPulses = { storage: 0 };
+
+  pulseStation(semantic) {
+    if (semantic in this.#stationPulses) this.#stationPulses[semantic] += 1;
+  }
+
+  /** 설비 하나의 화면(client) 중심 좌표. 재료 아이콘이 날아갈 곳이다. 화면에 없으면 null. */
+  stationClientPoint(semantic) {
+    const zone = this.zonePresentations.find((candidate) => candidate.semantic === semantic);
+    if (!zone) return null;
+    const point = this.worldToClient(zone.x + zone.w / 2, zone.y + zone.h / 2 - 12);
+    if (!point?.ok) return null;
+    const rect = this.scene?.canvas?.getBoundingClientRect?.();
+    if (rect && (point.x < rect.left || point.x > rect.right || point.y < rect.top || point.y > rect.bottom)) return null;
+    return { x: point.x, y: point.y };
+  }
+
+  /**
+   * 월드에 그릴 설비 상태(표시 전용): 화로가 조리 중인지(진행·판정 구간), 방금 끝난 결과,
+   * 보관고 재고 수와 부족 여부. 게임 상태는 읽기만 한다.
+   */
+  #stationState(snapshot, simulationTimeMs) {
+    const zoneRect = (semantic) => {
+      const zone = this.zonePresentations.find((candidate) => candidate.semantic === semantic);
+      return zone ? { x: zone.x, y: zone.y, w: zone.w, h: zone.h } : null;
+    };
+    const stations = {};
+    const stoveRect = zoneRect("stove");
+    if (stoveRect) {
+      const timingCook = snapshot.service?.timingCook ?? null;
+      let cooking = null;
+      let result = null;
+      if (timingCook?.state === TIMING_COOK_STATE.RUNNING_ESCROW) {
+        const span = Math.max(1, timingCook.failureAtMs - timingCook.startedAtMs);
+        cooking = {
+          cookId: timingCook.cookId,
+          recipeId: timingCook.recipeId,
+          progress: Math.max(0, Math.min(1, (simulationTimeMs - timingCook.startedAtMs) / span)),
+          zones: cookTimingZones(timingCook),
+          phase: cookTimingPhase(timingCook, simulationTimeMs),
+        };
+      } else if (timingCook?.judgment && Number.isFinite(timingCook.completedAtMs)) {
+        const ageMs = simulationTimeMs - timingCook.completedAtMs;
+        if (ageMs >= 0 && ageMs <= 1_500) result = { cookId: timingCook.cookId, judgment: timingCook.judgment, ageMs };
+      }
+      stations.stove = { ...stoveRect, cooking, result };
+    }
+    const storageRect = zoneRect("storage");
+    if (storageRect) {
+      const units = (snapshot.inventory?.lots ?? []).reduce((total, lot) => total + Math.max(0, lot.quantity ?? 0), 0);
+      stations.storage = { ...storageRect, units, low: units <= LOW_STOCK_UNITS, pulse: this.#stationPulses.storage };
+    }
+    return stations;
   }
 
   /**
