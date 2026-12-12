@@ -114,6 +114,12 @@ export function createBaseRestaurantMap() {
     ["bar-counter", 6, 8, 3, 1],
     ["keg-rack", 6, 6, 2, 1],
     ["barrel-table", 18, 15, 1, 1],
+    // 홀 빈 바닥을 채우는 소품 무리. 손님 길(2·4열, 6·7·11·12행)과 자리·접근 칸에서 떨어진 곳이다.
+    ["supply-stack", 9, 5, 2, 1],
+    ["bar-end-barrel", 9, 8, 1, 1],
+    ["waiting-barrel", 12, 10, 1, 1],
+    ["corner-stores", 27, 13, 2, 1],
+    ["crate-table", 22, 15, 1, 1],
   ]) {
     objects.push({
       objectId: `decor.${semantic}`,

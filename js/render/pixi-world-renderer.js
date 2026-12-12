@@ -12,7 +12,7 @@ import {
   directionToward, directionVector, hopPose, impatience, kitchenGlanceDirection, lookAroundDirection,
   settlePose, shakeOffset, turnSquash, walkStepPose,
 } from "./character-motion.js";
-import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, GROWTH_DECOR, KITCHEN_TILES, RUGS, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
+import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
   "vfx.sale_success": "assets/generated/vfx/sale-success.png",
@@ -524,7 +524,7 @@ export class PixiWorldRenderer {
       if (!size || item.flat) continue;
       furniture.push({ x: item.x * TILE_SIZE + 16, y: item.y * TILE_SIZE + TILE_SIZE - 1, rx: size[0], ry: size[1] });
     }
-    const SOLID_SHADOW = { barrelTable: [17, 4.5], stool: [8, 2.6], barCounter: [46, 5], kegRack: [30, 4] };
+    const SOLID_SHADOW = { ...PROP_SHADOW, barrelTable: [17, 4.5], stool: [8, 2.6], barCounter: [46, 5], kegRack: [30, 4] };
     for (const item of DECOR.solid ?? []) {
       const size = SOLID_SHADOW[item.art];
       if (!size) continue;
@@ -623,6 +623,9 @@ export class PixiWorldRenderer {
       shadow.rect(TILE_SIZE + step * 2, TILE_SIZE, 2, (height - 2) * TILE_SIZE).fill({ color: 0x000000, alpha: alpha * 0.6 });
       shadow.rect((width - 1) * TILE_SIZE - (step + 1) * 2, TILE_SIZE, 2, (height - 2) * TILE_SIZE).fill({ color: 0x000000, alpha: alpha * 0.6 });
     }
+    const wear = new PIXI.Graphics();
+    wear.label = "floor-wear";
+    this._drawFloorWear(wear, mapDefinition, blockedAt);
     const walls = new PIXI.Graphics();
     this._drawWallTops(walls, mapDefinition, blockedAt);
     // 주방 돌바닥과 홀 나무 바닥 사이 문턱: 어두운 줄 위에 밝은 줄 하나.
@@ -635,9 +638,97 @@ export class PixiWorldRenderer {
     trim.rect(kLeft, ky - 2, kx - kLeft + 2, 4).fill(0x2a2026);
     trim.rect(kx + 2, kTop, 1, ky - kTop + 3).fill({ color: 0x9a7a52, alpha: 0.7 });
     trim.rect(kLeft, ky + 2, kx - kLeft + 3, 1).fill({ color: 0x9a7a52, alpha: 0.7 });
-    this._containers.tileGround.addChild(edges, walls, shadow, trim);
+    this._containers.tileGround.addChild(wear, edges, walls, shadow, trim);
     this._floorTiles.push(trim);
-    this._floorTiles.push(edges, walls, shadow);
+    this._floorTiles.push(wear, edges, walls, shadow);
+  }
+
+  /**
+   * 홀 나무 바닥의 결: 판자 이음매를 엇갈려 더 긋고 판자마다 색을 조금 달리한다. 옹이와 못 자국,
+   * 늘 밟는 길(FLOOR_WEAR)의 닳아 밝아진 자리와 긁힌 자국도 그린다. 바닥 타일 그림은 판자가 타일
+   * 경계를 그대로 넘어가 넓은 바닥이 한 장처럼 보이기 때문이다. tileHash로 고르므로 늘 같은 모습이다.
+   * 판자 높이는 floor-wood 그림과 같은 8px(이음 줄은 각 판자 마지막 줄)이다.
+   */
+  _drawFloorWear(graphics, mapDefinition, blockedAt) {
+    const { width, height } = mapDefinition;
+    const inKitchen = (x, y) => x >= KITCHEN_TILES.x0 && x <= KITCHEN_TILES.x1 && y >= KITCHEN_TILES.y0 && y <= KITCHEN_TILES.y1;
+    const isWood = (x, y) => !blockedAt(x, y) && !inKitchen(x, y);
+    const JOINT = 0x24150c;
+    const PLANK = 8;
+    // 1) 판자 줄마다 판자를 끊어 이음매를 긋고, 몇 장은 어둡게·밝게 칠한다.
+    for (let y = 0; y < height; y += 1) {
+      for (let row = 0; row < 4; row += 1) {
+        const py = y * TILE_SIZE + row * PLANK;
+        // 판자 길이 24~88px. 이음매 위치는 줄마다 엇갈린다.
+        let pos = Math.floor(tileHash(row * 7 + 3, y * 13 + 1) * 4) * 8 + 4;
+        let index = 0;
+        while (pos < width * TILE_SIZE) {
+          const length = 24 + Math.floor(tileHash(index * 3 + row, y * 5 + 17) * 5) * 16;
+          const end = pos + length;
+          const startTile = Math.floor(pos / TILE_SIZE);
+          if (isWood(startTile, y)) {
+            graphics.rect(pos, py, 1, PLANK - 1).fill({ color: JOINT, alpha: 0.75 });
+            graphics.rect(pos + 1, py, 1, PLANK - 1).fill({ color: 0xc89a66, alpha: 0.18 });
+            // 이음매 옆 못 두 개
+            if (tileHash(startTile + 41, y * 4 + row) < 0.55) {
+              graphics.rect(pos + 2, py + 1, 1, 1).fill({ color: JOINT, alpha: 0.6 });
+              graphics.rect(pos + 2, py + PLANK - 3, 1, 1).fill({ color: JOINT, alpha: 0.6 });
+            }
+          }
+          const tone = tileHash(pos + 7, py + 11);
+          for (let tx = startTile; tx * TILE_SIZE < end; tx += 1) {
+            if (!isWood(tx, y)) continue;
+            const left = Math.max(pos + 1, tx * TILE_SIZE);
+            const right = Math.min(end, (tx + 1) * TILE_SIZE);
+            if (right <= left) continue;
+            if (tone < 0.2) graphics.rect(left, py, right - left, PLANK - 1).fill({ color: 0x1c0e06, alpha: 0.12 });
+            else if (tone > 0.84) graphics.rect(left, py, right - left, PLANK - 1).fill({ color: 0xffd8a0, alpha: 0.07 });
+          }
+          pos = end;
+          index += 1;
+        }
+      }
+    }
+    // 2) 옹이(진한 타원 + 밝은 테)와 결 따라 난 짧은 금
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (!isWood(x, y)) continue;
+        const pick = tileHash(x + 101, y + 57);
+        if (pick < 0.16) {
+          const row = Math.floor(tileHash(x + 5, y + 9) * 4);
+          const kx = x * TILE_SIZE + 4 + Math.floor(tileHash(x + 9, y + 3) * 22);
+          const ky = y * TILE_SIZE + row * PLANK + 2;
+          graphics.rect(kx - 1, ky, 5, 3).fill({ color: 0xa87a4a, alpha: 0.25 });
+          graphics.rect(kx, ky + 1, 3, 1).fill({ color: 0x2a170c, alpha: 0.7 });
+          graphics.rect(kx + 1, ky, 1, 3).fill({ color: 0x2a170c, alpha: 0.45 });
+        } else if (pick > 0.9) {
+          const row = Math.floor(tileHash(x + 15, y + 2) * 4);
+          const gx = x * TILE_SIZE + 3 + Math.floor(tileHash(x + 2, y + 31) * 16);
+          graphics.rect(gx, y * TILE_SIZE + row * PLANK + 3, 6 + Math.floor(pick * 8), 1).fill({ color: 0x2a170c, alpha: 0.35 });
+        }
+      }
+    }
+    // 3) 늘 밟는 길: 가장자리는 옅게, 가운데는 조금 더 밝게. 그 위에 신발에 긁힌 자국.
+    for (const lane of FLOOR_WEAR) {
+      const x0 = lane.x0 * TILE_SIZE;
+      const y0 = lane.y0 * TILE_SIZE;
+      const w = (lane.x1 - lane.x0 + 1) * TILE_SIZE;
+      const h = (lane.y1 - lane.y0 + 1) * TILE_SIZE;
+      graphics.rect(x0 - 6, y0 - 6, w + 12, h + 12).fill({ color: 0xffe0b0, alpha: 0.025 });
+      graphics.rect(x0 + 2, y0 + 2, w - 4, h - 4).fill({ color: 0xffe0b0, alpha: 0.045 });
+      for (let ty = lane.y0; ty <= lane.y1; ty += 1) {
+        for (let tx = lane.x0; tx <= lane.x1; tx += 1) {
+          if (!isWood(tx, ty)) continue;
+          for (let n = 0; n < 2; n += 1) {
+            const pick = tileHash(tx * 5 + n + 300, ty * 3 + 77);
+            if (pick > 0.6) continue;
+            const sx = tx * TILE_SIZE + Math.floor(tileHash(tx + n, ty + 200) * 26);
+            const sy = ty * TILE_SIZE + Math.floor(tileHash(tx + 200, ty + n) * 30);
+            graphics.rect(sx, sy, 3 + Math.floor(pick * 6), 1).fill({ color: 0x2a170c, alpha: 0.22 });
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -719,11 +810,10 @@ export class PixiWorldRenderer {
         this._propSprites.push(sprite);
         continue;
       }
-      this._buildRug(texture, x, y, rug.width * TILE_SIZE, rug.height * TILE_SIZE);
+      this._buildRug(texture, x, y, rug.width * TILE_SIZE, rug.height * TILE_SIZE, rug.tint);
     }
-    const seatArt = new Map(Object.entries(TABLE_DRESSING).map(([tableId, dressing]) => [tableId, dressing.seat ?? "chair"]));
     for (const seat of mapDefinition.navigation?.seatPoints ?? []) {
-      const art = seatArt.get(seat.tableId) ?? "chair";
+      const art = seatArtFor(TABLE_DRESSING[seat.tableId], seat.seatId);
       const texture = this._textures.get(ART_PATH[art]);
       if (!texture) continue;
       const chair = new PIXI.Sprite(texture);
@@ -773,6 +863,8 @@ export class PixiWorldRenderer {
     this._containers.entity.addChild(sprite);
     this._propSprites.push(sprite);
     if (item.id) this._hideableProps.set(item.id, sprite);
+    // 소품 위에 올린 잔·빵(table-items). 소품 바로 앞에 그리려고 정렬 기준을 조금 키운다.
+    for (const extra of item.items ?? []) this._addTableItem(extra.item, sprite.x + extra.dx, sprite.y + extra.dy, this._containers.entity, sprite.y + 0.25);
     if (item.art === "fireplace") {
       const fireTexture = this._textures.get(ART_PATH.fire);
       if (!fireTexture) return;
@@ -841,7 +933,7 @@ export class PixiWorldRenderer {
   }
 
   /** 48×48 러그 그림을 16px 9칸으로 나눠, 모서리는 그대로·가장자리와 가운데는 반복해 깐다. */
-  _buildRug(texture, x, y, width, height) {
+  _buildRug(texture, x, y, width, height, tint = 0xffffff) {
     const piece = (sx, sy) => new PIXI.Texture({ source: texture.source, frame: new PIXI.Rectangle(sx, sy, 16, 16) });
     const columns = Math.max(2, Math.round(width / 16));
     const rows = Math.max(2, Math.round(height / 16));
@@ -854,6 +946,7 @@ export class PixiWorldRenderer {
         const sprite = new PIXI.Sprite(piece(sx, sy));
         sprite.x = Math.round(x) + column * 16;
         sprite.y = Math.round(y) + row * 16;
+        sprite.tint = tint;
         rug.addChild(sprite);
       }
     }
