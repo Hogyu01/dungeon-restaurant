@@ -163,8 +163,17 @@ assets/
 | `table-items.png` | 테이블 위 소품 시트 96×16 (잔, 빵, 포도주, 수프, 주사위, 꽃병) |
 | `emotes.png` | 손님 감정 아이콘 시트 80×16 (하트, 화남, 음표, 땀, 반짝임) |
 | `cat.png` | 벽난로 앞 고양이 96×16 (잠자는 프레임) |
+| `stove-gauge.png` | 화로 온도계(주방 시설) 16×24. 화덕 옆에 붙는다 |
+| `chair-cushion.png`, `stool-cushion.png`, `bench-cushion.png` | 푹신한 긴의자(홀 시설): 방석 깐 의자·둥근 의자, 벽 앞 긴의자 64×32 (기본 의자 그리기 함수에 방석만 얹음) |
+| `copper-shelf.png` | 구리 선반(창고 시설) 32×32, 벽에 건다 |
+| `flower-box.png` | 창가 꽃화분(장식) 28×12, 창틀 아래에 붙는다 |
+| `standing-lantern.png` | 등불 기둥(장식) 16×40 |
+| `armchair.png` | 벽난로 안락의자(장식) 32×32, 오른쪽을 보는 그림을 좌우로 뒤집어 한 쌍으로 쓴다 |
+| `rug-gold.png` | 금빛 양탄자(장식) 48×48, `rug.png`와 같은 9분할 |
 
 `title-scene.png`은 위 타일·소품에 더해 팀원이 만든 캐릭터·테이블 스프라이트(`assets/generated/`의 주인장·드워프·슬라임·고블린·테이블 프레임)를 원래 크기 그대로 합성했다. 그 부분의 출처는 해당 스프라이트 항목을 따른다.
+
+2026-12-12 품질 2차(식당 성장)에서 더한 9개 파일(`stove-gauge.png`~`rug-gold.png`)은 산 시설·장식이 방에 보이게 하는 그림이다. 역시 `tools/draw-world-art.mjs`가 코드로 그렸고 PROJECT_OWNED다. 이 9개는 `reports/evidence/visual-review.json` 검수 기록을 아직 새로 쓰지 않았다(사람 확인 후 `node tools/write-visual-review.mjs && node tools/promote-quality-gate.mjs`).
 
 2026-12-11 품질 1차(월드 밀도)에서 더한 위 19개 파일도 모두 `tools/draw-world-art.mjs`가 코드로 직접 그렸다. 외부 이미지·상용 게임 아트·이미지 생성 모델은 쓰지 않았다. 라이선스는 위와 같이 PROJECT_OWNED.
 

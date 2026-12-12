@@ -379,13 +379,14 @@ function drawPlant() {
 }
 
 /** 손님 의자 32×32 (오른쪽을 보는 옆모습). 반대편 자리는 렌더러가 좌우 반전한다. */
-function drawChair() {
+function drawChair(decorate = null) {
   const image = canvas(32, 32);
   rect(image, 8, 6, 3, 20, "#5f4029"); vline(image, 8, 6, 20, "#86603b"); // 등받이 기둥
   rect(image, 8, 8, 3, 2, "#73502f"); rect(image, 8, 13, 3, 2, "#73502f");
   rect(image, 9, 17, 15, 4, "#73502f"); hline(image, 9, 17, 15, "#94653d"); hline(image, 9, 20, 15, "#3a2518"); // 좌판
   rect(image, 11, 21, 2, 8, "#553824"); rect(image, 21, 21, 2, 8, "#553824"); // 다리
   hline(image, 12, 25, 10, "#3a2518");
+  decorate?.(image);
   outline(image);
   return image;
 }
@@ -782,13 +783,14 @@ function drawKegRack() {
 }
 
 /** 둥근 나무 스툴 32×32 (위에서 비스듬히 본 모습). */
-function drawStool() {
+function drawStool(decorate = null) {
   const image = canvas(32, 32);
   for (const [x, y] of [[10, 18], [21, 18], [15, 20]]) rect(image, x, y, 2, 10, "#4a3020");
   hline(image, 11, 24, 11, "#3a2518");
   ellipse(image, 16, 16, 8, 4, "#5f4029");
   ellipse(image, 16, 15, 8, 3.5, "#86603b");
   ellipse(image, 15, 14.5, 4, 1.5, "#a0703f", 0.7);
+  decorate?.(image);
   outline(image);
   return image;
 }
@@ -1061,6 +1063,176 @@ function drawBarrelTable() {
 
 // ---------------------------------------------------------------- 출력
 
+// ---------------------------------------------------------------- 식당 성장(시설·장식)
+// 길드 게시판에서 산 시설과 장식이 식당에 나타날 때 쓰는 그림. 2026-12-12 품질 2차.
+
+const BRASS = { dark: "#6a4a1c", base: "#b98234", light: "#e0b45a", shine: "#fff1c0" };
+const COPPER = { dark: "#5a2a18", base: "#a8522e", light: "#d9814a", shine: "#ffc690" };
+const CUSHION = { dark: "#4a1f2c", base: "#8a3346", light: "#b85466", stitch: "#d9a441" };
+
+/** 화로 온도계 16×24: 화로 옆에 꽂는 놋쇠 눈금판과 빨간 수은 막대. */
+function drawStoveGauge() {
+  const image = canvas(16, 24);
+  // 받침대(화로에 꽂는 쇠막대)
+  rect(image, 7, 13, 2, 10, "#4a4450"); vline(image, 7, 13, 10, "#7a7380");
+  // 눈금판: 놋쇠 테 + 크림색 얼굴
+  ellipse(image, 8, 7, 6.5, 6.5, BRASS.dark);
+  ellipse(image, 8, 7, 5.6, 5.6, BRASS.base);
+  ellipse(image, 7.6, 6.4, 4.4, 4.4, BRASS.light, 0.35);
+  ellipse(image, 8, 7, 4.2, 4.2, "#f3e7d0");
+  // 눈금: 왼쪽 파랑(차가움) → 오른쪽 빨강(뜨거움)
+  for (const [x, y, hex] of [[5, 9, "#4a90d9"], [4, 7, "#4a90d9"], [5, 4, "#6fa66f"], [8, 3, "#d9a441"], [11, 4, "#d97732"], [12, 7, "#c9574f"], [11, 9, "#c9574f"]]) plot(image, x, y, hex);
+  // 바늘: 딱 좋은 구간(금색~주황)을 가리킨다
+  plot(image, 8, 7, "#2a1a14"); plot(image, 9, 6, "#2a1a14"); plot(image, 10, 5, "#c9574f");
+  plot(image, 7, 6, "#fff", 0.5);
+  // 수은 막대(눈금판 아래)
+  rect(image, 12, 12, 3, 9, "#e8e0d0"); vline(image, 12, 12, 9, "#ffffff", 0.6);
+  rect(image, 13, 15, 1, 6, "#c9574f");
+  ellipse(image, 13.5, 21.5, 1.8, 1.8, "#c9574f");
+  plot(image, 13, 21, "#ff8a7a");
+  outline(image);
+  return image;
+}
+
+/** 쿠션 의자 32×32: 기본 의자에 자주색 쿠션과 등받이 방석을 얹었다(같은 방향, 같은 발 위치). */
+function drawCushionChair() {
+  return drawChair((image) => {
+  // 등받이 방석
+  rect(image, 9, 7, 4, 9, CUSHION.base); vline(image, 9, 7, 9, CUSHION.light); vline(image, 12, 7, 9, CUSHION.dark);
+  plot(image, 10, 11, CUSHION.stitch); plot(image, 11, 11, CUSHION.stitch, 0.6);
+  // 좌판 쿠션: 볼록하게 두 줄
+  rect(image, 10, 14, 14, 4, CUSHION.base);
+  hline(image, 11, 13, 12, CUSHION.light); hline(image, 10, 14, 14, CUSHION.light);
+  hline(image, 10, 17, 14, CUSHION.dark);
+  for (const x of [13, 17, 21]) plot(image, x, 15, CUSHION.stitch);
+  // 술 장식
+  plot(image, 24, 16, CUSHION.stitch); plot(image, 24, 17, CUSHION.stitch, 0.6);
+  });
+}
+
+/** 쿠션 걸상 32×32: 둥근 방석을 얹은 걸상. */
+function drawCushionStool() {
+  return drawStool((image) => {
+  ellipse(image, 16, 12.5, 7, 3.2, CUSHION.dark);
+  ellipse(image, 16, 11.8, 6.6, 2.8, CUSHION.base);
+  ellipse(image, 14.8, 11, 3.2, 1.2, CUSHION.light);
+  plot(image, 16, 12, CUSHION.stitch);
+  });
+}
+
+/** 푹신한 긴의자 64×32: 등받이가 있는 나무 긴의자 위에 쿠션 세 개. 벽에 붙여 놓는다. */
+function drawCushionBench() {
+  const image = canvas(64, 32);
+  // 등받이 판자(벽 쪽)
+  rect(image, 4, 4, 56, 12, WOOD.dark);
+  for (const x of [4, 18, 32, 46]) { rect(image, x, 4, 13, 12, x % 28 === 4 ? "#73502f" : "#6b4a2c"); hline(image, x, 4, 13, "#94653d"); vline(image, x + 12, 4, 12, WOOD.seam); }
+  rect(image, 2, 3, 3, 26, "#5f4029"); rect(image, 59, 3, 3, 26, "#5f4029"); // 팔걸이 기둥
+  vline(image, 2, 3, 26, "#86603b"); vline(image, 59, 3, 26, "#86603b");
+  // 등 방석
+  for (const x of [7, 25, 43]) {
+    rect(image, x, 6, 14, 9, CUSHION.base);
+    hline(image, x, 6, 14, CUSHION.light); hline(image, x, 14, 14, CUSHION.dark);
+    vline(image, x, 7, 7, CUSHION.light, 0.6);
+    plot(image, x + 7, 10, CUSHION.stitch);
+  }
+  // 좌판과 앉는 방석
+  rect(image, 4, 17, 56, 5, "#73502f"); hline(image, 4, 17, 56, "#94653d"); hline(image, 4, 21, 56, WOOD.seam);
+  rect(image, 5, 15, 54, 4, CUSHION.base); hline(image, 5, 15, 54, CUSHION.light); hline(image, 5, 18, 54, CUSHION.dark);
+  for (let x = 8; x < 58; x += 6) plot(image, x, 16, CUSHION.stitch, 0.8);
+  // 다리
+  for (const x of [6, 30, 55]) { rect(image, x, 22, 3, 8, "#553824"); vline(image, x, 22, 8, "#6b4a2c"); }
+  hline(image, 6, 27, 52, WOOD.seam, 0.7);
+  outline(image);
+  return image;
+}
+
+/** 구리 선반 32×32: 벽에 거는 선반 두 칸, 구리 냄비·국자·병. 시장 구매 한도가 늘어난 걸 보여 준다. */
+function drawCopperShelf() {
+  const image = canvas(32, 32);
+  // 선반 판 두 장과 받침쇠
+  for (const y of [13, 26]) {
+    rect(image, 2, y, 28, 3, "#73502f"); hline(image, 2, y, 28, "#94653d"); hline(image, 2, y + 2, 28, WOOD.seam);
+    for (const x of [4, 26]) { plot(image, x, y + 3, "#4a4450"); plot(image, x + 1, y + 4, "#4a4450"); }
+  }
+  // 위 칸: 구리 냄비 둘과 국자
+  const pot = (cx, top, w, h) => {
+    rect(image, cx - (w >> 1), top, w, h, COPPER.base);
+    hline(image, cx - (w >> 1), top, w, COPPER.light);
+    vline(image, cx - (w >> 1) + 1, top + 1, h - 2, COPPER.shine, 0.5);
+    hline(image, cx - (w >> 1), top + h - 1, w, COPPER.dark);
+    rect(image, cx - (w >> 1) - 1, top + 1, 1, 2, COPPER.dark); rect(image, cx + (w >> 1) + (w % 2), top + 1, 1, 2, COPPER.dark);
+  };
+  pot(8, 7, 9, 6);
+  pot(19, 9, 7, 4);
+  vline(image, 26, 3, 9, COPPER.dark); ellipse(image, 26, 11, 1.6, 1.2, COPPER.base); plot(image, 26, 2, COPPER.light);
+  // 아래 칸: 큰 냄비, 양념 병 둘
+  pot(10, 19, 12, 7);
+  rect(image, 19, 20, 3, 6, "#4f7a6a"); hline(image, 19, 19, 3, "#c8b89a"); plot(image, 19, 22, "#8ab8a0");
+  rect(image, 24, 21, 3, 5, "#7a4a6a"); hline(image, 24, 20, 3, "#c8b89a"); plot(image, 24, 23, "#b88aa8");
+  outline(image);
+  return image;
+}
+
+/** 창가 꽃화분 28×12: 창턱 아래에 거는 나무 화분 상자와 꽃. */
+function drawFlowerBox() {
+  const image = canvas(28, 12);
+  // 꽃과 잎(상자 위로 솟는다)
+  const leaves = [[4, 4], [8, 3], [13, 4], [18, 3], [23, 4]];
+  for (const [x, y] of leaves) { ellipse(image, x, y + 2, 2.4, 1.6, "#3f7a36"); plot(image, x - 1, y + 1, "#5fa04a"); }
+  const flowers = [[3, 2, "#d9a441"], [7, 1, "#c9574f"], [11, 2, "#e0c070"], [15, 1, "#b85466"], [19, 2, "#d9a441"], [24, 1, "#c9574f"]];
+  for (const [x, y, hex] of flowers) {
+    plot(image, x, y, hex); plot(image, x + 1, y, hex); plot(image, x, y + 1, hex); plot(image, x + 1, y + 1, hex);
+    plot(image, x, y, "#fff1c0", 0.5);
+  }
+  // 상자
+  rect(image, 1, 6, 26, 5, "#73502f"); hline(image, 1, 6, 26, "#94653d"); hline(image, 1, 10, 26, WOOD.seam);
+  for (const x of [9, 18]) vline(image, x, 7, 3, WOOD.seam, 0.6);
+  outline(image);
+  return image;
+}
+
+/** 등불 기둥 16×40: 바닥에 세우는 쇠기둥 등. 불빛은 렌더러의 빛 웅덩이가 맡는다. */
+function drawStandingLantern() {
+  const image = canvas(16, 40);
+  // 받침
+  ellipse(image, 8, 37, 5.5, 2, "#3a363e"); ellipse(image, 8, 36.5, 4.5, 1.4, "#5a5560");
+  // 기둥
+  rect(image, 7, 13, 2, 23, "#3a363e"); vline(image, 7, 13, 23, "#6a6470");
+  // 등 갓과 유리
+  rect(image, 3, 4, 10, 2, "#2a262e"); hline(image, 4, 3, 8, "#4a4450"); plot(image, 8, 1, "#6a6470"); plot(image, 8, 2, "#4a4450");
+  rect(image, 4, 6, 8, 7, "#f0b050");
+  rect(image, 5, 7, 6, 5, "#ffe08a");
+  ellipse(image, 8, 9.5, 1.4, 2, "#fff1c0");
+  vline(image, 4, 6, 7, "#2a262e"); vline(image, 11, 6, 7, "#2a262e"); vline(image, 8, 6, 7, "#2a262e", 0.5);
+  rect(image, 3, 13, 10, 2, "#2a262e"); hline(image, 3, 13, 10, "#4a4450");
+  outline(image, "#140e10");
+  return image;
+}
+
+/** 벽난로 안락의자 32×32 (오른쪽을 보는 옆모습): 높은 등받이, 팔걸이, 두툼한 방석. */
+function drawArmchair() {
+  const image = canvas(32, 32);
+  // 등받이(왼쪽, 높다)
+  rect(image, 5, 4, 7, 22, CUSHION.dark);
+  rect(image, 6, 5, 5, 20, CUSHION.base);
+  vline(image, 6, 5, 20, CUSHION.light);
+  for (const y of [9, 14, 19]) plot(image, 8, y, CUSHION.stitch);
+  ellipse(image, 8.5, 5, 3.5, 2, CUSHION.base); hline(image, 6, 3, 5, CUSHION.light);
+  // 방석
+  rect(image, 11, 16, 15, 6, CUSHION.base); hline(image, 11, 16, 15, CUSHION.light); hline(image, 11, 21, 15, CUSHION.dark);
+  plot(image, 18, 18, CUSHION.stitch);
+  // 팔걸이(앞쪽, 나무 끝)
+  rect(image, 10, 13, 17, 4, CUSHION.dark); rect(image, 10, 13, 17, 3, CUSHION.base); hline(image, 10, 13, 17, CUSHION.light);
+  rect(image, 25, 12, 3, 5, "#73502f"); hline(image, 25, 12, 3, "#94653d");
+  // 치마 단과 다리
+  rect(image, 6, 22, 21, 3, "#5f4029"); hline(image, 6, 22, 21, "#86603b");
+  for (const x of [7, 24]) { rect(image, x, 25, 2, 5, "#4a3020"); plot(image, x, 29, "#2c1c12"); }
+  outline(image);
+  return image;
+}
+
+const RUG_GOLD = { edge: "#2b1e0c", band: "#6a2a3c", bandDark: "#4f1d2b", field: "#a87a2c", fieldDark: "#946a24", motif: "#f0d27a", motifDark: "#6a2a3c" };
+
 const art = {
   wood: [0, 1, 2, 3].map(drawWoodFloor),
   stone: [0, 1].map(drawStoneFloor),
@@ -1103,6 +1275,15 @@ const art = {
   emotes: drawEmotes(),
   cat: drawCat(),
   barrelTable: drawBarrelTable(),
+  stoveGauge: drawStoveGauge(),
+  chairCushion: drawCushionChair(),
+  stoolCushion: drawCushionStool(),
+  benchCushion: drawCushionBench(),
+  copperShelf: drawCopperShelf(),
+  flowerBox: drawFlowerBox(),
+  standingLantern: drawStandingLantern(),
+  armchair: drawArmchair(),
+  rugGold: drawRug(RUG_GOLD),
 };
 
 const outputs = {
@@ -1152,6 +1333,15 @@ const outputs = {
   "emotes.png": art.emotes,
   "cat.png": art.cat,
   "barrel-table.png": art.barrelTable,
+  "stove-gauge.png": art.stoveGauge,
+  "chair-cushion.png": art.chairCushion,
+  "stool-cushion.png": art.stoolCushion,
+  "bench-cushion.png": art.benchCushion,
+  "copper-shelf.png": art.copperShelf,
+  "flower-box.png": art.flowerBox,
+  "standing-lantern.png": art.standingLantern,
+  "armchair.png": art.armchair,
+  "rug-gold.png": art.rugGold,
   "title-scene.png": await drawTitleScene(art),
 };
 
