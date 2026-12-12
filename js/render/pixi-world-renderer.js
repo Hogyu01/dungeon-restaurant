@@ -493,12 +493,15 @@ export class PixiWorldRenderer {
         if (!blockedAt(x, y + 1)) edges.rect(px, py + TILE_SIZE - 3, TILE_SIZE, 3).fill(rim);
       }
     }
-    // 위쪽 벽 아래로 드리우는 그림자, 왼쪽 벽 옆 그림자 (몇 줄을 점점 옅게).
+    // 위쪽 벽 아래로 드리우는 그림자, 양옆 벽 옆 그림자 (몇 줄을 점점 옅게).
     for (let step = 0; step < 6; step += 1) {
       const alpha = 0.34 * (1 - step / 6);
       shadow.rect(TILE_SIZE, TILE_SIZE + step * 2, (width - 2) * TILE_SIZE, 2).fill({ color: 0x000000, alpha });
       shadow.rect(TILE_SIZE + step * 2, TILE_SIZE, 2, (height - 2) * TILE_SIZE).fill({ color: 0x000000, alpha: alpha * 0.6 });
+      shadow.rect((width - 1) * TILE_SIZE - (step + 1) * 2, TILE_SIZE, 2, (height - 2) * TILE_SIZE).fill({ color: 0x000000, alpha: alpha * 0.6 });
     }
+    const walls = new PIXI.Graphics();
+    this._drawWallTops(walls, mapDefinition, blockedAt);
     // 주방 돌바닥과 홀 나무 바닥 사이 문턱: 어두운 줄 위에 밝은 줄 하나.
     const trim = new PIXI.Graphics();
     const kx = (KITCHEN_TILES.x1 + 1) * TILE_SIZE;
@@ -509,10 +512,73 @@ export class PixiWorldRenderer {
     trim.rect(kLeft, ky - 2, kx - kLeft + 2, 4).fill(0x2a2026);
     trim.rect(kx + 2, kTop, 1, ky - kTop + 3).fill({ color: 0x9a7a52, alpha: 0.7 });
     trim.rect(kLeft, ky + 2, kx - kLeft + 3, 1).fill({ color: 0x9a7a52, alpha: 0.7 });
-    this._containers.tileGround.addChild(edges, shadow, trim);
+    this._containers.tileGround.addChild(edges, walls, shadow, trim);
     this._floorTiles.push(trim);
-    this._floorTiles.push(edges, shadow);
+    this._floorTiles.push(edges, walls, shadow);
   }
+
+  /**
+   * 양옆·아래 벽 윗면(벽 캡 타일)에 돌 갓돌과 나무 걸레받이를 그린다. 캡 타일만 있으면 홀 가장자리가
+   * 빈 검은 띠처럼 보이므로, 위쪽 벽 정면과 같은 색의 돌 블록을 엇갈려 쌓고 바닥과 닿는 곳에 정면 벽의
+   * 나무 판과 같은 색의 걸레받이를 둔다. 그림 파일 없이 Graphics로 그린다(색은 wall-face 그림에서 따왔다).
+   */
+  _drawWallTops(graphics, mapDefinition, blockedAt) {
+    const { width, height } = mapDefinition;
+    const STONE = { joint: 0x1f1a20, light: 0x5c4c53, mid: 0x493b42, dark: 0x3d3137, lit: 0x6a5960 };
+    const WOOD = { light: 0x86603b, mid: 0x4a3020, dark: 0x2c1c12 };
+    const SKIRT = 3;
+    // 갓돌은 세 줄(홀 쪽부터 9·9·8px)로, 블록 길이 16px를 반 칸씩 엇갈려 쌓는다. 바깥 3px만 어두운
+    // 캡으로 남아 벽 두께의 그림자 선이 된다.
+    const COURSES = [
+      { depth: 9, shift: 0, face: STONE.mid },
+      { depth: 9, shift: 8, face: STONE.mid },
+      { depth: 8, shift: 4, face: STONE.dark },
+    ];
+    const BLOCK = 16;
+    // 벽 한 칸의 갓돌: along은 벽을 따라가는 축(x 또는 y), across는 홀에서 바깥으로 가는 축.
+    // rect(a0, a1, c0, c1)는 따라가는 축 a0~a1, 가로지르는 축 c0~c1(홀 쪽 가장자리에서 잰 거리) 사각형이다.
+    const drawStretch = (rect, along0, along1) => {
+      rect(along0, along1, 0, SKIRT, WOOD.mid);
+      rect(along0, along1, 0, 1, WOOD.light);
+      rect(along0, along1, SKIRT - 1, SKIRT, WOOD.dark);
+      let depth = SKIRT;
+      COURSES.forEach((course, index) => {
+        rect(along0, along1, depth, depth + course.depth, STONE.joint);
+        for (let blockStart = Math.floor((along0 - course.shift) / BLOCK) * BLOCK + course.shift; blockStart < along1; blockStart += BLOCK) {
+          const a0 = Math.max(along0, blockStart + 1);
+          const a1 = Math.min(along1, blockStart + BLOCK);
+          if (a1 - a0 < 1) continue;
+          const c0 = depth + (index === 0 ? 0 : 1);
+          const c1 = depth + course.depth - 1;
+          rect(a0, a1, c0, c1, course.face);
+          // 홀을 향한 모서리는 빛을 받아 밝고, 블록 끝은 조금 어둡다.
+          rect(a0, a1, c0, c0 + 1, index === 0 ? STONE.lit : STONE.light);
+          if (a1 - a0 > 2) rect(a1 - 1, a1, c0, c1, STONE.dark);
+        }
+        depth += course.depth;
+      });
+    };
+    // 세로 벽(왼쪽 x=0, 오른쪽 x=width-1). 위쪽 벽 정면 높이(0행)부터 아래 벽 바로 위까지 잇는다.
+    for (const [x, inward] of [[0, 1], [width - 1, -1]]) {
+      const innerEdge = inward > 0 ? (x + 1) * TILE_SIZE : x * TILE_SIZE;
+      const rect = (a0, a1, c0, c1, color) => {
+        const left = inward > 0 ? innerEdge - c1 : innerEdge + c0;
+        graphics.rect(left, a0, c1 - c0, a1 - a0).fill(color);
+      };
+      let runStart = 0;
+      for (let y = 1; y <= height - 1; y += 1) {
+        const open = y < height - 1 && !blockedAt(x + inward, y);
+        if (open) continue;
+        if (y > runStart) drawStretch(rect, runStart * TILE_SIZE, y * TILE_SIZE);
+        runStart = y + 1;
+      }
+    }
+    // 아래쪽 벽: 홀 쪽(위)에 걸레받이와 갓돌. 문 그림이 그 위를 덮는다.
+    const innerEdge = (height - 1) * TILE_SIZE;
+    const rect = (a0, a1, c0, c1, color) => graphics.rect(a0, innerEdge + c0, a1 - a0, c1 - c0).fill(color);
+    drawStretch(rect, TILE_SIZE, (width - 1) * TILE_SIZE);
+  }
+
 
   /** 러그·의자·벽 장식·바닥 소품·큰 가구·고양이·문, 그리고 조명 목록. */
   _buildDecor(mapDefinition) {
