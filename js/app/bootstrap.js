@@ -105,6 +105,7 @@ import {
   ContractRevealOverlay,
 } from "../ui/management-ui.js";
 import { OnboardingGuide } from "../ui/onboarding.js";
+import { PayoutFx } from "../ui/juice.js";
 import { RouteMapOverlay } from "../ui/route-map-overlay.js";
 import { CONTRACT_RISK_LABEL, INGREDIENT_ICON_PATH, PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
@@ -521,6 +522,7 @@ export class AppBootstrap {
     this.guestOutcomeSystem = null;
     this.guestMotionTracker = null;
     this.vfxSystem = null;
+    this.payoutFx = null;
     this.audioSystem = null;
     this.settingsOverlay = null;
     this.scheduler = null;
@@ -1289,25 +1291,12 @@ export class AppBootstrap {
             : null;
           return seat ? navigationPointToWorld(seat) : navigationPointToWorld(this.mapLoadReport.activeMap.navigation.spawnPoint);
         };
+        this.payoutFx?.destroy();
+        this.payoutFx = new PayoutFx({ root: this.root });
         this.commandBus.subscribeEvent("direct-service.sale-committed", (event) => {
-          const world = seatWorldPointForGuest(event.payload.guestId);
-          this.vfxSystem.spawn({ vfxId: "vfx.sale_success", x: world.x, y: world.y, atMs: event.simulationTimeMs });
-          if (Number.isFinite(event.payload.priceG)) {
-            this.vfxSystem.spawnText({ text: `+${event.payload.priceG}`, x: world.x, y: world.y - 30, atMs: event.simulationTimeMs });
-          }
-          // 같은 요리를 너무 많이 팔아서 평판이 안 올랐으면 그걸 바로 알려 준다.
-          if (event.payload.reputationDelta === 0) {
-            this.vfxSystem.spawnText({
-              text: t("또 이거? 평판 그대로"),
-              x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0xd9b26f,
-            });
-          } else if (event.payload.cookJudgment === "SUCCESS") {
-            // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
-            this.vfxSystem.spawnText({
-              text: t("완벽! 평판 +{0}", event.payload.reputationDelta),
-              x: world.x, y: world.y - 46, atMs: event.simulationTimeMs, color: 0x9be36a,
-            });
-          }
+          const guest = this.store.getSnapshot().service.guests.find((g) => g.guestId === event.payload.guestId);
+          const seat = this.mapLoadReport.activeMap.navigation.seatPoints.find((point) => point.seatId === guest?.seatId);
+          this.presentSale(event.payload, event.simulationTimeMs, seatWorldPointForGuest(event.payload.guestId), seat?.facing ?? null);
         });
         this.commandBus.subscribeEvent("*", () => this.#queueCheckpointSave());
         const stoveWorldPoint = () => {
@@ -2158,6 +2147,72 @@ export class AppBootstrap {
       return Object.freeze({ ...report, shellSmoke });
     }
     return null;
+  }
+
+  /**
+   * 판매 한 번의 화면 연출: 요리가 탁자로 떨어지고, 금화 숫자가 떠오르고, 동전이 HUD 현금 칸으로 날아간다.
+   * 바쁜 모험가의 팁은 주황 빛살과 "팁!", 완벽 조리는 하얀 번쩍임과 평판 칸으로 가는 별. 규칙과 무관한
+   * 표시 전용이다(store 화면 캡처도 이걸 직접 불러 연출을 찍는다).
+   */
+  presentSale(payload, atMs, world, facing = null) {
+    if (!this.vfxSystem || !payload) return;
+    // 앉은 손님은 탁자를 본다(seatPoint.facing). 요리는 그쪽 탁자 가장자리에 내려앉는다.
+    const plateX = world.x + (facing === "RIGHT" ? 22 : facing === "LEFT" ? -22 : 0);
+    const perfect = payload.cookJudgment === "SUCCESS" && payload.reputationDelta > 0;
+    const tipped = payload.guestKind === "hurried";
+    this.vfxSystem.spawn({ vfxId: "vfx.sale_success", x: world.x, y: world.y, atMs });
+    // 받은 요리가 말풍선 자리에서 탁자로 톡 떨어진다.
+    this.vfxSystem.spawnShape({ shape: "plate", recipeId: payload.recipeId, x: plateX, y: world.y, atMs, durationMs: 900 });
+    if (perfect) this.vfxSystem.spawnShape({ shape: "flash", x: world.x, y: world.y, atMs, durationMs: 380, color: 0xfff2b0 });
+    if (tipped) this.vfxSystem.spawnShape({ shape: "burst", x: world.x, y: world.y, atMs, durationMs: 420, color: 0xffa640 });
+    if (Number.isFinite(payload.priceG)) {
+      this.vfxSystem.spawnText({
+        text: `+${payload.priceG}`, icon: "coin", size: 15,
+        x: world.x, y: world.y - 30, atMs,
+      });
+    }
+    if (tipped) {
+      // 바쁜 모험가는 값을 더 얹어 준다(팁). 금액 옆에 작게 알린다.
+      this.vfxSystem.spawnText({ text: t("팁!"), x: world.x + 36, y: world.y - 28, atMs, color: 0xffa640, size: 11 });
+    }
+    // 같은 요리를 너무 많이 팔아서 평판이 안 올랐으면 그걸 바로 알려 준다.
+    if (payload.reputationDelta === 0) {
+      this.vfxSystem.spawnText({
+        text: t("또 이거? 평판 그대로"),
+        x: world.x, y: world.y - 46, atMs, color: 0xd9b26f,
+      });
+    } else if (payload.cookJudgment === "SUCCESS") {
+      // 타이밍을 정확히 맞춘 요리는 평판이 더 오른다는 걸 바로 보여 준다.
+      this.vfxSystem.spawnText({
+        text: t("완벽! 평판 +{0}", payload.reputationDelta),
+        x: world.x, y: world.y - 46, atMs, color: 0x9be36a,
+      });
+    }
+    this.#flyPayout(world, payload, { perfect, tipped });
+  }
+
+  /**
+   * 판매 동전(팁이면 주황 동전 하나 더)이 탁자에서 HUD 현금 칸으로, 완벽 조리면 별 하나가 평판 칸으로
+   * 날아간다. 표시 전용이라 실패해도 게임은 그대로 간다.
+   */
+  #flyPayout(world, payload, { perfect, tipped }) {
+    if (!this.payoutFx?.enabled || !this.hub) return;
+    try {
+      const from = this.hub.worldToClient(world.x, world.y - 30);
+      if (!from?.ok) return;
+      const point = { x: from.x, y: from.y };
+      if (Number.isFinite(payload.priceG) && payload.priceG > 0) {
+        this.payoutFx.payout({
+          from: point,
+          target: this.root.querySelector("#hud-cash"),
+          amountG: payload.priceG,
+          kind: tipped ? "tip" : "coin",
+        });
+      }
+      if (perfect) this.payoutFx.star({ from: { x: point.x, y: point.y - 16 }, target: this.root.querySelector("#hud-reputation") });
+    } catch {
+      // 연출은 없어도 된다.
+    }
   }
 
   #queueCheckpointSave() {

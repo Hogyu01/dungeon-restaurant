@@ -100,6 +100,25 @@ export async function runVfxSystemProbe() {
     },
   ));
 
+  results.push(await runCase(
+    "code-drawn-shapes-progress-and-expire",
+    "코드로 그리는 판매 연출(요리·번쩍임·빛살)은 0→1 진행도를 내주고 지속 시간이 지나면 사라진다",
+    "design 11.1",
+    () => {
+      const vfx = new VfxSystem(SHEET);
+      vfx.spawnShape({ shape: "plate", recipeId: "recipe.slime_stew", x: 10, y: 20, atMs: 0, durationMs: 800 });
+      vfx.spawnShape({ shape: "burst", x: 10, y: 20, atMs: 0, durationMs: 400 });
+      vfx.spawnText({ text: "+26", icon: "coin", size: 15, x: 10, y: 0, atMs: 0 });
+      const half = vfx.update(400).filter((entry) => entry.kind === "shape");
+      assert(half.length === 1 && half[0].shape === "plate" && half[0].progress === 0.5, "진행도가 다릅니다.");
+      assert(half[0].recipeId === "recipe.slime_stew", "요리 id가 빠졌습니다.");
+      assert(vfx.update(400).some((entry) => entry.kind === "text" && entry.icon === "coin"), "금화 표시가 빠졌습니다.");
+      assert(vfx.update(801).every((entry) => entry.kind !== "shape"), "지속 시간이 지났는데 남아 있습니다.");
+      assert(vfx.spawnShape({ shape: "unknown", x: 0, y: 0, atMs: 0 }) === null, "모르는 모양은 무시해야 합니다.");
+      return { half };
+    },
+  ));
+
   const passed = results.filter((result) => result.status === "PASS").length;
   return freezeDeep({
     status: passed === results.length ? "PASS" : "FAIL",

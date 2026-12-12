@@ -21,6 +21,7 @@ export const EN_STRINGS = Object.freeze({
   "이어하기": "Continue",
   "또 이거? 평판 그대로": "This again? No reputation",
   "완벽! 평판 +{0}": "Perfect! Reputation +{0}",
+  "팁!": "Tip!",
   "화났어요… 평판 {0}": "Angry… Reputation {0}",
   "최종 결과 보기": "See final results",
   "레시피 {0}": "Recipe {0}",
