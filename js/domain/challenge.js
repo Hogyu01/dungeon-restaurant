@@ -1,19 +1,24 @@
 /**
  * 도전 단계 — 14일을 이긴 뒤 다시 할 이유를 만든다. 단계를 깰 때마다 다음 단계가 열리고,
- * 단계마다 규칙이 하나씩 더 붙는다(앞 단계 규칙은 그대로 유지). 숫자는 tools/balance-sim으로
- * 맞췄다(시드 12개): 익숙한 사람은 1~2단계 100%, 3단계 80%, 4단계 70%, 5단계 10% 안팎이고,
- * 잘하는 사람은 5단계도 75% 깬다. 처음 하는 사람은 0단계 70%에서 1단계 20%로 떨어진다.
+ * 단계마다 규칙이 하나씩 더 붙는다(앞 단계 규칙은 그대로 유지). 숫자는 tools/balance-ladder로
+ * 맞췄다(시드 8개, 24개로도 확인). 익숙한 사람(steady)이 단계마다 조금씩 더 지도록 1단계에서 크게 한 번
+ * 조이고(익숙한 사람의 여유가 처음 하는 사람보다 1500G쯤 커서, 작은 1단계로는 익숙한 사람이 계속 다 이긴다)
+ * 그 뒤는 작게 쌓는다: 익숙한 사람은 1단계 63~83%에서 5단계 13~25%로, 잘하는 사람은 5단계도 63~75% 깬다.
+ * 처음 하는 사람은 0단계 70% 안팎이고 1단계부터는 거의 못 깬다.
+ * 재료값은 재료마다 반올림해서 오른다(8%면 싼 재료는 그대로인 것도 있다).
+ * 뒤 단계는 고정 금액 규칙(빚·현금·고정비)으로 둔다. 재료값처럼 판 크기에 비례하는 규칙은 많이 파는
+ * 잘하는 사람을 더 깎아서 5단계를 잘하는 사람도 못 깨게 만든다.
  * 인내심을 줄이는 규칙은 시뮬레이션에서 승률이 거의 안 바뀌어서(손이 익으면 대기열이 짧다) 뺐다.
  *
  * data/balance.json은 스키마가 값을 고정하므로 건드리지 않고, 새 게임을 만들 때 복사본에만 적용한다.
  */
 export const CHALLENGE_LEVELS = Object.freeze([
   Object.freeze({ level: 0, rule: null, changes: Object.freeze({}) }),
-  Object.freeze({ level: 1, rule: "시작 빚 +500G", changes: Object.freeze({ startDebtDeltaG: 500 }) }),
-  Object.freeze({ level: 2, rule: "재료값 15% 비싸짐", changes: Object.freeze({ ingredientPriceDeltaBp: 1_500 }) }),
-  Object.freeze({ level: 3, rule: "고정비가 하루에 4G 더 오름", changes: Object.freeze({ fixedCostGrowthDeltaG: 4 }) }),
-  Object.freeze({ level: 4, rule: "시작 현금 -150G", changes: Object.freeze({ startCashDeltaG: -150 }) }),
-  Object.freeze({ level: 5, rule: "시작 빚 800G 더", changes: Object.freeze({ startDebtDeltaG: 800 }) }),
+  Object.freeze({ level: 1, rule: "시작 빚 +1500G", changes: Object.freeze({ startDebtDeltaG: 1_500 }) }),
+  Object.freeze({ level: 2, rule: "재료값 8% 비싸짐", changes: Object.freeze({ ingredientPriceDeltaBp: 800 }) }),
+  Object.freeze({ level: 3, rule: "고정비가 하루에 2G 더 오름", changes: Object.freeze({ fixedCostGrowthDeltaG: 2 }) }),
+  Object.freeze({ level: 4, rule: "시작 현금 -200G", changes: Object.freeze({ startCashDeltaG: -200 }) }),
+  Object.freeze({ level: 5, rule: "시작 빚 200G 더", changes: Object.freeze({ startDebtDeltaG: 200 }) }),
 ]);
 
 export const MAX_CHALLENGE_LEVEL = CHALLENGE_LEVELS.length - 1;

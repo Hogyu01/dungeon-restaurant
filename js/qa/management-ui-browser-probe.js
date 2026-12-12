@@ -166,11 +166,11 @@ export async function runManagementUiBrowserProbe({ root, app }) {
     const savedLevel = app.challengeLevel;
     try {
       app.campaignResultOverlay.open({ type: "VICTORY", cashG: 512, debtG: 0, reputation: 74, arrearsG: 0,
-        terminalOperatingProfitG: 90, day: 14 }, { level: 0, nextLevel: 1, nextRule: "시작 빚 +500G", newlyUnlocked: 1 });
+        terminalOperatingProfitG: 90, day: 14 }, { level: 0, nextLevel: 1, nextRule: "시작 빚 +1500G", newlyUnlocked: 1 });
       const next = root.querySelector("#btn-campaign-result-next");
       const note = root.querySelector("#campaign-result-challenge");
       assert(next && !next.classList.contains("hidden") && next.textContent === "도전 1단계 시작", "다음 단계 버튼이 안 보입니다.");
-      assert(note && !note.classList.contains("hidden") && note.textContent.includes("시작 빚 +500G"), "다음 규칙 안내가 없습니다.");
+      assert(note && !note.classList.contains("hidden") && note.textContent.includes("시작 빚 +1500G"), "다음 규칙 안내가 없습니다.");
       assert(root.activeElement === next, "결과 창이 다음 단계 버튼에 focus를 주지 않았습니다.");
       app.campaignResultOverlay.close();
       app.campaignResultOverlay.open({ type: "GOAL_NOT_MET", cashG: 40, debtG: 300, reputation: 60, arrearsG: 0,
@@ -186,7 +186,7 @@ export async function runManagementUiBrowserProbe({ root, app }) {
       const select = root.querySelector("#challenge-level-select");
       assert(!picker.classList.contains("hidden"), "깬 기록이 있는데 단계 선택이 안 보입니다.");
       assert(select.options.length === 3 && select.value === "2", `선택지 ${select.options.length}개, 기본 ${select.value}`);
-      assert(root.querySelector("#challenge-level-rules").textContent.includes("재료값 15%"), "2단계 규칙 문구가 없습니다.");
+      assert(root.querySelector("#challenge-level-rules").textContent.includes("재료값 8%"), "2단계 규칙 문구가 없습니다.");
       assert(app.selectedChallengeLevel() === 2, "새 게임 단계가 선택값과 다릅니다.");
 
       app.challengeLevel = 3;
