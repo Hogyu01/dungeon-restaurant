@@ -2,6 +2,7 @@ import { isRushTime } from "../domain/demand.js";
 import { projectRunUpgrades, RUN_UPGRADE_CATALOG } from "../domain/run-upgrades.js";
 import { projectIncident } from "../domain/roguelite.js";
 import { t } from "./i18n.js";
+import { guestTicketName } from "./guest-chatter.js";
 import {
   CARD_ICON_PATH,
   EFFECT_ICON_PATH,
@@ -128,8 +129,9 @@ function updateOrderTickets(root, snapshot, guestCatalog) {
   const planByGuestId = new Map((snapshot.service?.plans ?? []).map((plan) => [plan.guestId, plan]));
   const guestByArchetype = new Map((guestCatalog ?? []).map((guest) => [guest.guestArchetypeId, guest]));
   const guestName = (guestId) => {
-    const name = guestByArchetype.get(planByGuestId.get(guestId)?.archetypeId)?.displayName;
-    return name ? t(name) : t("손님");
+    const plan = planByGuestId.get(guestId);
+    const name = guestByArchetype.get(plan?.archetypeId)?.displayName;
+    return guestTicketName(plan, name ? t(name) : t("손님"));
   };
   const recipeName = (recipeId) => t(snapshot.recipes?.definitions?.find((recipe) => recipe.recipeId === recipeId)?.displayName ?? recipeId);
   const reactingGuests = (snapshot.service?.guests ?? []).filter((guest) => guest.reaction?.kind?.startsWith("FAILURE_"));
