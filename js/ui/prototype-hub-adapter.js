@@ -694,7 +694,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   bodyEl.append(debtList);
 
   // --- 메뉴: Recipe별 체크박스 + 수량 ---
-  section(t("메뉴 — 오늘 판매할 Recipe"));
+  section(t("메뉴 · 오늘 팔 요리"));
   const draftByRecipeId = new Map((snapshot.menu?.draftEntries ?? []).map((entry) => [entry.recipeId, entry]));
   const recipeList = el("ul", { className: "panel-list" });
   const menuLocked = snapshot.menu?.locked === true;

@@ -215,7 +215,7 @@ export const EN_STRINGS = Object.freeze({
   " · 연체를 먼저 갚아야 합니다": " · Pay arrears first",
   "빚을 모두 갚았습니다.": "Debt fully paid.",
   "빚 {0}G를 갚았습니다.": "Paid {0}G of debt.",
-  "메뉴 — 오늘 판매할 Recipe": "Menu · Today's dishes",
+  "메뉴 · 오늘 팔 요리": "Menu · Today's dishes",
   "{0} · {1}G · 필요: {2}": "{0} · {1}G · Needs: {2}",
   "메뉴 확정됨": "Menu confirmed",
   "메뉴 확정": "Confirm menu",

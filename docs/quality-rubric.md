@@ -141,3 +141,19 @@ Open: the order-failure VFX sheet (assets/generated/vfx/order-failure.png) has b
 Average 3.50 to 3.63, 3.75 once feat/r2-growth is merged.
 
 Left for later: the panel backdrop dims the world hearth in the hearth shot; the English treasure chip "Salty ingredients" wraps to two lines.
+
+### Round 6 result (2026-12-12, feat/quality-r1 after merging r2-growth, r6-light and r6-life)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 4 | 2 | 4 | Tavern growth merged: four decorations (flower boxes, gold rug, standing lanterns, hearth armchairs) and the facilities show in the hall, with a sparkle when the board closes; comfort adds guest patience. The project owner reviewed the nine images and approved them on 2026-12-12 |
+| 3 | 3.5 | 4 | Time of day: morning to night light, window shafts and dust motes, hearth embers and warm light on nearby characters, contact shadows under furniture |
+| 2 | 3.5 | 4 | Walk cycle with bob, dust and lean; the chef stirs at the hearth and reaches at storage; guests settle, look around, wave, fidget as patience drops, hop for a favourite dish and stomp out when angry |
+| 6 | 3.5 | 4 | Guests at one table lean in and take turns talking; happy guests leave coins on the table |
+
+Character shadows came from both branches; only the motion one is kept (it follows the hop), the room layer still adds light.
+Also fixed: the menu section title mixed English into Korean ("Recipe").
+
+Average 3.63 to 3.84.
+
+Left for later: order-failure VFX frames, the panel backdrop over the world hearth, the English treasure chip wrap, casual L2 at 0 percent.
