@@ -6,7 +6,7 @@ import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
 import { projectIncident } from "../domain/roguelite.js";
-import { projectTavernDecor, tavernGrowthIds } from "../domain/tavern-decor.js";
+import { tavernGrowthIds } from "../domain/tavern-decor.js";
 import { getRouteNodeType } from "../domain/route-map.js";
 import { effectiveMarketUnitPriceG } from "../domain/market.js";
 import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
@@ -32,6 +32,7 @@ import {
   PlayerController,
 } from "../world/player-controller.js";
 import { CANVAS_LOGICAL_SIZE } from "../world/viewport-contract.js";
+import { ART_PATH, GROWTH_ICON_ART } from "../render/world-decor.js";
 import { InputRouter } from "./input-router.js";
 import { updateCampaignHud } from "./management-ui.js";
 import { PanelManager, STATIC_PANEL_DEFINITIONS } from "./panel-manager.js";
@@ -215,6 +216,9 @@ const BOARD_ERROR_MESSAGE = Object.freeze({
   DEBT_PAYMENT_EXCEEDS_PRINCIPAL: t("남은 빚보다 많이 갚을 수 없습니다."),
   NO_DEBT_PRINCIPAL: t("갚을 빚이 없습니다."),
   NO_ARREARS: t("갚을 연체가 없습니다."),
+  DECOR_REPUTATION_LOCKED: t("평판이 더 필요합니다."),
+  DECOR_ALREADY_OWNED: t("이미 들여놓은 장식입니다."),
+  DECOR_REQUIRES_PLANNING: t("준비 단계에서만 장식을 살 수 있습니다."),
 });
 
 // 게시판 행 끝에 붙는 "지금 못 하는 이유". 전에는 FACILITY_STAGE_LOCKED 같은 코드가 그대로 보였다.
@@ -225,6 +229,9 @@ const DISABLED_REASON_LABEL = Object.freeze({
   INSUFFICIENT_AVAILABLE_CASH: t("현금 부족"),
   CONTRACT_ALREADY_ACCEPTED_FOR_DAY: t("의뢰는 하루 1건만 맡길 수 있어요"),
   CONTRACT_ARRIVAL_AFTER_CAMPAIGN: t("영업 종료 뒤 도착"),
+  DECOR_REQUIRES_PLANNING: t("준비 단계에서만 구매"),
+  DECOR_ALREADY_OWNED: t("구매 완료"),
+  DECOR_REPUTATION_LOCKED: t("평판이 더 필요해요"),
 });
 
 function disabledReasonLabel(code) {
@@ -247,36 +254,120 @@ function facilityEffectSpecs(effect) {
   return field ? effectChipSpecs({ [field]: effect.value }) : [];
 }
 
+// 방금 산 시설·장식 id. 게시판을 다시 그릴 때 그 줄만 한 번 톡 튀어 오른다.
+let freshGrowthId = null;
+
+/** 시설·장식 줄 맨 앞 아이콘: 방에 놓이는 그림을 그대로 작게. */
+function growthIcon(root, el, growthId) {
+  const art = GROWTH_ICON_ART[growthId];
+  const frame = el("span", { className: "growth-icon" });
+  if (art && ART_PATH[art]) frame.append(iconImage(root, ART_PATH[art], { className: "growth-icon-img" }));
+  return frame;
+}
+
+/** 아늑함 칩. 하트는 손님 감정 시트(emotes.png) 첫 칸을 CSS로 잘라 쓴다. */
+function comfortChip(root, comfort) {
+  const node = chip(root, { text: t("아늑함 +{0}", comfort), tone: "good", className: "comfort-chip" });
+  const heart = root.createElement("span");
+  heart.className = "comfort-heart";
+  heart.setAttribute("aria-hidden", "true");
+  node.prepend(heart);
+  return node;
+}
+
 /**
- * 시설 한 줄: 이름과 값, 효과 칩, 그리고 평판 조건이 얼마나 찼는지 막대로.
+ * 시설·장식 한 줄: 아이콘, 이름, 효과 칩, 값(동전), 평판 조건 막대. 의뢰 줄과 같은 꼴이다.
  * 전에는 "화로 온도계 · 90G · 평판 30/36 · 평판이 더 필요해요" 한 줄 글이었다.
  */
-function facilityRow({ root, el, stage, purchaseButton }) {
-  const current = Number.isInteger(stage.condition.current) ? stage.condition.current : 0;
-  const threshold = Math.max(1, stage.condition.threshold);
-  const met = stage.condition.met || stage.unlocked || stage.purchased;
+function growthRow({ root, el, growthId, name, costG, effectChips, condition, owned, purchaseEnabled, disabledReason, lockedCode, purchaseButton, description = "" }) {
+  const current = Number.isInteger(condition.current) ? condition.current : 0;
+  const threshold = Math.max(0, condition.threshold ?? 0);
+  const met = condition.met || owned;
   const head = el("div", { className: "facility-head" }, [
-    el("strong", { className: "facility-name", textContent: t(stage.displayName) }),
-    chip(root, { text: `${stage.costG}G`, tone: "neutral", className: "facility-cost" }),
-    ...facilityEffectSpecs(stage.effect).map((spec) => chip(root, spec)),
+    el("strong", { className: "facility-name", textContent: name }),
+    ...effectChips,
+    chip(root, { text: `${costG}G`, tone: "neutral", className: "facility-cost" }),
   ]);
-  const fill = el("span", { className: "req-bar-fill" });
-  fill.style.width = `${Math.min(100, Math.round((current / threshold) * 100))}%`;
-  const requirement = el("div", { className: `facility-req${met ? " is-met" : ""}` }, [
-    iconImage(root, REPUTATION_ICON_PATH, { className: "facility-req-icon" }),
-    el("span", { className: "facility-req-label", textContent: t("평판 {0}/{1}", current, stage.condition.threshold) }),
-    el("span", { className: "req-bar" }, [fill]),
-  ]);
+  let requirement;
+  if (threshold > 0) {
+    const fill = el("span", { className: "req-bar-fill" });
+    fill.style.width = `${Math.min(100, Math.round((current / threshold) * 100))}%`;
+    requirement = el("div", { className: `facility-req${met ? " is-met" : ""}` }, [
+      iconImage(root, REPUTATION_ICON_PATH, { className: "facility-req-icon" }),
+      el("span", { className: "facility-req-label", textContent: t("평판 {0}/{1}", Math.min(current, threshold), threshold) }),
+      el("span", { className: "req-bar" }, [fill]),
+    ]);
+  } else {
+    requirement = el("div", { className: "facility-req is-met is-free" }, [
+      iconImage(root, REPUTATION_ICON_PATH, { className: "facility-req-icon" }),
+      el("span", { className: "facility-req-label", textContent: t("평판 조건 없음") }),
+    ]);
+  }
   let statusText = "";
-  if (stage.purchased) statusText = t("설치했어요");
-  else if (stage.disabledReason === "FACILITY_STAGE_LOCKED") statusText = t("평판 {0} 더 필요해요", Math.max(0, stage.condition.threshold - current));
-  else if (stage.disabledReason) statusText = disabledReasonLabel(stage.disabledReason).replace(/^ · /, "");
+  if (owned) statusText = t("설치했어요");
+  else if (disabledReason === lockedCode) statusText = t("평판 {0} 더 필요해요", Math.max(0, threshold - current));
+  else if (disabledReason) statusText = disabledReasonLabel(disabledReason).replace(/^ · /, "");
   else statusText = t("지금 살 수 있어요");
-  const main = el("div", { className: "facility-main" }, [head, requirement]);
-  main.append(el("small", { className: `facility-status${stage.purchaseEnabled ? " is-ready" : ""}`, textContent: statusText }));
-  const row = el("li", { className: "facility-card" }, [main, purchaseButton]);
-  row.dataset.state = stage.purchased ? "owned" : stage.purchaseEnabled ? "ready" : met ? "cash" : "locked";
+  const main = el("div", { className: "facility-main" }, [head]);
+  if (description) main.append(el("span", { className: "facility-desc", textContent: description }));
+  main.append(requirement);
+  main.append(el("small", { className: `facility-status${purchaseEnabled ? " is-ready" : ""}`, textContent: statusText }));
+  const row = el("li", { className: "facility-card" }, [growthIcon(root, el, growthId), main, purchaseButton]);
+  row.dataset.state = owned ? "owned" : purchaseEnabled ? "ready" : met ? "cash" : "locked";
+  row.dataset.growthId = growthId;
+  if (freshGrowthId === growthId) row.classList.add("is-fresh");
   return row;
+}
+
+function facilityRow({ root, el, stage, purchaseButton }) {
+  return growthRow({
+    root, el, purchaseButton,
+    growthId: stage.facilityId,
+    name: t(stage.displayName),
+    costG: stage.costG,
+    effectChips: facilityEffectSpecs(stage.effect).map((spec) => chip(root, spec)),
+    condition: stage.condition,
+    owned: stage.purchased,
+    purchaseEnabled: stage.purchaseEnabled,
+    disabledReason: stage.disabledReason,
+    lockedCode: "FACILITY_STAGE_LOCKED",
+  });
+}
+
+function decorRow({ root, el, item, patienceMsPerPoint, purchaseButton }) {
+  return growthRow({
+    root, el, purchaseButton,
+    growthId: item.decorId,
+    name: t(item.displayName),
+    costG: item.costG,
+    effectChips: [
+      comfortChip(root, item.comfort),
+      ...effectChipSpecs({ patienceBonusMs: item.comfort * patienceMsPerPoint }).map((spec) => chip(root, spec)),
+    ],
+    condition: item.condition,
+    owned: item.owned,
+    purchaseEnabled: item.purchaseEnabled,
+    disabledReason: item.disabledReason,
+    lockedCode: "DECOR_REPUTATION_LOCKED",
+    description: t(item.description),
+  });
+}
+
+/** 아늑함 막대: 칸 MAX개 중 찬 칸, 그리고 지금 손님 인내심에 더해지는 초. */
+function comfortMeter(root, el, projection) {
+  const pips = el("span", { className: "comfort-pips" });
+  for (let index = 0; index < projection.maxComfort; index += 1) {
+    pips.append(el("span", { className: `comfort-pip${index < projection.comfort ? " is-on" : ""}` }));
+  }
+  const heart = el("span", { className: "comfort-heart comfort-heart--big" });
+  heart.setAttribute("aria-hidden", "true");
+  const seconds = projection.patienceBonusMs / 1000;
+  return el("div", { className: "comfort-meter" }, [
+    heart,
+    el("strong", { className: "comfort-label", textContent: t("아늑함 {0}/{1}", projection.comfort, projection.maxComfort) }),
+    pips,
+    el("span", { className: "comfort-effect", textContent: projection.comfort > 0 ? t("손님 인내심 +{0}초", Number.isInteger(seconds) ? seconds : seconds.toFixed(1)) : t("장식을 들이면 손님이 더 오래 기다려요") }),
+  ]);
 }
 
 function boardResultMessage(result, fallback) {
@@ -518,11 +609,38 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     purchaseButton.addEventListener("click", async () => {
       purchaseButton.disabled = true;
       const result = await composition.purchaseFacility({ facilityId: stage.facilityId });
+      if (result?.ok) freshGrowthId = stage.facilityId;
       rerender(boardResultMessage(result, t("{0} 시설을 구매했습니다.", t(stage.displayName))));
     });
     facilityList.append(facilityRow({ root, el, stage, purchaseButton }));
   }
   bodyEl.append(facilityList);
+
+  // --- 장식 · 아늑함 ---
+  // 산 장식은 홀에 놓이고, 아늑함 1마다 손님 인내심이 조금 늘어난다(js/domain/tavern-decor.js).
+  if (app.tavernDecorSystem) {
+    section(t("장식 · 아늑함"));
+    const decorProjection = app.tavernDecorSystem.project(snapshot);
+    bodyEl.append(comfortMeter(root, el, decorProjection));
+    const decorList = el("ul", { className: "panel-list" });
+    for (const item of decorProjection.items) {
+      const purchaseButton = el("button", {
+        type: "button",
+        textContent: item.owned ? t("구매 완료") : t("구매"),
+        disabled: !planningPhase || !item.purchaseEnabled,
+      });
+      purchaseButton.dataset.boardAction = `decor:${item.decorId}`;
+      purchaseButton.addEventListener("click", async () => {
+        purchaseButton.disabled = true;
+        const result = await composition.purchaseDecor({ decorId: item.decorId });
+        if (result?.ok) freshGrowthId = item.decorId;
+        rerender(boardResultMessage(result, t("{0} 구매 완료. 창을 닫으면 홀에 놓여요.", t(item.displayName))));
+      });
+      decorList.append(decorRow({ root, el, item, patienceMsPerPoint: decorProjection.patienceMsPerPoint, purchaseButton }));
+    }
+    bodyEl.append(decorList);
+  }
+  freshGrowthId = null;
 
   // --- 빚·연체 상환 ---
   // 승리 조건이 "14일차 결산에서 빚 0G"인데, 상환 명령은 있어도 화면에서 부를 방법이 없어

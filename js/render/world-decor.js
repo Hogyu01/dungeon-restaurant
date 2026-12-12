@@ -282,3 +282,14 @@ export const GROWTH_DECOR = Object.freeze({
     focus: { x: 21, y: 3.3 },
   }),
 });
+
+/** 게시판 행 아이콘: 방에 나타나는 그림을 그대로 작게 보여 준다(ART_PATH 키). */
+export const GROWTH_ICON_ART = Object.freeze({
+  "facility.kitchen_stage_1": "stoveGauge",
+  "facility.hall_stage_1": "chairCushion",
+  "facility.storage_stage_1": "copperShelf",
+  "decor.window_flowers": "flowerBox",
+  "decor.gold_rug": "rugGold",
+  "decor.standing_lanterns": "standingLantern",
+  "decor.hearth_armchairs": "armchair",
+});
