@@ -98,7 +98,7 @@ await check("catalog-integrity", () => {
     assert(LEGACY_TRACK[index].renown > LEGACY_TRACK[index - 1].renown, "해금 트랙 명성이 오름차순이 아닙니다.");
   }
   for (const incident of INCIDENT_CATALOG) {
-    assert(incident.options.length === 2, `${incident.incidentId} 선택지가 2개가 아닙니다.`);
+    assert(incident.options.length >= 2 && incident.options.length <= 3, `${incident.incidentId} 선택지가 2~3개가 아닙니다.`);
   }
   assert(INCIDENT_DAYS.every((day) => !TREASURE_DAYS.includes(day)), "보물 상자 날에 사건이 겹칩니다.");
   return `relics ${RELIC_IDS.length}, incidents ${INCIDENT_CATALOG.length}, track ${LEGACY_TRACK.length}`;
@@ -534,10 +534,12 @@ await check("losing-runs-still-earn-renown", () => {
 
 await check("route-risk-versus-safety", () => {
   // 대담한 길(엘리트·축제)은 손이 빠를수록, 안전한 길(정비·장날)은 손이 느릴수록 낫다.
+  // 사건이 20종이라 판마다 만나는 사건이 크게 갈린다. 6판으로는 사건 운이 길 차이를 덮으니 24판 평균을 본다.
+  const routeSeeds = Array.from({ length: 24 }, (_, index) => index + 1);
   const net = (skill, routePolicy, level) => {
     let total = 0;
     let count = 0;
-    for (const seed of seeds) {
+    for (const seed of routeSeeds) {
       for (const menuStrategy of Object.keys(MENU_STRATEGIES)) {
         const run = simulateCampaign({ content, skill: SKILL_PROFILES[skill], menuStrategy, cardPriority: "greedyGuests", seed,
           overrides: { ...challengeSimOverrides(content.balance, level), routePolicy } });
