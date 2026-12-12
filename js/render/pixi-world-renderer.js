@@ -102,6 +102,10 @@ export const REQUIRED_ASSET_IDS = Object.freeze([
 ]);
 
 /** 0→1 사이에서 살짝 넘쳤다가 돌아오는 곡선. 말풍선·글자가 "톡" 튀어나오는 연출에 쓴다. */
+function easeOutCubic(t) {
+  return 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
+}
+
 function easeOutBack(t) {
   const c1 = 1.70158;
   const c3 = c1 + 1;
@@ -120,6 +124,17 @@ const SPEECH_WAIT_LONG_RATIO = 0.35;
 const LIGHTMAP_DOWNSCALE = 4;
 const COIN_TICKS = 46;
 const COIN_COUNT = 5;
+// 요리를 받은 손님이 한 번 꾹 눌렸다 튀어 오르는 길이(화면 프레임).
+const GUEST_SQUASH_TICKS = 18;
+
+/** 운영체제 "동작 줄이기"가 켜져 있으면 몸을 찌그러뜨리거나 번쩍이는 연출을 건너뛴다. */
+function reducedMotion() {
+  try {
+    return Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  } catch {
+    return false;
+  }
+}
 
 const ALL_ART_PATHS = Object.freeze([...new Set(Object.values(ART_PATH).flat())]);
 
@@ -164,6 +179,7 @@ export class PixiWorldRenderer {
     this._animatedProps = [];
     this._guestLife = new Map();
     this._renderTick = 0;
+    this._calm = false;
     this._orderMarkers = new Map();
     this._lastSpeechTick = -Infinity;
     this._viewport = Object.freeze({ width: LOGICAL_SIZE, height: LOGICAL_SIZE });
@@ -758,6 +774,7 @@ export class PixiWorldRenderer {
    */
   render(snapshot) {
     if (!this._ready) return;
+    this._calm = reducedMotion();
     const cameraOrigin = snapshot.camera?.origin ?? { x: 0, y: 0 };
     for (const name of ["tileGround", "tileBelow", "shadow", "entity", "above", "overlay", "vfx"]) {
       this._containers[name].position.set(-cameraOrigin.x, -cameraOrigin.y);
@@ -805,6 +822,7 @@ export class PixiWorldRenderer {
       this._applyFrame(sprite, frame);
       sprite.height = GUEST_VISUAL_HEIGHT_PX;
       sprite.scale.x = sprite.scale.y;
+      this._applyGuestSquash(sprite, guest, life);
       sprite.tint = guestTintFor(guest.guestId);
       this._syncGuestEmote(guest, life);
       this._syncGuestBadge(guest, life, idle);
@@ -854,6 +872,23 @@ export class PixiWorldRenderer {
       : (Math.sin(t * 0.06 + life.phase) > 0.55 ? 1 : 0);
     const lookAround = !eating && (t % 420) < 50;
     return { lift, direction: lookAround ? "DOWN" : null };
+  }
+
+  /**
+   * 요리를 받는 순간(반응이 SUCCESS로 바뀔 때) 손님이 아래로 꾹 눌렸다가 위로 쭉 늘어나며 돌아온다.
+   * 발 기준(anchor 0.9)이라 발은 제자리에 있다. 표시 전용.
+   */
+  _applyGuestSquash(sprite, guest, life) {
+    if (guest.reactionKind === "SUCCESS" && life.squashReaction !== "SUCCESS") life.squashBorn = this._renderTick;
+    life.squashReaction = guest.reactionKind ?? null;
+    if (life.squashBorn === undefined || this._calm) return;
+    const age = this._renderTick - life.squashBorn;
+    if (age < 0 || age >= GUEST_SQUASH_TICKS) return;
+    const t = age / GUEST_SQUASH_TICKS;
+    // 처음엔 눌리고(0.82), 그다음 늘어나고(1.12), 잦아든다.
+    const stretch = 1 + Math.sin(t * Math.PI * 2 - 0.6) * 0.14 * (1 - t);
+    sprite.scale.y *= stretch;
+    sprite.scale.x *= 1 / Math.sqrt(stretch);
   }
 
   /**
@@ -1254,20 +1289,22 @@ export class PixiWorldRenderer {
     for (const event of vfxEvents) {
       seen.add(event.instanceId);
       let sprite = this._vfxSprites.get(event.instanceId);
+      if (event.kind === "shape") {
+        if (!sprite) {
+          sprite = this._createShape(event);
+          if (!sprite) continue;
+          sprite.label = event.instanceId;
+          sprite._bornTick = this._renderTick;
+          this._containers.vfx.addChild(sprite);
+          this._vfxSprites.set(event.instanceId, sprite);
+        }
+        this._updateShape(sprite, event);
+        continue;
+      }
       if (event.kind === "text") {
         if (!sprite) {
-          sprite = new PIXI.Text({
-            text: event.text,
-            style: {
-              fontFamily: "Pixelify Sans, monospace",
-              fontSize: 13,
-              fontWeight: "bold",
-              fill: event.color,
-              stroke: { color: 0x2a1712, width: 3 },
-            },
-          });
+          sprite = this._createFloatingText(event);
           sprite.label = event.instanceId;
-          sprite.anchor.set(0.5, 1);
           sprite._bornTick = this._renderTick;
           this._containers.vfx.addChild(sprite);
           this._vfxSprites.set(event.instanceId, sprite);
@@ -1283,6 +1320,7 @@ export class PixiWorldRenderer {
         const texturePath = VFX_TEXTURE_PATH[event.vfxId];
         if (!texturePath) continue;
         sprite = new PIXI.Sprite(this._frameTexture(texturePath));
+        sprite._ownsFrameTexture = true;
         sprite.label = event.instanceId;
         sprite.anchor.set(0.5, event.anchor === "BOTTOM_CENTER" ? 1 : 0.5);
         this._containers.vfx.addChild(sprite);
@@ -1295,12 +1333,120 @@ export class PixiWorldRenderer {
     }
     for (const [instanceId, sprite] of [...this._vfxSprites]) {
       if (!seen.has(instanceId)) {
-        if (!(sprite instanceof PIXI.Text)) sprite.texture?.destroy(false);
-        sprite.destroy();
+        this._destroyVfxSprite(sprite);
         this._vfxSprites.delete(instanceId);
       }
     }
     this._updateCoins();
+  }
+
+  /** 시트 프레임 스프라이트만 자기 프레임 텍스처를 가진다. 글자·도형·요리 그림은 공유 텍스처라 그대로 둔다. */
+  _destroyVfxSprite(sprite) {
+    if (sprite._ownsFrameTexture) sprite.texture?.destroy(false);
+    sprite.destroy({ children: true });
+  }
+
+  /** 떠오르는 글자. icon "coin"이면 금화 그림을 앞에 붙여 돈이라는 걸 바로 알게 한다. */
+  _createFloatingText(event) {
+    const text = new PIXI.Text({
+      text: event.text,
+      style: {
+        fontFamily: "Pixelify Sans, monospace",
+        fontSize: event.size ?? 13,
+        fontWeight: "bold",
+        fill: event.color,
+        stroke: { color: 0x2a1712, width: 3 },
+      },
+    });
+    text.anchor.set(0.5, 1);
+    const coinTexture = event.icon === "coin" ? this._textures.get(HUD_ICON_PATH["hud.gold"]) : null;
+    if (!coinTexture) return text;
+    const container = new PIXI.Container();
+    const coin = new PIXI.Sprite(coinTexture);
+    const coinSize = Math.round((event.size ?? 13) * 0.95);
+    coin.anchor.set(0.5, 1);
+    coin.width = coinSize;
+    coin.height = coinSize;
+    const gap = 0;
+    const total = coinSize + gap + text.width;
+    coin.x = -total / 2 + coinSize / 2;
+    coin.y = -2;
+    text.x = -total / 2 + coinSize + gap + text.width / 2;
+    container.addChild(coin, text);
+    return container;
+  }
+
+  _createShape(event) {
+    if (event.shape === "plate") {
+      const path = event.recipeId ? RECIPE_TEXTURE_PATH[event.recipeId] : null;
+      const texture = path ? this._textures.get(path) : null;
+      if (!texture) return null;
+      const container = new PIXI.Container();
+      const shadow = new PIXI.Graphics();
+      shadow.ellipse(0, 0, 9, 3).fill({ color: 0x1a0e08, alpha: 0.45 });
+      const dish = new PIXI.Sprite(texture);
+      dish.anchor.set(0.5, 1);
+      dish.width = 20;
+      dish.height = 20;
+      dish._baseScale = dish.scale.y;
+      container.addChild(shadow, dish);
+      return container;
+    }
+    return new PIXI.Graphics();
+  }
+
+  /**
+   * 코드로 그리는 연출의 한 프레임. 시작·위치는 VfxSystem(simulationTimeMs), 모양의 튐은 렌더 틱으로
+   * 계산한다(기존 글자 연출과 같은 방식). progress는 0~1.
+   */
+  _updateShape(node, event) {
+    const age = this._renderTick - (node._bornTick ?? this._renderTick);
+    const p = event.progress;
+    const calm = this._calm;
+    node.x = Math.round(event.x);
+    if (event.shape === "plate") {
+      // 탁자 위에서 톡 나타나 탁자로 떨어지며 납작하게 눌렸다가 돌아온다.
+      const [shadow, dish] = node.children;
+      const dropTicks = 9;
+      const fall = calm ? 1 : Math.min(1, age / dropTicks);
+      const top = event.y - 36;
+      const rest = event.y - 10;
+      node.y = Math.round(rest);
+      dish.y = Math.round((top - rest) * (1 - fall * fall));
+      shadow.alpha = 0.3 + 0.7 * fall;
+      let squashY = 1;
+      if (!calm) {
+        if (age < dropTicks) squashY = 0.7 + 0.3 * easeOutBack(age / dropTicks);
+        else if (age < dropTicks + 8) squashY = 1 - 0.28 * Math.sin(((age - dropTicks) / 8) * Math.PI);
+      }
+      dish.scale.y = dish._baseScale * squashY;
+      dish.scale.x = dish._baseScale / Math.sqrt(squashY);
+      node.alpha = p < 0.75 ? 1 : Math.max(0, 1 - (p - 0.75) / 0.25);
+      return;
+    }
+    node.y = Math.round(event.y - GUEST_VISUAL_HEIGHT_PX * 0.55);
+    node.clear();
+    if (calm) return;
+    if (event.shape === "flash") {
+      // 완벽 조리: 하얀 원이 잠깐 번지며 옅어진다.
+      const radius = 10 + 26 * easeOutCubic(p);
+      node.circle(0, 0, radius).fill({ color: event.color, alpha: 0.55 * (1 - p) });
+      node.circle(0, 0, radius * 0.45).fill({ color: 0xffffff, alpha: 0.8 * Math.max(0, 1 - p * 2) });
+      return;
+    }
+    if (event.shape === "burst") {
+      // 팁: 주황 빛살 여덟 줄이 바깥으로 튀며 짧아진다.
+      const rays = 8;
+      const inner = 8 + 16 * easeOutCubic(p);
+      const length = 9 * (1 - p);
+      for (let index = 0; index < rays; index += 1) {
+        const angle = (index / rays) * Math.PI * 2 + 0.2;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        node.moveTo(cos * inner, sin * inner).lineTo(cos * (inner + length), sin * (inner + length));
+      }
+      node.stroke({ color: event.color, width: 2, alpha: 1 - p * 0.8 });
+    }
   }
 
   /**
@@ -1355,10 +1501,7 @@ export class PixiWorldRenderer {
     this._resizeObserver = null;
     this._vignette = null;
     for (const key of [...this._entitySprites.keys()]) this._removeEntitySprite(key);
-    for (const [, sprite] of this._vfxSprites) {
-      if (!(sprite instanceof PIXI.Text)) sprite.texture?.destroy(false);
-      sprite.destroy();
-    }
+    for (const [, sprite] of this._vfxSprites) this._destroyVfxSprite(sprite);
     this._vfxSprites.clear();
     for (const coin of this._coins) coin.sprite.destroy();
     this._coins = [];

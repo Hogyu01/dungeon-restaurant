@@ -24,10 +24,24 @@ export class VfxSystem {
    * 판매 금액 같은 떠오르는 글자. 스프라이트 시트 없이 renderer가 글자로 그린다.
    * 위치·시간 계산은 스프라이트 vfx와 같은 simulationTimeMs 기준이다.
    */
-  spawnText({ text, x, y, atMs, durationMs = 1100, color = 0xffd45a }) {
+  spawnText({ text, x, y, atMs, durationMs = 1100, color = 0xffd45a, icon = null, size = null }) {
     if (typeof text !== "string" || text.length === 0) return null;
     const instanceId = `vfx:${this._nextInstanceId++}`;
-    this._active.push({ instanceId, kind: "text", text, color, x, y, startedAtMs: atMs, durationMs });
+    this._active.push({ instanceId, kind: "text", text, color, icon, size, x, y, startedAtMs: atMs, durationMs });
+    return instanceId;
+  }
+
+  /**
+   * 코드로 그리는 짧은 연출(이미지 없음). shape:
+   * - "plate": 손님이 받은 요리(recipeId 그림)가 말풍선 자리에서 톡 튀어 탁자로 내려앉는다.
+   * - "flash": 완벽 조리 — 하얀 빛이 잠깐 번진다.
+   * - "burst": 팁 — 주황 빛살이 작게 터진다.
+   * 모양 계산은 renderer가 하고, 여기서는 시작·만료만 simulationTimeMs로 관리한다.
+   */
+  spawnShape({ shape, x, y, atMs, durationMs = 560, color = 0xffffff, recipeId = null }) {
+    if (!["plate", "flash", "burst"].includes(shape)) return null;
+    const instanceId = `vfx:${this._nextInstanceId++}`;
+    this._active.push({ instanceId, kind: "shape", shape, color, recipeId, x, y, startedAtMs: atMs, durationMs });
     return instanceId;
   }
 
@@ -43,10 +57,24 @@ export class VfxSystem {
           kind: "text",
           text: entry.text,
           color: entry.color,
+          icon: entry.icon ?? null,
+          size: entry.size ?? null,
           x: entry.x,
           // 처음엔 빠르게, 끝으로 갈수록 천천히 떠오른다.
           y: entry.y - 22 * (1 - (1 - progress) ** 2),
           alpha: progress < 0.6 ? 1 : 1 - (progress - 0.6) / 0.4,
+        };
+      }
+      if (entry.kind === "shape") {
+        return {
+          instanceId: entry.instanceId,
+          kind: "shape",
+          shape: entry.shape,
+          color: entry.color,
+          recipeId: entry.recipeId,
+          x: entry.x,
+          y: entry.y,
+          progress: Math.min(1, elapsedMs / entry.durationMs),
         };
       }
       const frameIndex = Math.min(

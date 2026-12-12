@@ -1,5 +1,8 @@
 // Sets up a believable scene for store screenshots (tools/capture-store-screens.mjs).
-// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|hearth|incident|treasure|result|map|legacy>.
+// Reached with ?newGame=1&qa=store-showcase&scene=<board|service|serve|hearth|incident|treasure|result|map|legacy>.
+// serve is the service room plus one sale's presentation (plate, coin number, coins flying to the HUD,
+// tip burst, perfect flash and star); &juiceLead=<ms> plays it that long after the page reports ready
+// and &juiceEvery=<ms> repeats it, so a capture can land mid-effect. It is not in the store shot list.
 // incident and treasure take an optional &pick=<incidentId> or &pick=<cardId>,<cardId>,<cardId> to show other content.
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
@@ -88,6 +91,32 @@ async function fillRoom(root, app, target) {
   return seatedCount(app);
 }
 
+// Plays one sale's presentation at a seated guest's seat, without a real sale (no state changes).
+function scheduleShowcaseSale(root, app) {
+  const snapshot = app.store.getSnapshot();
+  const seatPoints = app.hub.mapDefinition?.navigation?.seatPoints ?? [];
+  const order = (snapshot.service?.orders ?? []).find((candidate) => candidate.state === "ACTIVE");
+  const guest = (snapshot.service?.guests ?? []).find((candidate) => candidate.guestId === order?.guestId);
+  const seat = seatPoints.find((point) => point.seatId === guest?.seatId);
+  if (!order || !seat) return null;
+  const params = new URL(root.defaultView.location.href).searchParams;
+  const lead = Number(params.get("juiceLead") ?? 0);
+  const every = Number(params.get("juiceEvery") ?? 0);
+  const play = () => {
+    app.presentSale({
+      guestId: order.guestId,
+      recipeId: order.recipeId,
+      priceG: 26,
+      cookJudgment: "SUCCESS",
+      reputationDelta: 2,
+      guestKind: "hurried",
+    }, app.simulationLoop?.clock.simulationTimeMs ?? 0, navigationPointToWorld(seat), seat.facing ?? null);
+    if (every > 0) root.defaultView.setTimeout(play, every);
+  };
+  root.defaultView.setTimeout(play, Math.max(0, lead));
+  return order.guestId;
+}
+
 async function setUpScene({ root, app, scene }) {
   if (scene === "legacy") {
     // Title screen as a returning player sees it: renown, next unlock and the perk picker.
@@ -169,14 +198,15 @@ async function setUpScene({ root, app, scene }) {
   await wait(root, 60);
   const serviceStarted = click(root, '[data-board-action="service-start"]');
   await wait(root, 60);
-  const dressedGuests = scene === "service" && serviceStarted ? dressShowcaseGuests(app) : 0;
+  const room = scene === "service" || scene === "serve";
+  const dressedGuests = room && serviceStarted ? dressShowcaseGuests(app) : 0;
   app.hub.closePanel({ returnFocus: false });
 
   // The camera follows the cook, so step into the dining room among the seats first; the
   // capture may fire before the wait below ends.
   // Stand just below the middle table of the top row so the wall, hearth and both table rows show.
   const seats = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).map(navigationPointToWorld);
-  if (scene === "service" && seats.length > 0) {
+  if (room && seats.length > 0) {
     const x = seats.reduce((sum, seat) => sum + seat.x, 0) / seats.length;
     const y = Math.min(...seats.map((seat) => seat.y)) + 32;
     app.hub.setPlayerPosition(x, y);
@@ -184,7 +214,7 @@ async function setUpScene({ root, app, scene }) {
   }
   // The software renderer used for captures runs the day slowly, so skip ahead half a second at a
   // time until several guests are seated at once, then give their arrival lines a moment.
-  const seatedGuests = scene === "service" ? await fillRoom(root, app, 4) : null;
+  const seatedGuests = room ? await fillRoom(root, app, 4) : null;
   // Let real guests walk in, sit and order.
   // Wait until a few guests have sat down and ordered (or give up after a minute).
   for (let waited = 0; waited < 60_000; waited += 500) {
@@ -196,8 +226,10 @@ async function setUpScene({ root, app, scene }) {
     app.hub.openPanel(stove);
     await wait(root, 60);
   }
+  const servedGuestId = scene === "serve" ? scheduleShowcaseSale(root, app) : null;
   return {
     scene,
+    servedGuestId,
     phase: app.store.runtimePhase,
     cashAfterBuying,
     menuConfirmed,
@@ -248,7 +280,7 @@ function pickedIds(root) {
   return value ? value.split(",").map((id) => id.trim()).filter(Boolean) : [];
 }
 
-function showRogueliteScene({ root, app, scene }) {
+async function showRogueliteScene({ root, app, scene }) {
   const snapshot = app.store.getSnapshot();
   const picks = pickedIds(root);
   if (scene === "map") {
@@ -284,5 +316,7 @@ function showRogueliteScene({ root, app, scene }) {
     nextStep: next ? { title: next.title, remaining: next.renown - renownTotal } : null,
     seedText: formatSeed(snapshot.campaign.masterSeed),
   });
+  // The rows tally in one by one; the store shot shows the finished screen (&tally=live does not wait).
+  if (new URL(root.defaultView.location.href).searchParams.get("tally") !== "live") await app.campaignResultOverlay.settled;
   return { scene, opened: true };
 }
