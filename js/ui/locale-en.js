@@ -789,7 +789,7 @@ export const EN_STRINGS = Object.freeze({
   "둘 중 하나를 골라요. 칩으로 얻는 것과 잃는 것을 비교하세요.": "Pick one of two. Compare what you gain and lose on the chips.",
   "오늘의 장부": "Today's ledger",
   "판매": "Sold",
-  "오늘 평판": "Reputation today",
+  "오늘 평판": "Reputation",
   "보유": "Owned",
   "세트 완성! {0}": "Set complete! {0}",
   "{0}점 더 모으면 {1}": "{0} more to unlock {1}",
