@@ -53,8 +53,8 @@ check("copies-leave-canonical-data-alone", () => {
   assert(applied.campaign.startDebtG === content.balance.campaign.startDebtG + 1_700, "시작 빚이 안 바뀌었습니다.");
   assert(applied.campaign.startCashG === content.balance.campaign.startCashG - 200, "시작 현금이 안 바뀌었습니다.");
   assert(applied.economy.fixedCostGrowthG === content.balance.economy.fixedCostGrowthG + 2, "고정비 증가가 안 바뀌었습니다.");
-  assert(applyChallengeToIngredients(content.ingredients, 1) === content.ingredients, "1단계에서 재료값이 바뀌었습니다.");
-  const pricey = applyChallengeToIngredients(content.ingredients, 2);
+  assert(applyChallengeToIngredients(content.ingredients, 2) === content.ingredients, "2단계에서 재료값이 바뀌었습니다.");
+  const pricey = applyChallengeToIngredients(content.ingredients, 3);
   for (const [index, ingredient] of content.ingredients.entries()) {
     assert(pricey[index].basePriceG === Math.max(1, Math.round(ingredient.basePriceG * 1.08)),
       `${ingredient.ingredientId} 가격이 ${pricey[index].basePriceG}G입니다.`);
@@ -104,8 +104,8 @@ check("progress-survives-storage-and-bad-data", () => {
 });
 
 check("result-note-names-next-rule", () => {
-  const note = challengeResultNote(victory, { level: 0, nextLevel: 1, nextRule: "시작 빚 +1500G", newlyUnlocked: 1 });
-  assert(note?.includes("새 단계가 열렸어요") && note.includes("시작 빚 +1500G"), `안내가 "${note}"입니다.`);
+  const note = challengeResultNote(victory, { level: 0, nextLevel: 1, nextRule: "시작 빚 +400G", newlyUnlocked: 1 });
+  assert(note?.includes("새 단계가 열렸어요") && note.includes("시작 빚 +400G"), `안내가 "${note}"입니다.`);
   assert(challengeResultNote(loss, { level: 0, nextLevel: null }) === null, "지고도 안내가 나옵니다.");
   assert(challengeResultNote(victory, { level: MAX_CHALLENGE_LEVEL, nextLevel: null })?.includes("마지막"), "마지막 단계 안내가 없습니다.");
   return note;
