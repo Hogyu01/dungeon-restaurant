@@ -199,3 +199,16 @@ Character scale (2) was measured at 7.2 percent (cook) and 6.6 percent (guests) 
 Average 4.03 to 4.16.
 
 Left for later: habit props are small at full-screen size and the cat-petting hand reads as a blob; the route plan can only be previewed by hovering, not pinned; combos come from themes, not simulation; at 1366x768 the HUD run section sits below the fold; the fast-forward state is subtle on slow renderers; the web preview keeps no saves between visits.
+
+### Round 10 result (2026-12-13, feat/quality-r1 after merging r10-juice, r10-reward and r10-curve)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 10 | 4 | 4.5 | Treasure chest drops, shakes and opens before the cards deal in one by one; picks are locked until every card lands; rarity rings and rays; a "획득!" moment before the icon flies to the HUD; elite rewards have their own "연회 전리품" look; end-of-run unlocks show as icon tiles |
+| 11 | 4 | 4.5 | Every profile and challenge level is inside its target band at 48 and 96 seeds (held-out half: one cell one seed over). Base debt 3800G, guild levy capped to plates 9 to 12 below L5, day 14 tells the player to repay at the guild board before service |
+| 12 | 4.5 | 4.5 | At 1366x768 the right panel compacts so the run section (sets and combos) shows without scrolling on prep days; 1080p unchanged |
+| 13 | 4 | 4.5 | Menu confirm stamps each row and the start button glows; dishes arc from the cook to the table; pickup squashes; fast-forward shows a blue frame and a "▶▶ ×4" badge; all respect reduced motion |
+
+Average 4.16 to 4.25.
+
+Left for later: several relics, cards, incidents and perks still borrow other entries' icons and the chest has no open frame (needs the owner's call on new art); the treasure overlay still scrolls at 1366x768; topTwo still dominates menu choice and single-dish or rotate menus are weak; players who don't repay on day 14's prep find the run much harder; the day close has no moment of its own.
