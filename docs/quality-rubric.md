@@ -240,3 +240,15 @@ Left for later: the crests are shields although their names say flag, apron and 
 Average recounted from the table: 4.22 before this round (the 4.25 above was a sum error), 4.31 after.
 
 Left for later: the storage-to-hearth link is an effect, not the cook carrying the ingredients; the HUD already shows the next day during the settlement; the full-price limit dropped from 3 to 2 plates per dish, which the craving balances; single and rotate menus stay weak; no sound for the sign flip or the coins.
+
+### Round 12 result (2026-12-13, feat/quality-r1 after merging r12-chars, r12-growth and r12-content)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 2 | 4 | 4.5 | Seated guests sink into the chair with the legs hidden; a squash when they stand; walk frames advance by distance so feet stop sliding; eating gestures; posture by guest kind; a 1px dark outline so characters read on the warm floor |
+| 4 | 4 | 4.5 | Day 1 starts shabby (cobwebs, dust); renown tiers (45/65/85, from peak reputation) add bunting, lamps and trophies; bought upgrades appear in the room with a pop-in, a name tag and a camera look; the result screen shows "이번 판의 식당" with a room snapshot and everything added |
+| 15 | 4 | 4.5 | 10 run seasons (none on the first run) change prices and which dishes pay; nine incident options now carry a next-day follow-up; market days put one ingredient at -25%; runs with different seeds are checked to play differently |
+
+Sum 70.5 over 16 pillars, average 4.41 (4.31 before).
+
+Left for later: season icons reuse each ingredient's existing icon; the upgrade reveal has no sound; character motion is still code-driven poses on the teammates' sprites, not new hand-drawn frames; sound (pillar 14) still needs the owner's listen.
