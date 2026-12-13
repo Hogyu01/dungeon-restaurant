@@ -6,6 +6,7 @@ import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
 import { SERVICE_RUSH } from "../js/domain/demand.js";
 import { LADDER_SEED_COUNT, LADDER_TARGETS, loadContent, runMatrix } from "./balance-sim.mjs";
 import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
+import { CRAVING_RULES, cravingSaleEffects, todayCravingRecipeId } from "../js/domain/guest-kinds.js";
 
 const results = [];
 function check(name, fn) {
@@ -34,7 +35,7 @@ check("repeat-sale-price-drops-after-variety-limit", () => {
   assert(reduced === Math.floor((70 * DIRECT_SERVICE_DEFAULTS.repeatSalePriceBp) / 10_000),
     `한도 뒤 판매 값이 ${reduced}G입니다.`);
   assert(reduced < 70, "한도 뒤 판매가 깎이지 않았습니다.");
-  return `4번째부터 70G → ${reduced}G`;
+  return `${limit + 1}번째부터 70G → ${reduced}G`;
 });
 
 check("variety-card-extends-full-price", () => {
@@ -65,6 +66,23 @@ check("quality-grade-adds-price", () => {
   const rareRepeat = calculateSalePriceG({ menuPriceG: 50, priorSameRecipeSalesToday: 3, dishQuality: 85 });
   assert(rareRepeat === 36, `희귀 요리 반복 판매 값이 ${rareRepeat}G입니다.`);
   return `일반 50G, 고급 55G, 희귀 60G`;
+});
+
+check("today-craving-is-stable-and-visible-rule", () => {
+  const recipeIds = content.recipes.map((recipe) => recipe.recipeId);
+  assert(todayCravingRecipeId({ campaignId: "c", day: 1, recipeIds }) === null, "1일차에는 입맛이 없어야 합니다.");
+  assert(todayCravingRecipeId({ campaignId: "c", day: 5, recipeIds: [] }) === null, "열린 요리가 없으면 입맛도 없어야 합니다.");
+  const picked = todayCravingRecipeId({ campaignId: "c", day: 5, recipeIds });
+  assert(picked === todayCravingRecipeId({ campaignId: "c", day: 5, recipeIds: [...recipeIds].reverse() }),
+    "열린 요리 순서에 따라 입맛이 달라집니다.");
+  const days = new Set(Array.from({ length: 13 }, (_unused, index) =>
+    todayCravingRecipeId({ campaignId: "c", day: index + 2, recipeIds })));
+  assert(days.size >= 3, `13일 동안 입맛이 ${days.size}가지뿐입니다.`);
+  const hit = cravingSaleEffects(picked, picked);
+  const miss = cravingSaleEffects(picked, recipeIds.find((id) => id !== picked));
+  assert(hit.salePriceBonusBp === CRAVING_RULES.priceBonusBp && hit.varietyLimitBonus === CRAVING_RULES.varietyLimitBonus &&
+    miss.salePriceBonusBp === 0 && miss.varietyLimitBonus === 0, "입맛 판매 효과가 다릅니다.");
+  return `+${CRAVING_RULES.priceBonusBp / 100}% · 제값 +${CRAVING_RULES.varietyLimitBonus}, 13일 ${days.size}가지`;
 });
 
 const rows = runMatrix(content, { seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
@@ -136,6 +154,7 @@ check("rush-pressures-slow-hands-more", () => {
   return `러시 때문에 처음 하는 사람 ${signed(lossCasual)}, 잘하는 사람 ${signed(lossExpert)}`;
 });
 
+const ladderRowsByLevel = [];
 check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
   // 단계마다 가장 좋은 전략의 승률. 오를수록 내려가야 하고, 칸마다 목표 범위(LADDER_TARGETS) 안이어야 한다.
   // 24시드는 시드 하나가 4%p라 같은 규칙에서도 시드 묶음만 바꾸면 칸이 8%p씩 흔들렸다(1~24와 49~96 비교,
@@ -144,6 +163,7 @@ check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
   const best = [];
   for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
     const ladderRows = runMatrix(content, { seeds, overrides: challengeSimOverrides(content.balance, level) });
+    ladderRowsByLevel.push(ladderRows);
     const top = (skill) => Math.max(...ladderRows.filter((row) => row.skill === skill).map((row) => row.winRate));
     best.push({ casual: top("casual"), steady: top("steady"), expert: top("expert") });
   }
@@ -166,6 +186,33 @@ check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
   // 마지막 단계는 처음 하는 사람이 한 판도 못 깬다(여유 없이).
   assert(best[MAX_CHALLENGE_LEVEL].casual === 0, `마지막 단계를 처음 하는 사람이 ${pct(best[MAX_CHALLENGE_LEVEL].casual)} 깹니다.`);
   return best.map((entry, level) => `${level}단계 ${Math.round(entry.casual * 100)}/${Math.round(entry.steady * 100)}/${Math.round(entry.expert * 100)}%`).join(", ");
+});
+
+check("two-menu-styles-stay-competitive", () => {
+  // 슬레이 더 스파이어처럼 이기는 길이 하나가 아니어야 한다(r11). 단계·실력마다 가장 좋은 메뉴와 둘째로 좋은 메뉴의
+  // 승률 차이가 MENU_STYLE_GAP 이하여야 한다. 둘 다 거의 못 이기는 칸(최고 10% 미만)은 보지 않는다.
+  // 주력은 "마진 좋은 둘 고정"(topTwo)과 "제일 좋은 요리 + 오늘의 입맛"(craving)이다.
+  const MENU_STYLE_GAP = 0.2;
+  assert(ladderRowsByLevel.length === MAX_CHALLENGE_LEVEL + 1, "사다리 결과가 없습니다.");
+  let widest = 0;
+  const styles = new Set();
+  ladderRowsByLevel.forEach((ladderRows, level) => {
+    for (const skill of ["casual", "steady", "expert"]) {
+      const byMenu = new Map();
+      for (const row of ladderRows.filter((entry) => entry.skill === skill)) {
+        byMenu.set(row.menuStrategy, Math.max(byMenu.get(row.menuStrategy) ?? 0, row.winRate));
+      }
+      const ranked = [...byMenu.entries()].sort((a, b) => b[1] - a[1]);
+      if (ranked[0][1] < 0.1) continue;
+      styles.add(ranked[0][0]);
+      const gap = ranked[0][1] - ranked[1][1];
+      widest = Math.max(widest, gap);
+      assert(gap <= MENU_STYLE_GAP + 1e-9,
+        `${level}단계 ${skill}: ${ranked[0][0]} ${Math.round(ranked[0][1] * 100)}%, 둘째 ${ranked[1][0]} ${Math.round(ranked[1][1] * 100)}%`);
+    }
+  });
+  assert(styles.size >= 2, `가장 좋은 메뉴가 늘 ${[...styles].join(", ")}입니다.`);
+  return `가장 큰 차이 ${Math.round(widest * 100)}%p, 1위 메뉴 ${[...styles].join("/")}`;
 });
 
 const passed = results.filter((result) => result.ok).length;

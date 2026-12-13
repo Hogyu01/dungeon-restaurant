@@ -84,6 +84,8 @@ const shots = [
   { name: "qa-pass", query: "newGame=1&qa=store-showcase&scene=storage&station=counter", waitMs: 30000, qaOnly: true },
   { name: "qa-menu-confirm", query: "newGame=1&qa=store-showcase&scene=menu&freezeFx=300", waitMs: 30000, qaOnly: true },
   { name: "qa-menu-confirmed", query: "newGame=1&qa=store-showcase&scene=menu&freezeFx=900", waitMs: 30000, qaOnly: true },
+  // r11: 14일차 아침 빚이 남은 채 메뉴를 확정했을 때 영업 시작 앞의 마지막 상환 안내.
+  { name: "qa-menu-last-day", query: "newGame=1&qa=store-showcase&scene=menu&lastDay=1&freezeFx=900", waitMs: 30000, qaOnly: true },
   { name: "qa-serve-arc", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&juiceLead=0&juiceEvery=400&arcHold=6", waitMs: 150000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },

@@ -492,7 +492,8 @@ await check("incident-options-are-close-calls", () => {
     let total = 0;
     let count = 0;
     for (const seed of seeds) {
-      for (const menuStrategy of ["topTwo", "rotate"]) {
+      // 두 주력 메뉴(마진 좋은 둘 고정, 제일 좋은 요리 + 오늘의 입맛)로 잰다(r11, docs/roguelite-plan.md 15절).
+      for (const menuStrategy of ["topTwo", "craving"]) {
         const run = simulateCampaign({ content, skill: SKILL_PROFILES[skill], menuStrategy, cardPriority: "greedyGuests", seed, overrides });
         total += run.finalCashG - run.finalDebtG;
         count += 1;

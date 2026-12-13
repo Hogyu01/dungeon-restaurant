@@ -93,13 +93,14 @@ await check("effects-apply", "카드 효과가 손님 인내심과 판매 평판
     upgradePatienceBonusMs: effects.patienceBonusMs,
   });
   assert(patience === ORDER_PATIENCE_LIMITS.baseMs + 5_000, `인내심이 ${patience}ms입니다.`);
+  // 기본 한도 2 + 카드 1 = 3번째 접시까지 평판이 오른다.
   const fourth = calculateSaleReputationDelta({
-    priorSameRecipeSalesToday: 3,
+    priorSameRecipeSalesToday: 2,
     cookJudgment: COOK_JUDGMENT.SUCCESS,
     upgradeEffects: effects,
   });
   const fifth = calculateSaleReputationDelta({
-    priorSameRecipeSalesToday: 4,
+    priorSameRecipeSalesToday: 3,
     cookJudgment: COOK_JUDGMENT.SUCCESS,
     upgradeEffects: effects,
   });

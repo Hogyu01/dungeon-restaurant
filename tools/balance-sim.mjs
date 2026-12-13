@@ -34,8 +34,10 @@ import {
   GUEST_KIND,
   GUEST_PARTY_RULES,
   guestKindRules,
+  cravingSaleEffects,
   guestKindSaleAdjustment,
   planGuestParties,
+  todayCravingRecipeId,
 } from "../js/domain/guest-kinds.js";
 import { COMFORT_PATIENCE_MS_PER_POINT, DECOR_CATALOG } from "../js/domain/tavern-decor.js";
 
@@ -74,12 +76,23 @@ export const LADDER_TARGETS = Object.freeze({
   expert: [[90, 100], [90, 100], [90, 100], [90, 100], [75, 100], [50, 80]],
 });
 
-// 메뉴 전략.
+// 메뉴 전략. pick(unlocked, { cravingId })의 cravingId는 오늘의 입맛(guest-kinds.js, 준비 단계에 보인다).
+// craving: 마진 제일 좋은 요리 + 오늘의 입맛 요리(입맛이 그 요리면 둘째 요리). 날마다 둘째 자리가 바뀐다.
 export const MENU_STRATEGIES = Object.freeze({
   single: { label: "마진 제일 좋은 요리 하나만", pick: (unlocked) => [bestMargin(unlocked)] },
   rotate: { label: "열린 요리 전부 돌리기", pick: (unlocked) => unlocked },
-  topTwo: { label: "마진 좋은 요리 둘", pick: (unlocked) => [...unlocked].sort((a, b) => b.marginG - a.marginG).slice(0, 2) },
+  topTwo: { label: "마진 좋은 요리 둘", pick: (unlocked) => byMargin(unlocked).slice(0, 2) },
+  craving: { label: "제일 좋은 요리 + 오늘의 입맛", pick: (unlocked, { cravingId = null } = {}) => {
+    const sorted = byMargin(unlocked);
+    const craving = sorted.find((dish) => dish.recipeId === cravingId);
+    if (!craving || craving === sorted[0]) return sorted.slice(0, 2);
+    return [sorted[0], craving];
+  } },
 });
+
+function byMargin(unlocked) {
+  return [...unlocked].sort((a, b) => b.marginG - a.marginG);
+}
 
 function bestMargin(unlocked) {
   return [...unlocked].sort((a, b) => b.marginG - a.marginG)[0];
@@ -303,6 +316,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   let catchUpDays = 0;
   const challengeSale = overrides.challengeSale ?? NO_CHALLENGE_SALE_RULES;
   const finalRepay = overrides.finalRepay ?? "allIn";
+  const craving = roguelite && overrides.craving !== false;
 
   for (let day = 1; day <= days; day += 1) {
     let routeType = null;
@@ -327,7 +341,10 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       if (relicOffers.length > 0 && overrides.relicChoice === "value") {
         // 비교용: 유물을 고정 순서 대신 남은 날 동안의 값어치를 실제 규칙 함수로 어림해서 고른다.
         const plannedRoute = route ? plannedRoutePicks(route, routePicks, day, days, routeScores) : routePicks;
-        const provisionalMenu = MENU_STRATEGIES[menuStrategy].pick(dishes.filter((dish) => reputation >= dish.threshold));
+        const provisionalUnlocked = dishes.filter((dish) => reputation >= dish.threshold);
+        const provisionalMenu = MENU_STRATEGIES[menuStrategy].pick(provisionalUnlocked, {
+          cravingId: craving ? todayCravingRecipeId({ campaignId, day, recipeIds: provisionalUnlocked.map((dish) => dish.recipeId) }) : null,
+        });
         const context = { record, picks, incidents, routePicks: plannedRoute, day, days, menu: provisionalMenu, skill, reputation, debtG,
           durationMs: balance.service.durationMs };
         const values = estimateCardValues(relicOffers, context);
@@ -375,7 +392,9 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         sum + priceOf.get(requirement.ingredientId) * requirement.quantity * (10_000 + bps[index]) / 10_000, 0);
       return { ...dish, costG: Math.max(1, Math.round(costG)) };
     });
-    const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked);
+    // 오늘의 입맛: 열린 요리 중 하나(준비 단계에 보인다). overrides.craving === false면 없다(전후 비교용).
+    const cravingId = craving ? todayCravingRecipeId({ campaignId, day, recipeIds: unlocked.map((dish) => dish.recipeId) }) : null;
+    const menu = MENU_STRATEGIES[menuStrategy].pick(unlocked, { cravingId });
     const eventDelta = overrides.eventGuestDelta ?? 0;
     const guests = calculateScheduledGuestCount(eventDelta + calculateReputationGuestBonus(reputation) + effects.guests);
     if (decorPolicy === "buy") {
@@ -454,8 +473,9 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       if (roll < skill.failureRate) continue; // 태운 요리: 재료만 날림
       const judgment = roll < skill.failureRate + perfectRate ? COOK_JUDGMENT.SUCCESS : COOK_JUDGMENT.NORMAL;
       const prior = soldByRecipe.get(dish.recipeId) ?? 0;
+      const cravingEffects = cravingSaleEffects(cravingId, dish.recipeId);
       // 판매 조건(재료 맛, 요리별 첫 접시, 하루 몇 번째 접시, 판정, 빚·연체)이 붙은 카드·유물은 접시마다 다시 본다.
-      const saleEffects = roguelite ? evaluator.sale({
+      const runSaleEffects = roguelite ? evaluator.sale({
         recipe: { ingredientRequirements: dish.requirements },
         priorSameRecipeSalesToday: prior,
         saleIndexToday: served,
@@ -465,6 +485,9 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
         catchUpActive: catchUp.active,
         guildLevied: challengeSaleAdjustment(challengeSale, { saleIndexToday: served, perfect: false }).levyBp < 0,
       }) : upgradeEffects;
+      const saleEffects = cravingEffects.craving
+        ? { ...runSaleEffects, varietyLimitBonus: (runSaleEffects.varietyLimitBonus ?? 0) + cravingEffects.varietyLimitBonus }
+        : runSaleEffects;
       // 단골은 기억하는 요리(가장 잘 낸 요리)를 시키므로 받은 요리가 곧 좋아하는 요리라고 본다.
       const guestAdjustment = guestKindSaleAdjustment({
         plan: kind === GUEST_KIND.REGULAR ? { guestKind: kind, favoriteRecipeId: dish.recipeId } : { guestKind: kind },
@@ -474,7 +497,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       // 게임(direct-service.js saleRuleBreakdown)처럼 동네 인심 값과 도전 판매 규칙(길드 몫, 까다로운 손님)을 더한다.
       const ruleBp = catchUpSalePriceBonusBp(catchUp, served) +
         challengeSaleAdjustment(challengeSale, { saleIndexToday: served, perfect: judgment === COOK_JUDGMENT.SUCCESS }).totalBp;
-      const extraBp = ruleBp + guestAdjustment.salePriceBonusBp;
+      const extraBp = ruleBp + guestAdjustment.salePriceBonusBp + cravingEffects.salePriceBonusBp;
       reputationDelta += Math.max(0, calculateSaleReputationDelta({
         priorSameRecipeSalesToday: prior,
         cookJudgment: judgment,

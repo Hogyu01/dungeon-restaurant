@@ -57,7 +57,7 @@ check("modifiers-accumulate", () => {
   assert(challengeModifiers(1).guildLevyFromPlate === 9 && challengeModifiers(0).guildLevyFromPlate === null, "길드 몫 시작 접시가 다릅니다.");
   assert(challengeModifiers(1).guildLevyToPlate === 12 && challengeModifiers(4).guildLevyToPlate === 12 &&
     challengeModifiers(0).guildLevyToPlate === null, "길드 몫 끝 접시가 다릅니다(5단계에서만 끝이 없어져야 합니다).");
-  assert(challengeModifiers(1).nonPerfectPriceDeltaBp === -800 && challengeModifiers(3).nonPerfectPriceDeltaBp === -2_300,
+  assert(challengeModifiers(1).nonPerfectPriceDeltaBp === -600 && challengeModifiers(3).nonPerfectPriceDeltaBp === -2_300,
     "까다로운 손님 값이 누적되지 않았습니다.");
   assert(challengeRules(3).length === 3 && challengeRules(0).length === 0, "규칙 문구 개수가 다릅니다.");
   assert(challengeModifiers(99).startDebtDeltaG === top.startDebtDeltaG, "범위 밖 단계를 막지 않았습니다.");
@@ -86,7 +86,7 @@ check("challenge-sale-rules", () => {
   assert(challengeSaleAdjustment(l1, { saleIndexToday: 8, perfect: true }).levyBp === -6_000, "9번째 접시에 길드 몫이 없습니다.");
   assert(challengeSaleAdjustment(l1, { saleIndexToday: 11, perfect: true }).levyBp === -6_000, "12번째 접시에 길드 몫이 없습니다.");
   assert(challengeSaleAdjustment(l1, { saleIndexToday: 12, perfect: true }).levyBp === 0, "13번째 접시에도 길드 몫이 붙었습니다.");
-  assert(challengeSaleAdjustment(l1, { saleIndexToday: 0, perfect: false }).pickyBp === -800, "1단계 까다로운 손님 값이 다릅니다.");
+  assert(challengeSaleAdjustment(l1, { saleIndexToday: 0, perfect: false }).pickyBp === -600, "1단계 까다로운 손님 값이 다릅니다.");
   assert(isValidChallengeSaleRules(l1) && !isValidChallengeSaleRules({ ...l1, guildLevyToPlate: 8 }),
     "길드 몫 끝 접시 검사가 다릅니다.");
   const top = challengeSaleRules(MAX_CHALLENGE_LEVEL);
