@@ -402,7 +402,7 @@ async function setUpScene({ root, app, scene }) {
   const serviceStarted = click(root, '[data-board-action="service-start"]');
   await wait(root, 60);
   const room = scene === "service" || scene === "serve" || scene === "hearth";
-  const lively = serviceStarted && ((scene === "service" && searchParam(root, "failFx") === null) || scene === "upgraded");
+  const lively = serviceStarted && ((scene === "service" && searchParam(root, "failFx") === null && searchParam(root, "flow") === null) || scene === "upgraded");
   const dressedGuests = (room || lively) && serviceStarted ? dressShowcaseGuests(app) : 0;
   const bunchedIds = lively ? bunchShowcaseArrivals(app) : [];
   const bunchedGuests = bunchedIds.length;

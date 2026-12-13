@@ -183,3 +183,19 @@ Left for later: casual L2 at 4 percent and expert L3 at 88 percent (one seed sho
 Average 3.97 to 4.03.
 
 Left for later: new entries reuse old icons (dragon sighting, trophy wall, crests first); at 1366x768 the station panel covers the order list and the ledger row overlaps its own text; the lasting-effect chip "판 내내 제값 한도 +1" wraps; L0 casual and L2 steady one game above target.
+
+### Round 9 result (2026-12-13, feat/quality-r1 after merging r9-run, r9-flow and r9-guests)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 6 | 4 | 4.5 | Seated guests keep habits by kind (critic's notebook, party toast, pocket watch, regular's mug, plain guests glance at the fire or new decor); regulars greet the cook by name; the cat visits relaxed guests. Service shots now show a full room (showcase only) |
+| 7 | 4 | 4.5 | Hovering a stop highlights the road to it, says how many days ahead it is and which stop to take today, and shows the most of each stop type left |
+| 8 | 4 | 4.5 | Combos are named on pick cards, in the HUD and relic tooltips, and in an end-of-run deck panel; pairs on map-day triggers need a shared stop type, so no false combos |
+| 12 | 4.5 | 4.5 | 1366x768: station panels stay inside the room and no longer cover the order list; the ledger stacks its rows; lasting-effect chips fit on one line under a "판 내내" label |
+| 16 | 4 | 4.5 | Fast-forward through quiet gaps (4x, back to 1x when a guest walks in) and a "문 닫고 정산" button once the day is sold out or every guest has been; the day loop checks the real service state before closing |
+
+Character scale (2) was measured at 7.2 percent (cook) and 6.6 percent (guests) of 1080p height and is now checked by a validator; no change in score.
+
+Average 4.03 to 4.16.
+
+Left for later: habit props are small at full-screen size and the cat-petting hand reads as a blob; the route plan can only be previewed by hovering, not pinned; combos come from themes, not simulation; at 1366x768 the HUD run section sits below the fold; the fast-forward state is subtle on slow renderers; the web preview keeps no saves between visits.
