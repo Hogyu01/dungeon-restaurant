@@ -5,7 +5,7 @@ import { resolveDirectionRow } from "./sprite-animator.js";
 import { RECIPE_TEXTURE_PATH, resolveCarriedDishTexturePath } from "./carried-overlay.js";
 import { GUEST_BADGE_PIXEL, GUEST_BADGE_SIZE, guestBadgeFor, guestTintFor } from "./guest-badges.js";
 import { StationFx } from "./station-fx.js";
-import { RoomAmbience } from "./ambience.js";
+import { drawContactShadow, RoomAmbience } from "./ambience.js";
 import { DAYLIGHT, sampleDaylight } from "./daylight.js";
 import {
   CharacterMotionFx, GUEST_STRIDE_PX, LOOK_AROUND_TICKS, OUTLINE_ALPHA, OUTLINE_OFFSETS, PLAYER_STRIDE_PX,
@@ -144,6 +144,19 @@ const SPEECH_PENDING_TICKS = 150;
 const SPEECH_WAIT_LONG_RATIO = 0.35;
 // 조명판(lightmap)은 월드의 1/4 해상도로 그려 부드럽게 늘린다.
 const LIGHTMAP_DOWNSCALE = 4;
+/*
+ * r13-light 접지 그림자 크기(그림마다 [가로 반지름, 세로 반지름] px). 그림 바닥 너비보다 2px쯤 넓게 잡아
+ * 옆으로도 살짝 비어져 나오게 한다. 벽에 붙은 것(벽난로·책장·게시판)은 납작하게 둔다.
+ */
+// r13-light: 빛을 받는 캐릭터의 물듦 세기(빛 밝기 합에 곱하는 값과 상한).
+const WARMTH_GAIN = 0.8;
+const WARMTH_MAX = 0.28;
+const PROP_SHADOW = Object.freeze({
+  barrel: [12, 3.6], crate: [13, 3.4], sack: [11, 3.2], plant: [10, 3.2], fern: [12, 3.2], firewood: [12, 3.2],
+  barrelTable: [16, 4.4], stool: [9, 3], chair: [10, 3.2], barCounter: [49, 5.5], kegRack: [32, 4.5],
+  chalkboard: [11, 2.6], noticeBoard: [12, 2.6], shieldSwords: [11, 2.6], bookshelf: [16, 3.6], fireplace: [32, 4.5],
+  standingLantern: [6, 2.2], armchair: [13, 3.6], benchCushion: [30, 4], chairCushion: [10, 3.2], stoolCushion: [9, 3],
+});
 const COIN_TICKS = 46;
 const COIN_COUNT = 5;
 // 요리를 받은 손님이 한 번 꾹 눌렸다 튀어 오르는 길이(화면 프레임).
@@ -584,8 +597,11 @@ export class PixiWorldRenderer {
         this._zoneMarkerSprites.push(marker);
         if (object.kind === "STOVE") stoveMarker = marker;
       }
+      // r13-light: 탁자·설비 밑 접지 그림자. 그림 바닥(약 y+8.6)보다 조금 위에 두어 아래·옆으로만 비어져 나온다.
+      tableShadows.push(object.kind === "TABLE"
+        ? { x: sprite.x, y: sprite.y + 8, rx: 28, ry: 7, alpha: 0.66 }
+        : { x: sprite.x, y: sprite.y + 8, rx: 26, ry: 6, alpha: 0.62 });
       if (object.kind === "TABLE") {
-        tableShadows.push({ x: sprite.x, y: sprite.y + 9, rx: 25, ry: 6.5, alpha: 0.2 });
         const dressing = TABLE_DRESSING[object.objectId] ?? { items: [], candle: true };
         this._dressTable(object, dressing.items ?? []);
         // 테이블 그림에 촛불이 이미 그려져 있으므로 촛불 그림은 더하지 않고 그 자리에 빛만 둔다.
@@ -634,16 +650,16 @@ export class PixiWorldRenderer {
       ? this._lights.filter((light) => light.pulse).sort((a, b) =>
         Math.hypot(a.sprite.x - hearth.x, a.sprite.y - hearth.y) - Math.hypot(b.sprite.x - hearth.x, b.sprite.y - hearth.y))[0] ?? null
       : null;
-    const PROP_SHADOW = { barrel: [11, 3.4], crate: [12, 3.2], sack: [10, 3], plant: [9, 3], fern: [11, 3], firewood: [11, 3] };
     const furniture = [...tableShadows];
     for (const item of DECOR.floor) {
       const size = PROP_SHADOW[item.art];
       if (!size || item.flat) continue;
       furniture.push({ x: item.x * TILE_SIZE + 16, y: item.y * TILE_SIZE + TILE_SIZE - 1, rx: size[0], ry: size[1] });
     }
-    const SOLID_SHADOW = { ...PROP_SHADOW, barrelTable: [17, 4.5], stool: [8, 2.6], chair: [9, 2.8], barCounter: [46, 5], kegRack: [30, 4] };
     for (const item of DECOR.solid ?? []) {
-      const size = SOLID_SHADOW[item.art];
+      // 감출 수 있는 가구(id)는 가구와 함께 사라지도록 _placeSolid가 따로 그린다.
+      if (item.id) continue;
+      const size = PROP_SHADOW[item.art];
       if (!size) continue;
       furniture.push({ x: item.x * TILE_SIZE, y: item.footY * TILE_SIZE - 1, rx: size[0], ry: size[1] });
     }
@@ -914,6 +930,31 @@ export class PixiWorldRenderer {
             dot(sx + 1, sy + 1, 2, 1, 0x5a4020, 0.5);
           }
           break;
+        // r13-light: 주방 돌바닥의 생활 흔적 — 엎지른 밀가루와 물 빠지는 쇠 거름망.
+        case "flour":
+          graphics.ellipse(cx, cy, 8, 3).fill({ color: 0xf4ead2, alpha: 0.22 });
+          for (let n = 0; n < 7; n += 1) dot(cx + (r(n) - 0.5) * 18, cy + (r(n + 9) - 0.5) * 7, r(n + 20) > 0.6 ? 2 : 1, 1, 0xfff6e0, 0.6);
+          break;
+        case "hatch":
+          // 지하 저장고 뚜껑: 테두리 쇠띠, 판자 넷, 쇠 고리. 밟고 지나가는 바닥 그림이다.
+          dot(cx - 12, cy - 8, 24, 16, 0x1c120c, 0.9);
+          dot(cx - 11, cy - 7, 22, 14, 0x6e4a2c, 1);
+          for (let n = 0; n < 4; n += 1) {
+            dot(cx - 11 + n * 5.5, cy - 7, 1, 14, 0x3a2416, 0.8);
+            dot(cx - 10 + n * 5.5, cy - 7, 3, 1, 0x8e6440, 0.9);
+          }
+          dot(cx - 11, cy - 4, 22, 2, 0x4a4038, 1);
+          dot(cx - 11, cy + 3, 22, 2, 0x4a4038, 1);
+          dot(cx - 11, cy - 4, 22, 1, 0x7a6a5a, 0.9);
+          dot(cx - 11, cy + 3, 22, 1, 0x7a6a5a, 0.9);
+          graphics.circle(cx + 6, cy, 2.5).stroke({ width: 1, color: 0x9a8a78, alpha: 0.95 });
+          break;
+        case "drain":
+          dot(cx - 6, cy - 4, 12, 8, 0x1c120c, 0.8);
+          dot(cx - 5, cy - 3, 10, 6, 0x4a4038, 1);
+          for (let n = 0; n < 4; n += 1) dot(cx - 4 + n * 3, cy - 2, 1, 4, 0x140c08, 0.9);
+          dot(cx - 5, cy - 3, 10, 1, 0x7a6a5a, 0.9);
+          break;
         default:
           break;
       }
@@ -1019,8 +1060,15 @@ export class PixiWorldRenderer {
       this._buildRug(texture, x, y, rug.width * TILE_SIZE, rug.height * TILE_SIZE, rug.tint);
       if (rug.id) this._hideableProps.set(rug.id, this._propSprites.at(-1));
     }
+    // r13-light: 손님 의자 밑 접지 그림자. 의자와 같은 층(tileBelow)에서 의자보다 먼저 깔아 의자 다리를 덮지 않는다.
+    const seatShadows = new PIXI.Graphics();
+    seatShadows.label = "seat-shadows";
+    this._containers.tileBelow.addChild(seatShadows);
+    this._propSprites.push(seatShadows);
     for (const seat of mapDefinition.navigation?.seatPoints ?? []) {
       const art = seatArtFor(TABLE_DRESSING[seat.tableId], seat.seatId);
+      const [srx, sry] = PROP_SHADOW[art] ?? PROP_SHADOW.chair;
+      drawContactShadow(seatShadows, seat.tileX * TILE_SIZE + 16, seat.tileY * TILE_SIZE + TILE_SIZE + (art === "stool" ? -3 : 0), srx, sry, 0.6);
       const texture = this._textures.get(ART_PATH[art]);
       if (!texture) continue;
       const chair = new PIXI.Sprite(texture);
@@ -1115,7 +1163,18 @@ export class PixiWorldRenderer {
     if (item.flipX) sprite.scale.x = -1;
     this._containers.entity.addChild(sprite);
     this._propSprites.push(sprite);
-    if (item.id) this._hideableProps.set(item.id, sprite);
+    if (item.id) {
+      this._hideableProps.set(item.id, sprite);
+      // r13-light: 감출 수 있는 가구의 접지 그림자는 따로 두어 가구와 함께 숨는다(_syncHidden).
+      const size = PROP_SHADOW[item.art];
+      if (size) {
+        const shadow = new PIXI.Graphics();
+        drawContactShadow(shadow, sprite.x, sprite.y - 1, size[0], size[1], 0.6);
+        this._containers.shadow.addChild(shadow);
+        this._propSprites.push(shadow);
+        sprite._contactShadow = shadow;
+      }
+    }
     // 상자 탁자 위 촛불(candle.png). 빛은 DECOR.lights에 따로 있다.
     const candleTexture = item.candle ? this._textures.get(ART_PATH.candle) : null;
     if (candleTexture) {
@@ -1343,7 +1402,7 @@ export class PixiWorldRenderer {
     pool.blendMode = "add";
     const poolStrength = Math.min(1, strength * 1.5);
     pool.alpha = poolStrength;
-    this._lights.push({ sprite, pool, strength: strength * 0.7, poolStrength, pulse: Boolean(pulse), window: Boolean(window), fill: Boolean(fill), phase: (x * 7.1 + y * 3.3) % (Math.PI * 2) });
+    this._lights.push({ sprite, pool, strength: strength * 0.7, poolStrength, poolSize: pool.width, glowSize: sprite.width, pulse: Boolean(pulse), window: Boolean(window), fill: Boolean(fill), phase: (x * 7.1 + y * 3.3) % (Math.PI * 2) });
   }
 
   /**
@@ -1390,7 +1449,17 @@ export class PixiWorldRenderer {
     const t = this._renderTick / 60;
     const day = this._daylightState;
     for (const light of this._lights) {
-      const wobble = Math.sin(t * 7.3 + light.phase) * 0.06 + Math.sin(t * 13.1 + light.phase * 2) * 0.04;
+      // r13-light: 조리 중인 화로(boost > 1)는 불길이 세져 더 빠르고 크게 일렁이고, 빛 웅덩이도 넓어진다.
+      const heat = Math.max(0, (light.boost ?? 1) - 1);
+      const wobble = (Math.sin(t * 7.3 + light.phase) * 0.06 + Math.sin(t * 13.1 + light.phase * 2) * 0.04) * (1 + heat * 1.6)
+        + (heat > 0 ? Math.sin(t * 19.7 + light.phase) * 0.05 * heat : 0);
+      if (light.poolSize && (heat > 0 || light.pool.width !== light.poolSize)) {
+        const grow = 1 + heat * 0.3;
+        light.pool.width = light.poolSize * grow;
+        light.pool.height = light.poolSize * grow;
+        light.sprite.width = light.glowSize * (1 + heat * 0.2);
+        light.sprite.height = light.glowSize * (1 + heat * 0.2);
+      }
       // 화로 불빛은 느리게 숨 쉬듯 크게 밝아졌다 어두워진다.
       const breath = light.pulse ? Math.sin(t * 2.1 + light.phase) * 0.16 + Math.sin(t * 5.3) * 0.05 : 0;
       // boost: 조리 중인 화로처럼 잠시 더 밝아지는 빛(station-fx.js가 정한다).
@@ -1424,6 +1493,8 @@ export class PixiWorldRenderer {
     if (!sprite) return;
     for (const outline of this._outlineSprites.get(key) ?? []) outline.destroy();
     this._outlineSprites.delete(key);
+    this._warmSprites?.get(key)?.destroy();
+    this._warmSprites?.delete(key);
     sprite.texture?.destroy(false);
     sprite.destroy();
     this._entitySprites.delete(key);
@@ -1460,6 +1531,63 @@ export class PixiWorldRenderer {
       outline.visible = sprite.visible;
       outline._sortY = sortY;
     }
+    this._syncCharacterWarmth(key, sprite);
+  }
+
+  /*
+   * r13-light 빛을 받는 캐릭터: 촛불·등불·횃불·벽난로·화로 가까이, 또는 바닥의 창빛 속을 지나면 몸이 그 빛 색으로
+   * 물든다. 같은 그림을 빛 색으로 칠해 더하기로 한 장 얹는다(그림 파일 없음). 빛의 지금 밝기(일렁임·하루의 빛·
+   * 조리 중 화로 boost가 이미 들어간 sprite.alpha)를 그대로 읽어, 불이 일렁이면 얼굴빛도 일렁이고 화로가
+   * 세지면 요리사가 더 붉게 빛난다. 캐릭터 하나에 빛 수(약 30)만큼 거리 계산뿐이라 프레임 부담이 거의 없다.
+   */
+  _syncCharacterWarmth(key, sprite) {
+    if (!this._warmSprites) this._warmSprites = new Map();
+    let warm = this._warmSprites.get(key);
+    if (!warm) {
+      warm = new PIXI.Sprite(sprite.texture);
+      warm.label = `${key}:warm`;
+      warm.blendMode = "add";
+      this._containers.entity.addChild(warm);
+      this._warmSprites.set(key, warm);
+    }
+    const cx = sprite.x;
+    const cy = (sprite._sortY ?? sprite.y) - 16;
+    let total = 0;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    const add = (x, y, range, color, strength) => {
+      if (!(strength > 0.005) || !(range > 0)) return;
+      const dx = x - cx;
+      const dy = y - cy;
+      if (Math.abs(dx) > range || Math.abs(dy) > range) return;
+      const near = 1 - Math.hypot(dx, dy) / range;
+      if (near <= 0) return;
+      const k = near * Math.sqrt(near) * strength;
+      total += k;
+      r += ((color >> 16) & 0xff) * k;
+      g += ((color >> 8) & 0xff) * k;
+      b += (color & 0xff) * k;
+    };
+    for (const light of this._lights) {
+      if (light.window || light.fill || light.sprite.destroyed) continue;
+      add(light.sprite.x, light.sprite.y, light.sprite.width * 0.45, light.sprite.tint, light.sprite.alpha);
+    }
+    for (const patch of this._ambience?.sunPatches() ?? []) add(patch.x, patch.y, 44, patch.color, patch.strength);
+    const visible = sprite.visible && total > 0.01;
+    warm.visible = visible;
+    if (!visible) return;
+    if (warm.texture !== sprite.texture) warm.texture = sprite.texture;
+    warm.anchor.copyFrom(sprite.anchor);
+    warm.scale.copyFrom(sprite.scale);
+    warm.skew.copyFrom(sprite.skew);
+    warm.rotation = sprite.rotation;
+    warm.x = sprite.x;
+    warm.y = sprite.y;
+    warm.tint = (Math.round(r / total) << 16) | (Math.round(g / total) << 8) | Math.round(b / total);
+    warm.alpha = sprite.alpha * Math.min(WARMTH_MAX, total * WARMTH_GAIN);
+    // 캐릭터 바로 앞(같은 발 y, 이름순으로 뒤)에 그린다.
+    warm._sortY = sprite._sortY ?? sprite.y;
   }
 
   /** 의자 앉는 면 높이(px): 의자 그림 아래 끝(anchor 1)에서 그림 높이만큼 올라가 SEAT_TOP_TEXEL 줄을 더한다. */
@@ -1591,7 +1719,7 @@ export class PixiWorldRenderer {
       this._applyGuestSquash(sprite, guest, life);
       sprite.tint = guestTintFor(guest.guestId);
       this._syncCharacterOutline(key, sprite);
-      this._motionFx.shadow(guest.x + pose.dx, guest.y, { lift: Math.max(0, pose.lift), width: guest.seated ? 8 : 9 });
+      this._motionFx.shadow(guest.x + pose.dx, guest.y, { lift: Math.max(0, pose.lift), width: guest.seated ? 8 : 9, alpha: guest.seated ? 0.42 : 0.7 });
       this._syncGuestEmote(guest, life);
       this._syncGuestBadge(guest, life, pose);
       this._syncGuestSpeech(guest, life);
@@ -1609,6 +1737,9 @@ export class PixiWorldRenderer {
 
     this._stationFx?.sync(snapshot.stations ?? null, this._renderTick, this._calm);
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null, playerPose);
+    // r13-light: 고양이도 바닥에 앉아 보이게 발밑 그림자를 깐다(손님 곁으로 옮겨 가도 따라간다).
+    const catSprite = this._cat?.sprite;
+    if (catSprite && !catSprite.destroyed && catSprite.visible) this._motionFx.shadow(catSprite.x, catSprite.y - 2, { width: 8, alpha: 0.55 });
     this._motionFx.end();
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
     if (snapshot.growth) this._syncGrowth(snapshot.growth, { panelOpen: Boolean(snapshot.panelOpen), names: snapshot.growthNames ?? null, quiet: Boolean(snapshot.growthQuiet) });
@@ -2002,8 +2133,9 @@ export class PixiWorldRenderer {
       const catSprite = this._cat.sprite;
       pose.direction = catSprite.x < guest.x ? "LEFT" : "RIGHT";
       const toward = catSprite.x < guest.x ? -1 : 1;
-      this._guestProps.pet(catSprite.x - toward * 3, catSprite.y - 9, tick - visit.born,
-        { x: guest.x + toward * 7, y: catSprite.y - 11 });
+      // r13-light: 손은 앉은 고양이 머리(그림 가운데보다 1px 왼쪽, 바닥에서 15px 위) 위에 얹는다.
+      this._guestProps.pet(catSprite.x - Math.sign(catSprite.scale.x || 1), catSprite.y - 15, tick - visit.born,
+        { x: guest.x + toward * 7, y: catSprite.y - 17 });
       return "cat";
     }
     const reactAge = tick - (life.reactTick ?? -999);
@@ -2989,7 +3121,10 @@ export class PixiWorldRenderer {
       light.pool.destroy();
     }
     this._growthLights = [];
-    for (const sprite of this._hideableProps.values()) sprite.visible = true;
+    for (const sprite of this._hideableProps.values()) {
+      sprite.visible = true;
+      if (sprite._contactShadow && !sprite._contactShadow.destroyed) sprite._contactShadow.visible = true;
+    }
     for (const seat of this._seatSprites) {
       const texture = this._textures.get(ART_PATH[seat.art]);
       if (texture && !seat.sprite.destroyed) seat.sprite.texture = texture;
@@ -3050,12 +3185,24 @@ export class PixiWorldRenderer {
       }
     }
     for (const item of spec.wall ?? []) sprite(item.art, this._containers.tileBelow, item.x * TILE_SIZE, item.dy ?? 0, 0, 0);
+    // r13-light: 새로 들인 바닥 소품·가구도 접지 그림자를 깐다(성장 목록에 넣어 같이 치운다).
+    const growthShadow = (art, x, y) => {
+      const size = PROP_SHADOW[art];
+      if (!size) return;
+      const shadow = new PIXI.Graphics();
+      shadow.label = `growth-shadow.${art}`;
+      drawContactShadow(shadow, Math.round(x), Math.round(y) - 1, size[0], size[1], 0.6);
+      this._containers.shadow.addChild(shadow);
+      this._growthSprites.push(shadow);
+    };
     for (const item of spec.floor ?? []) {
       sprite(item.art, this._containers.above, item.x * TILE_SIZE + 16, item.y * TILE_SIZE + TILE_SIZE, 0.5, 1);
+      growthShadow(item.art, item.x * TILE_SIZE + 16, item.y * TILE_SIZE + TILE_SIZE);
     }
     for (const item of spec.overlays ?? []) sprite(item.art, this._containers.above, item.x, item.y, 0.5, 1);
     for (const item of spec.solid ?? []) {
       sprite(item.art, this._containers.entity, item.x * TILE_SIZE, item.footY * TILE_SIZE, 0.5, 1, { flipX: item.flipX });
+      growthShadow(item.art, item.x * TILE_SIZE, item.footY * TILE_SIZE);
     }
     // r12-growth: 탁자 위 소품(꽃병 등), 벽을 가로지르는 깃발·전구 줄, 굴뚝의 금별 현판.
     for (const extra of spec.items ?? []) {
@@ -3085,6 +3232,7 @@ export class PixiWorldRenderer {
     for (const id of spec.hides ?? []) {
       const hidden = this._hideableProps.get(id);
       if (hidden) hidden.visible = false;
+      if (hidden?._contactShadow && !hidden._contactShadow.destroyed) hidden._contactShadow.visible = false;
     }
     if (spec.seatArt) {
       for (const seat of this._seatSprites) {

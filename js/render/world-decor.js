@@ -129,7 +129,7 @@ export const SURFACE_TINT = Object.freeze({ wood: 0xddcbbb, stone: 0xffcfa2, wal
 /**
  * 손님·주인장이 거의 밟지 않는 바닥의 생활 흔적(타일 좌표, 표시 전용, PIXI Graphics). 길을 막지 않는다.
  * kind: crumbs 빵부스러기, straw 지푸라기, stain 엎지른 술 자국, shells 견과 껍질, coin 떨어진 동전,
- * peel 채소 껍질(주방). 넓은 빈 바닥에만 드문드문 둔다.
+ * peel 채소 껍질(주방), r13: flour 밀가루, drain 거름망, hatch 지하 저장고 뚜껑(주방). 넓은 빈 바닥에만 드문드문 둔다.
  */
 export const FLOOR_CLUTTER = Object.freeze([
   { kind: "straw", x: 14.2, y: 2.6 }, { kind: "shells", x: 17.6, y: 4.3 }, { kind: "stain", x: 23.4, y: 4.1 },
@@ -138,6 +138,9 @@ export const FLOOR_CLUTTER = Object.freeze([
   { kind: "straw", x: 26.4, y: 15.6 }, { kind: "stain", x: 11.2, y: 15.2 }, { kind: "crumbs", x: 8.3, y: 13.2 },
   { kind: "shells", x: 20.4, y: 17.3 }, { kind: "peel", x: 3.4, y: 4.3 }, { kind: "peel", x: 9.6, y: 3.5 },
   { kind: "straw", x: 6.1, y: 15.8 }, { kind: "coin", x: 25.2, y: 17.2 }, { kind: "crumbs", x: 28.2, y: 10.6 },
+  // r13-light: 비어 보이던 주방 아래쪽 돌바닥(3·4행) — 거름망, 밀가루, 채소 껍질, 물 자국, 지하 저장고 뚜껑.
+  { kind: "drain", x: 2.6, y: 3.7 }, { kind: "flour", x: 9.9, y: 4.45 }, { kind: "peel", x: 6.4, y: 4.55 },
+  { kind: "stain", x: 11.3, y: 4.6 }, { kind: "crumbs", x: 4.2, y: 4.5 }, { kind: "hatch", x: 7.5, y: 4.35 },
 ]);
 
 /**
@@ -220,6 +223,9 @@ export const DECOR = Object.freeze({
     { art: "sack", x: 21, y: 18 },
     { art: "firewood", x: 23, y: 18 },
     { art: "doormat", x: 3, y: 18, flat: true },
+    // r13-light: 화로·배식대 앞 나무 발판(주인장이 서서 일하는 자리, 밟고 서는 바닥 그림).
+    { art: "doormat", x: 5, y: 2.55, flat: true },
+    { art: "doormat", x: 8, y: 2.55, flat: true },
     // 오른쪽 벽: 책장 옆 읽을거리 상자, 술통 무리. 벽에 붙은 칸(28열)만 쓰고 성장 등불 자리(5·12행)는 비운다.
     { art: "crate", x: 28, y: 3 },
     { art: "sack", x: 27.45, y: 3.2 },
