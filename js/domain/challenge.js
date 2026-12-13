@@ -22,13 +22,13 @@ export const CHALLENGE_LEVELS = Object.freeze([
   Object.freeze({ level: 0, rule: null, changes: Object.freeze({}) }),
   Object.freeze({
     level: 1,
-    rule: "9~12번째 접시는 길드 몫 60% · 완벽하지 않은 요리 값 -8%",
-    changes: Object.freeze({ guildLevyFromPlate: 9, guildLevyToPlate: 12, guildLevyBp: 6_000, nonPerfectPriceDeltaBp: -800 }),
+    rule: "9~12번째 접시는 길드 몫 60% · 완벽하지 않은 요리 값 -6%",
+    changes: Object.freeze({ guildLevyFromPlate: 9, guildLevyToPlate: 12, guildLevyBp: 6_000, nonPerfectPriceDeltaBp: -600 }),
   }),
   Object.freeze({
     level: 2,
     rule: "까다로운 손님: 완벽하지 않은 요리 값 -18% · 길드 몫 65%",
-    changes: Object.freeze({ nonPerfectPriceDeltaBp: -1_000, guildLevyBp: 500 }),
+    changes: Object.freeze({ nonPerfectPriceDeltaBp: -1_200, guildLevyBp: 500 }),
   }),
   Object.freeze({ level: 3, rule: "더 까다로운 손님: 완벽하지 않은 요리 값 -23%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -500 }) }),
   Object.freeze({ level: 4, rule: "깐깐한 손님: 완벽하지 않은 요리 값 -27%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -400 }) }),

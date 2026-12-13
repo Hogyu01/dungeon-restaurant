@@ -375,7 +375,7 @@ export const EN_STRINGS = Object.freeze({
   "같은 요리를 하루 1번 더 제값에 팔고 평판도 올라요.": "Each dish earns full price and reputation one more time a day.",
   "주방장의 자존심": "Chef's Pride",
   "완벽하게 조리한 요리를 팔면 평판이 1 더 올라요.": "Perfectly cooked dishes give 1 more reputation.",
-  "9~12번째 접시는 길드 몫 60% · 완벽하지 않은 요리 값 -8%": "Guild takes 60% of plates 9-12 · Dishes that aren't perfect earn -8%",
+  "9~12번째 접시는 길드 몫 60% · 완벽하지 않은 요리 값 -6%": "Guild takes 60% of plates 9-12 · Dishes that aren't perfect earn -6%",
   "까다로운 손님: 완벽하지 않은 요리 값 -18% · 길드 몫 65%": "Picky guests: dishes that aren't perfect earn -18% · Guild cut 65%",
   "더 까다로운 손님: 완벽하지 않은 요리 값 -23%": "Pickier guests: dishes that aren't perfect earn -23%",
   "깐깐한 손님: 완벽하지 않은 요리 값 -27%": "Fussy guests: dishes that aren't perfect earn -27%",
@@ -1040,4 +1040,14 @@ export const EN_STRINGS = Object.freeze({
   "문 닫고 정산": "Close & settle",
   "빨리 감는 중": "Fast-forwarding",
   "빨리 감기": "Fast-forward",
+  // ── r11 menu strategy: today's craving, last-day repayment ──
+  "오늘의 입맛: {0}": "Today's craving: {0}",
+  "값 +{0}%": "Price +{0}%",
+  "입맛 {0}": "Craving {0}",
+  "마지막 날: 빚 {0}G는 장사 전에 갚아야 승리해요. 재료를 사고도 {1}G(빚 + 오늘 고정비)는 남겨 두세요": "Last day: repay the {0}G debt before service to win. After buying ingredients, keep {1}G (debt + today's fixed cost)",
+  "빚 {0}G가 남았어요. 지금 갚지 않으면 오늘 얼마를 벌어도 승리할 수 없어요": "{0}G of debt is left. If you don't repay it now, nothing you earn today can win the run",
+  "빚 {0}G 중 {1}G만 갚을 수 있어요. {2}G가 모자라 이번 판은 승리할 수 없지만, 갚은 만큼 명성 점수가 올라요": "You can repay only {1}G of the {0}G debt. {2}G short, so this run can't be won, but every coin repaid still adds renown",
+  "빚 {0}G 갚고 영업 시작": "Repay {0}G and open",
+  "갚지 않고 시작": "Open without repaying",
+  // ── r11 end ──
 });

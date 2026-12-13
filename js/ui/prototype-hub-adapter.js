@@ -1,7 +1,8 @@
 import { createRuntimeComposition } from "../app/runtime-composition.js";
 import { freezeDeep } from "../core/result.js";
 import { projectExpectedGuestCount } from "../domain/demand.js";
-import { DIRECT_SERVICE_DEFAULTS } from "../domain/direct-service.js";
+import { DIRECT_SERVICE_DEFAULTS, todayCravingForState } from "../domain/direct-service.js";
+import { CRAVING_RULES } from "../domain/guest-kinds.js";
 import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
@@ -442,6 +443,16 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       ? t("보유 {0}G · 계약 예약 {1}G · 구매 가능 {2}G", snapshot.economy.cashG, snapshot.economy.contractReserveG, availableCashG)
       : t("구매 가능 현금 {0}G", availableCashG));
   bodyEl.append(cashGuide);
+  // ── r11 마지막 날 상환: 재료를 다 사 버리면 빚 갚을 돈이 없다. 장 보기 전에 남길 돈을 알려 준다. ──
+  const lastDayDebt = lastDayDebtPlan(snapshot);
+  if (lastDayDebt) {
+    const keepLine = moneyEl("p", { className: "panel-service-guide last-day-guide" },
+      t("마지막 날: 빚 {0}G는 장사 전에 갚아야 승리해요. 재료를 사고도 {1}G(빚 + 오늘 고정비)는 남겨 두세요",
+        lastDayDebt.debtG, lastDayDebt.debtG + lastDayDebt.fixedCostG));
+    keepLine.dataset.tone = "warning";
+    bodyEl.append(keepLine);
+  }
+  // ── r11 마지막 날 상환 끝 ──
 
   // 오늘 장사 규칙 요약: 평판·카드가 실제로 무엇을 바꿨는지 보이게 한다.
   const upgradeEffects = aggregateRunUpgradeEffects(snapshot.extensions, { day: snapshot.campaign?.day ?? null });
@@ -746,6 +757,19 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
 
   // --- 메뉴: Recipe별 체크박스 + 수량 ---
   section(t("메뉴 · 오늘 팔 요리"));
+  // ── r11 오늘의 입맛: 날마다 손님들이 찾는 요리 하나(guest-kinds.js). 메뉴를 고르기 전에 한 줄로 보여 준다. ──
+  const cravingId = todayCravingForState(snapshot.campaign, snapshot.recipes);
+  if (cravingId) {
+    const cravingRecipe = snapshot.recipes?.definitions?.find((def) => def.recipeId === cravingId);
+    const cravingLine = el("p", { className: "panel-service-guide craving-guide" });
+    cravingLine.dataset.craving = cravingId;
+    if (RECIPE_TEXTURE_PATH[cravingId]) cravingLine.append(iconImage(root, RECIPE_TEXTURE_PATH[cravingId], { className: "craving-guide-icon" }));
+    cravingLine.append(el("span", { textContent: t("오늘의 입맛: {0}", t(cravingRecipe?.displayName ?? cravingId)) }));
+    cravingLine.append(chip(root, { icon: EFFECT_ICON_PATH.price, tone: "good", text: t("값 +{0}%", CRAVING_RULES.priceBonusBp / 100) }));
+    cravingLine.append(chip(root, { icon: EFFECT_ICON_PATH.variety, tone: "good", text: t("제값 한도 {0}", `+${CRAVING_RULES.varietyLimitBonus}`) }));
+    bodyEl.append(cravingLine);
+  }
+  // ── r11 오늘의 입맛 끝 ──
   const draftByRecipeId = new Map((snapshot.menu?.draftEntries ?? []).map((entry) => [entry.recipeId, entry]));
   const recipeList = el("ul", { className: "panel-list" });
   const menuLocked = snapshot.menu?.locked === true;
@@ -789,6 +813,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
           + ` · ${stockLabel(confirmedByRecipeId.get(recipeId) ?? 0, servingsFromStock(recipe, ownedByIngredient))}`),
       qtyInput,
     ]);
+    if (recipeId === cravingId) row.classList.add("is-craving"); // r11 오늘의 입맛 줄 표시
     if (confirmedByRecipeId.has(recipeId)) {
       row.classList.add("is-menu-confirmed");
       const seal = el("i", { className: "menu-seal" });
@@ -879,6 +904,44 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     startButton.classList.add("is-ready-glow");
     startButton.style.setProperty("--stamp-index", String(stampIndex));
   }
+  // ── r11 마지막 날 상환: 빚이 남은 채 14일차 영업을 시작하려 하면 "갚고 시작" 버튼을 먼저 내민다. ──
+  const finalDebt = !serviceInProgress && menuPlanReady ? lastDayDebtPlan(snapshot) : null;
+  let repayAndStart = null;
+  let finalDebtGuide = null;
+  if (finalDebt) {
+    const repayG = Math.min(finalDebt.repayableG, economyView.controls.debtPrincipalPayment.enabled
+      ? economyView.controls.debtPrincipalPayment.maximumG : 0);
+    const shortG = finalDebt.debtG - repayG;
+    finalDebtGuide = moneyEl("p", { className: "panel-service-guide last-day-guide is-final-call" },
+      shortG <= 0
+        ? t("빚 {0}G가 남았어요. 지금 갚지 않으면 오늘 얼마를 벌어도 승리할 수 없어요", finalDebt.debtG)
+        : t("빚 {0}G 중 {1}G만 갚을 수 있어요. {2}G가 모자라 이번 판은 승리할 수 없지만, 갚은 만큼 명성 점수가 올라요",
+          finalDebt.debtG, repayG, shortG));
+    finalDebtGuide.dataset.tone = "warning";
+    if (repayG > 0) {
+      repayAndStart = moneyEl("button", { type: "button", className: "btn-primary final-repay-start" },
+        t("빚 {0}G 갚고 영업 시작", repayG));
+      repayAndStart.dataset.boardAction = "final-repay-start";
+      repayAndStart.addEventListener("click", async () => {
+        repayAndStart.disabled = true;
+        startButton.disabled = true;
+        const repaid = await composition.repayDebt({ amountG: repayG });
+        if (!repaid.ok) {
+          rerender(boardResultMessage(repaid, ""));
+          return;
+        }
+        const started = await composition.startService();
+        if (started.ok) {
+          app.hub?.closePanel();
+          app.hub?.render();
+          return;
+        }
+        rerender(boardResultMessage(started, t("빚 {0}G를 갚았습니다.", repayG)));
+      });
+      startButton.textContent = t("갚지 않고 시작");
+    }
+  }
+  // ── r11 마지막 날 상환 끝 ──
   startButton.addEventListener("click", async () => {
     startButton.disabled = true;
     const result = await composition.startService();
@@ -906,8 +969,22 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     if (plannedServings < expectedGuestCount) capacityGuide.dataset.tone = "warning";
     bodyEl.append(capacityGuide);
   }
+  if (finalDebtGuide) bodyEl.append(finalDebtGuide); // r11 마지막 날 상환
+  if (repayAndStart) bodyEl.append(repayAndStart);
   bodyEl.append(startButton);
 
+}
+
+/**
+ * r11 마지막 날 상환: 14일차(마지막 날) 준비 단계에 빚이 남았으면 { debtG, fixedCostG, repayableG }.
+ * repayableG는 오늘 고정비를 남기고 갚을 수 있는 돈(밸런스 시뮬레이터의 마지막 상환과 같은 계산).
+ */
+function lastDayDebtPlan(snapshot) {
+  const debtG = snapshot.economy?.debtG ?? 0;
+  if ((snapshot.campaign?.day ?? 0) < 14 || debtG <= 0 || snapshot.runtimePhase !== "PLANNING") return null;
+  const fixedCostG = Number.isSafeInteger(snapshot.contracts?.fixedCostG) ? snapshot.contracts.fixedCostG : 0;
+  const freeCashG = (snapshot.economy?.cashG ?? 0) - (snapshot.economy?.contractReserveG ?? 0) - fixedCostG;
+  return { debtG, fixedCostG, repayableG: Math.max(0, Math.min(debtG, freeCashG)) };
 }
 
 /**

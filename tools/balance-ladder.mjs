@@ -7,9 +7,11 @@
 //   node tools/balance-ladder.mjs --offset 48     49번 시드부터(검사에 안 쓴 시드로 다시 확인)
 //   node tools/balance-ladder.mjs --no-catch-up   동네 인심(어제 놓친 손님 도움) 없이 비교
 //   node tools/balance-ladder.mjs --keep-reserve  마지막 준비에도 하루치 재료값을 남기던 예전 상환 방식으로 비교
+//   node tools/balance-ladder.mjs --by-menu       메뉴 전략(single/rotate/topTwo/craving)마다 따로 최고 승률을 적는다
+//   node tools/balance-ladder.mjs --no-craving    오늘의 입맛 없이 비교
 // 목표 범위(LADDER_TARGETS) 밖인 칸은 아래에 따로 적는다.
 import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
-import { LADDER_SEED_COUNT, LADDER_TARGETS, loadContent, runMatrix } from "./balance-sim.mjs";
+import { LADDER_SEED_COUNT, LADDER_TARGETS, loadContent, MENU_STRATEGIES, runMatrix } from "./balance-sim.mjs";
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : NaN);
@@ -18,14 +20,21 @@ const offset = option("--offset") || 0;
 const veteran = args.includes("--veteran");
 const catchUp = !args.includes("--no-catch-up");
 const finalRepay = args.includes("--keep-reserve") ? "reserve" : "allIn";
+const byMenu = args.includes("--by-menu");
+const craving = !args.includes("--no-craving");
 const seeds = Array.from({ length: seedCount }, (_unused, index) => index + 1 + offset);
 const content = await loadContent();
 const legacy = veteran ? { renown: 999, selectedPerkId: "perk.nest_egg" } : { renown: 0, selectedPerkId: null };
 
 const cells = [];
 const outside = [];
+const menuCells = new Map(Object.keys(MENU_STRATEGIES).map((menu) => [menu, []]));
 for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
-  const rows = runMatrix(content, { seeds, overrides: { ...challengeSimOverrides(content.balance, level), legacy, catchUp, finalRepay } });
+  const rows = runMatrix(content, { seeds, overrides: { ...challengeSimOverrides(content.balance, level), legacy, catchUp, finalRepay, craving } });
+  for (const [menu, list] of menuCells) {
+    const top = (skill) => Math.round(Math.max(...rows.filter((row) => row.skill === skill && row.menuStrategy === menu).map((row) => row.winRate)) * 100);
+    list.push(`${top("casual")}/${top("steady")}/${top("expert")}`);
+  }
   const best = (skill) => Math.round(Math.max(...rows.filter((row) => row.skill === skill).map((row) => row.winRate)) * 100);
   cells.push(`${best("casual")}/${best("steady")}/${best("expert")}`);
   for (const skill of ["casual", "steady", "expert"]) {
@@ -34,8 +43,9 @@ for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
   }
 }
 const notes = [veteran ? "all unlocks + nest egg" : "renown 0", catchUp ? null : "no catch-up",
-  finalRepay === "reserve" ? "old reserve repay" : null, offset ? `seeds ${offset + 1}-${offset + seedCount}` : null].filter(Boolean);
+  finalRepay === "reserve" ? "old reserve repay" : null, craving ? null : "no craving", offset ? `seeds ${offset + 1}-${offset + seedCount}` : null].filter(Boolean);
 console.log(`${seedCount} seeds, ${notes.join(", ")} (best win % casual/steady/expert)`);
 console.log(`| ${cells.map((_cell, level) => `L${level}`).join(" | ")} |`);
 console.log(`| ${cells.join(" | ")} |`);
+if (byMenu) for (const [menu, list] of menuCells) console.log(`| ${menu} | ${list.join(" | ")} |`);
 if (!veteran) console.log(outside.length === 0 ? "All cells inside the target bands." : `Outside the target bands: ${outside.join(", ")}`);

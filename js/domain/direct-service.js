@@ -66,7 +66,7 @@ import {
   validateServiceTimerState,
 } from "./timer-state.js";
 import { validateProgressionState } from "./unlocks.js";
-import { guestKindSaleAdjustment } from "./guest-kinds.js";
+import { cravingSaleEffects, guestKindSaleAdjustment, todayCravingRecipeId } from "./guest-kinds.js";
 import { qualityGradeInfo } from "./quality-grade.js";
 import { challengeSaleAdjustment, isValidChallengeSaleRules, NO_CHALLENGE_SALE_RULES } from "./challenge.js";
 import { catchUpForCampaign, catchUpSalePriceBonusBp } from "./catch-up.js";
@@ -99,7 +99,7 @@ export const DIRECT_SERVICE_DEFAULTS = Object.freeze({
   perfectCookReputationBonus: 1,
   // 같은 요리를 하루에 이만큼 판 뒤부터는 손님이 질려서 평판이 오르지 않는다.
   // 마진 좋은 요리 하나만 파는 전략을 막고, 메뉴를 넓히게 하려는 규칙.
-  varietyReputationSalesPerRecipe: 3,
+  varietyReputationSalesPerRecipe: 2,
   // 그 한도를 넘긴 같은 요리는 손님이 질려서 제값을 다 내지 않는다(만분율). 돈으로도 메뉴를 넓히게 한다.
   repeatSalePriceBp: 6_000,
 });
@@ -954,6 +954,11 @@ export function saleRuleBreakdown({ campaign, extensions, saleIndexToday, cookJu
   return Object.freeze({ catchUpBp, levyBp: challenge.levyBp, pickyBp: challenge.pickyBp, totalBp: catchUpBp + challenge.totalBp });
 }
 
+/** 오늘의 입맛 요리 id(없으면 null). 화면과 판매가 같은 값을 쓴다. */
+export function todayCravingForState(campaign, recipes) {
+  return todayCravingRecipeId({ campaignId: campaign?.campaignId, day: campaign?.day, recipeIds: recipes?.unlockedRecipeIds });
+}
+
 function saleRulesForPlate(context, config, cookJudgment) {
   return saleRuleBreakdown({
     campaign: context.campaign,
@@ -1033,8 +1038,10 @@ export function planMatchingSale(context, payload, configuration = {}) {
     .filter((sale) => sale.recipeId === target.plan.order.recipeId).length;
   // 동네 인심(어제 손님을 놓쳤으면 오늘 첫 접시 값 +, catch-up.js)과 도전 판매 규칙도 이 접시에만 붙는다.
   const saleRules = saleRulesForPlate(context, config, timingCook.judgment);
+  // 오늘의 입맛(guest-kinds.js): 그 요리면 값 +와 질리는 한도 +. 열린 요리는 하루 안에서 바뀌지 않는다.
+  const craving = cravingSaleEffects(todayCravingForState(context.campaign, context.recipes), target.plan.order.recipeId);
   // 카드·유물의 판매 조건(재료 맛, 요리별 첫 접시, 하루 몇 번째 접시, 조리 판정, 빚·연체, 동네 인심, 길드 몫)까지 더한 이번 접시 효과.
-  const runEffects = saleRunUpgradeEffects(context.extensions, {
+  const cardEffects = saleRunUpgradeEffects(context.extensions, {
     day: context.campaign.day,
     recipe: getRecipeDefinition(context.recipes, target.plan.order.recipeId),
     priorSameRecipeSalesToday,
@@ -1045,13 +1052,16 @@ export function planMatchingSale(context, payload, configuration = {}) {
     catchUpActive: catchUpForCampaign(context.campaign, context.extensions).active,
     guildLevied: saleRules.levyBp < 0,
   });
+  const runEffects = craving.craving
+    ? { ...cardEffects, varietyLimitBonus: (cardEffects.varietyLimitBonus ?? 0) + craving.varietyLimitBonus }
+    : cardEffects;
   // 손님 종류(바쁜 모험가의 팁, 평론가의 완벽 조리 값, guest-kinds.js)는 이 판매에만 붙는다.
   const guestAdjustment = guestKindSaleAdjustment({
     plan: context.service.plans.find((plan) => plan.guestId === target.plan.order.guestId),
     recipeId: target.plan.order.recipeId,
     cookJudgment: timingCook.judgment,
   });
-  const extraPriceBp = guestAdjustment.salePriceBonusBp + saleRules.totalBp;
+  const extraPriceBp = guestAdjustment.salePriceBonusBp + saleRules.totalBp + craving.salePriceBonusBp;
   const upgradeEffects = extraPriceBp === 0 ? runEffects : {
     ...runEffects,
     salePriceBonusBp: (runEffects.salePriceBonusBp ?? 0) + extraPriceBp,
@@ -1197,7 +1207,8 @@ export function planMatchingSale(context, payload, configuration = {}) {
         guestKind: guestAdjustment.kind,
         favoriteServed: guestAdjustment.favorite,
         // 화면 표시용: 이 접시 값에 붙은 동네 인심·길드 몫·까다로운 손님(만분율).
-        saleRules: { catchUpBp: saleRules.catchUpBp, levyBp: saleRules.levyBp, pickyBp: saleRules.pickyBp },
+        saleRules: { catchUpBp: saleRules.catchUpBp, levyBp: saleRules.levyBp, pickyBp: saleRules.pickyBp,
+          cravingBp: craving.salePriceBonusBp },
       },
     },
   });

@@ -421,7 +421,7 @@ async function setUpScene({ root, app, scene }) {
   const menuConfirmed = click(root, '[data-board-action="menu-confirm"]');
   await wait(root, 60);
   // &scene=menu: 메뉴 확정 직후의 도장 연출(확정된 줄의 초록 도장, 빛나는 영업 시작 버튼). &freezeFx로 멈춰 찍는다.
-  if (scene === "menu") return showMenuConfirmScene({ root, menuConfirmed });
+  if (scene === "menu") return showMenuConfirmScene({ root, app, menuConfirmed });
   const serviceStarted = click(root, '[data-board-action="service-start"]');
   await wait(root, 60);
   const room = scene === "service" || scene === "serve" || scene === "hearth";
@@ -637,8 +637,16 @@ async function cookAndServeOne({ root, app }) {
   return { ok: served, orderId: order.orderId };
 }
 
-async function showMenuConfirmScene({ root, menuConfirmed }) {
+async function showMenuConfirmScene({ root, app, menuConfirmed }) {
   await wait(root, 80);
+  // ── r11 &lastDay=1: 메뉴를 확정한 14일차 아침(빚 640G 남음). 영업 시작 앞의 "갚고 시작" 안내를 본다(표시 전용). ──
+  if (searchParam(root, "lastDay") === "1") {
+    showcaseBoardRules(app, { walkouts: 0, challenge: 0, lastDay: true });
+    const board = app.hub.zonePresentations.find((zone) => zone.semantic === "board");
+    app.hub.closePanel({ returnFocus: false });
+    app.hub.openPanel(board);
+    await wait(root, 80);
+  }
   const start = root.querySelector('[data-board-action="service-start"]');
   start?.scrollIntoView({ block: "end" });
   const value = searchParam(root, "freezeFx");

@@ -261,8 +261,9 @@ function saleRuleLine(saleRules) {
   if (saleRules.catchUpBp) parts.push(t("인심 {0}", percent(saleRules.catchUpBp)));
   if (saleRules.levyBp) parts.push(t("길드 몫 {0}", percent(saleRules.levyBp)));
   if (saleRules.pickyBp) parts.push(t("까다로움 {0}", percent(saleRules.pickyBp)));
+  if (saleRules.cravingBp) parts.push(t("입맛 {0}", `+${saleRules.cravingBp / 100}%`)); // r11 오늘의 입맛
   if (parts.length === 0) return null;
-  const total = (saleRules.catchUpBp ?? 0) + (saleRules.levyBp ?? 0) + (saleRules.pickyBp ?? 0);
+  const total = (saleRules.catchUpBp ?? 0) + (saleRules.levyBp ?? 0) + (saleRules.pickyBp ?? 0) + (saleRules.cravingBp ?? 0);
   return { text: parts.join(" · "), good: total > 0 };
 }
 

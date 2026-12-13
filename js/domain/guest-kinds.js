@@ -121,6 +121,35 @@ export function guestMealDwellMs(guestId) {
   return GUEST_MEAL_DWELL_MS.minimumMs + (hash32(String(guestId)) % (GUEST_MEAL_DWELL_MS.spreadMs + 1));
 }
 
+// ── 오늘의 입맛 (r11) ──────────────────────────────────────────────
+// 날마다 동네 손님들이 찾는 요리가 하나 있다. 그 요리는 오늘 값이 더 붙고(priceBonusBp), 질리는 한도도
+// 늘어난다(varietyLimitBonus). 준비 단계 메뉴판에 한 줄로 보여 주므로, 메뉴를 날마다 바꿔 입맛을 따라가는
+// 길(rotate)과 마진 좋은 두 요리를 고정하는 길(topTwo)이 둘 다 산다. 따로 저장하지 않고
+// 판 id·날짜·지금 열린 요리로 다시 계산한다(열린 요리는 하루 안에서는 바뀌지 않는다, unlocks.js).
+export const CRAVING_RULES = Object.freeze({
+  firstDay: 2,
+  priceBonusBp: 1_750,
+  varietyLimitBonus: 2,
+});
+
+/** 오늘 손님들이 찾는 요리 id. 열린 요리 목록(순서 무관)에서 판 id·날짜 해시로 고른다. 없으면 null. */
+export function todayCravingRecipeId({ campaignId, day, recipeIds }) {
+  if (!Number.isSafeInteger(day) || day < CRAVING_RULES.firstDay) return null;
+  const pool = [...new Set(Array.isArray(recipeIds) ? recipeIds.filter((id) => typeof id === "string") : [])].sort();
+  if (pool.length === 0) return null;
+  return pool[hash32(`${campaignId}:craving:${day}`) % pool.length];
+}
+
+/** 이번 접시가 오늘의 입맛이면 붙는 판매 효과(값 만분율 + 질리는 한도). 아니면 0. */
+export function cravingSaleEffects(cravingRecipeId, recipeId) {
+  const match = Boolean(cravingRecipeId) && cravingRecipeId === recipeId;
+  return Object.freeze({
+    craving: match,
+    salePriceBonusBp: match ? CRAVING_RULES.priceBonusBp : 0,
+    varietyLimitBonus: match ? CRAVING_RULES.varietyLimitBonus : 0,
+  });
+}
+
 /** 하루에 올 수 있는 단골 수: 2~7일차 1명, 8일차부터 2명. */
 export function regularsPerDay(day) {
   if (day < guestKindRules(GUEST_KIND.REGULAR).firstDay) return 0;

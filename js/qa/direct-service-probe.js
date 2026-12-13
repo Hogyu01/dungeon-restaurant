@@ -1044,13 +1044,13 @@ async function challengeSaleRulesApply(configuration) {
   return { fullG, chargedG: expectedG };
 }
 
-/** 같은 요리를 하루 3번 넘게 팔면 평판이 더 안 오르고, 평판이 오르면 손님이 는다. */
+/** 같은 요리를 하루 2번 넘게 팔면 평판이 더 안 오르고, 평판이 오르면 손님이 는다. */
 function varietyAndGuestScaling() {
   const normal = [0, 1, 2, 3, 4].map((prior) =>
     calculateSaleReputationDelta({ priorSameRecipeSalesToday: prior, cookJudgment: COOK_JUDGMENT.NORMAL }));
-  const perfect = [0, 2, 3].map((prior) =>
+  const perfect = [0, 1, 2].map((prior) =>
     calculateSaleReputationDelta({ priorSameRecipeSalesToday: prior, cookJudgment: COOK_JUDGMENT.SUCCESS }));
-  assert(equivalent(normal, [1, 1, 1, 0, 0]), `보통 조리 평판 변화가 예상과 다릅니다: ${normal}`);
+  assert(equivalent(normal, [1, 1, 0, 0, 0]), `보통 조리 평판 변화가 예상과 다릅니다: ${normal}`);
   assert(equivalent(perfect, [2, 2, 0]), `완벽 조리 평판 변화가 예상과 다릅니다: ${perfect}`);
   const bonus = [0, 29, 30, 37, 38, 54, 70, 100].map(calculateReputationGuestBonus);
   assert(equivalent(bonus, [0, 0, 0, 0, 1, 3, 5, 5]), `평판별 손님 보너스가 예상과 다릅니다: ${bonus}`);
