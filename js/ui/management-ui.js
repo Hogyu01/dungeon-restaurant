@@ -17,8 +17,6 @@ import { flyToHud, prefersReducedMotion, restartClass, setStatCounter, tallyRows
 import {
   CARD_ICON_PATH,
   EFFECT_ICON_PATH,
-  GOLD_ICON_PATH,
-  REPUTATION_ICON_PATH,
   INCIDENT_ICON_PATH,
   RARITY_LABEL,
   TAG_ICON_PATH,
@@ -27,6 +25,7 @@ import {
   chip,
   effectChipSpecs,
   iconImage,
+  REWARD_CHEST_OPEN_PATH,
   setMoneyText,
 } from "./ui-icons.js";
 /**
@@ -781,7 +780,12 @@ export function buildRewardReveal(doc, icon) {
   wrap.setAttribute("aria-hidden", "true");
   const sprite = span(doc, "reward-reveal-icon route-detail-icon");
   sprite.style.setProperty("--icon", String(icon));
-  wrap.append(span(doc, "reward-reveal-rays"), span(doc, "reward-reveal-glow"), sprite, span(doc, "reward-reveal-flash"));
+  wrap.append(span(doc, "reward-reveal-rays"), span(doc, "reward-reveal-glow"), sprite);
+  // 보물 상자는 섬광과 함께 뚜껑이 열린 그림으로 바뀐다(연회 깃발은 그대로).
+  if (icon === REWARD_SOURCE_VIEW.treasure.icon) {
+    wrap.append(iconImage(doc, REWARD_CHEST_OPEN_PATH, { className: "reward-reveal-open", alt: "" }));
+  }
+  wrap.append(span(doc, "reward-reveal-flash"));
   return wrap;
 }
 
@@ -1606,11 +1610,11 @@ export function buildRunBuildBlock(doc, build) {
   return block;
 }
 
-// 시작 특전은 자기 그림이 없어 가까운 그림을 빌린다(비상금 = 금화, 단골 명부 = 평판 별, 향신료 선반 = 그 유물).
+// 시작 특전 그림(tools/draw-ui-icons.py, r11).
 const PERK_ICON_PATH = Object.freeze({
-  "perk.nest_egg": GOLD_ICON_PATH,
-  "perk.regulars": REPUTATION_ICON_PATH,
-  "perk.heirloom_spices": CARD_ICON_PATH["relic.spice_rack"],
+  "perk.nest_egg": "assets/ui-icons/perk-nest-egg.png",
+  "perk.regulars": "assets/ui-icons/perk-regulars.png",
+  "perk.heirloom_spices": "assets/ui-icons/perk-heirloom-spices.png",
 });
 const UNLOCK_ICONS_SHOWN = 3;
 const UNLOCK_STAGGER_MS = 180;

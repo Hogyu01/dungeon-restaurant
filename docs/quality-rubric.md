@@ -212,3 +212,16 @@ Left for later: habit props are small at full-screen size and the cat-petting ha
 Average 4.16 to 4.25.
 
 Left for later: several relics, cards, incidents and perks still borrow other entries' icons and the chest has no open frame (needs the owner's call on new art); the treasure overlay still scrolls at 1366x768; topTwo still dominates menu choice and single-dish or rotate menus are weak; players who don't repay on day 14's prep find the run much harder; the day close has no moment of its own.
+
+### Icon pass (2026-12-13, feat/quality-r1 after merging feat/icons-r11)
+
+29 new 16px icons drawn in tools/draw-ui-icons.py and wired in after the owner saw them: 8 relics (three family crests, neighbour pot, guild charter, trophy wall, debtor's gamble, ember hearth), 7 cards, 10 incidents, 3 starting perks, and an open chest that replaces the closed one at the flash of the treasure reveal. No relic, card, incident or perk borrows another entry's icon any more.
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 10 | 4.5 | 4.5 | The treasure chest now opens on screen; elite spoils keep the banner |
+| 15 | 4 | 4 | Every entry has its own picture, which was the gap noted in rounds 8 and 10; the amount of content is unchanged, so the score stays |
+
+Average stays 4.25.
+
+Left for later: the crests are shields although their names say flag, apron and seal; at 16px the mise en place bowls read as small dishes and the nest egg as a yellow pile.
