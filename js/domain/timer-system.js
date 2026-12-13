@@ -348,6 +348,20 @@ export class TimerSystem {
     return this.tick(this.scheduler.simulationTimeMs);
   }
 
+  /**
+   * 가게를 일찍 닫는다(EARLY_COMPLETION). earlyEnd는 js/domain/service-flow.js projectServiceFlow의 값이고,
+   * day-loop 전이가 조건과 Service 상태를 다시 확인한다. 닫힌 뒤의 예약 취소·정리·정산은 timer-zero와 같은
+   * day-loop.service-results-closed 경로를 탄다.
+   */
+  async completeServiceEarly({ earlyEnd }) {
+    return this.commandBus.dispatch(
+      transitionCommandInput(this.store, "timer-system:early-completion", this.scheduler.simulationTimeMs, {
+        trigger: DAY_LOOP_TRIGGER.EARLY_COMPLETION,
+        earlyEnd,
+      }),
+    );
+  }
+
   /** resume은 시간을 흘려보내지 않고 같은 batch의 나머지를 한 번 이어서 처리한다. */
   async resume() {
     const store = this.store;

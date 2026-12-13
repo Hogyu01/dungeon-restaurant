@@ -12,6 +12,7 @@ import {
 } from "./menu.js";
 import { validateRecipeState } from "./recipe.js";
 import { countSaleSlots, SALE_SLOT_STATE, validateSaleSlotsState } from "./sale-slots.js";
+import { serviceEarlyEndFacts } from "./service-flow.js";
 import {
   closeServiceResultsState,
   createServiceTimerState,
@@ -98,6 +99,7 @@ const MESSAGE_BY_CODE = Object.freeze({
   INVALID_DAY_LOOP_TRIGGER: "알 수 없는 하루 단계 전이 trigger입니다.",
   INVALID_EARLY_END_PREDICATE: "Service 조기 종료 조건 값이 올바르지 않습니다.",
   EARLY_END_CONDITIONS_NOT_MET: "Service 조기 종료 조건이 아직 모두 충족되지 않았습니다.",
+  EARLY_END_STATE_MISMATCH: "Service 조기 종료 조건 값이 지금 영업 상태와 다릅니다.",
   ILLEGAL_PHASE_TRANSITION: "현재 단계에서는 요청한 전이를 수행할 수 없습니다.",
   SERVICE_START_REQUIRES_EXPLICIT_CONFIRM_COMMAND: "Service 시작은 명시적 ConfirmServiceStart command로만 요청할 수 있습니다.",
   INVALID_SERVICE_START_PAYLOAD: "Service 시작 확정 요청 형식이 올바르지 않습니다.",
@@ -159,12 +161,25 @@ function validCount(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
-/** Pure early-end query. No Service state is changed by evaluating it. */
+/**
+ * Pure early-end query. No Service state is changed by evaluating it.
+ *
+ * The base rule closes the day once every guest has come and gone. Callers may also pass
+ * sellableSlotCount, waitingGuestCount and cookRunning (js/domain/service-flow.js); then the day may
+ * also close once nothing more can be sold (no sellable slot, no order, no carried dish, no cook) or
+ * once every guest has arrived and none is still waiting to order. Guests still eating have already
+ * paid, and guests turned away after a sell-out are neutral stockouts, so neither path changes money
+ * or reputation compared with waiting for the timer.
+ */
 export function evaluateServiceEarlyEnd(input) {
+  const extended = isPlainRecord(input) &&
+    (input.sellableSlotCount !== undefined || input.waitingGuestCount !== undefined || input.cookRunning !== undefined);
   if (!isPlainRecord(input) || typeof input.scheduledPlansComplete !== "boolean" ||
       !validCount(input.activeOrderCount) ||
       (input.carriedDishId !== null && !isStableIdentifier(input.carriedDishId)) ||
-      !validCount(input.nonExitedGuestCount)) {
+      !validCount(input.nonExitedGuestCount) ||
+      (extended && (!validCount(input.sellableSlotCount) || !validCount(input.waitingGuestCount) ||
+        typeof input.cookRunning !== "boolean"))) {
     return freezeDeep({
       ok: false,
       code: "INVALID_EARLY_END_PREDICATE",
@@ -178,11 +193,37 @@ export function evaluateServiceEarlyEnd(input) {
     carriedDishEmpty: input.carriedDishId === null,
     allGuestsExited: input.nonExitedGuestCount === 0,
   };
+  let eligible = Object.values(conditions).every(Boolean);
+  if (extended) {
+    conditions.cookIdle = !input.cookRunning;
+    conditions.soldOut = input.sellableSlotCount === 0;
+    conditions.noGuestWaiting = input.waitingGuestCount === 0;
+    const handsFree = conditions.activeOrdersEmpty && conditions.carriedDishEmpty && conditions.cookIdle;
+    eligible = eligible || (handsFree && (conditions.soldOut ||
+      (conditions.scheduledPlansComplete && conditions.noGuestWaiting)));
+  }
   return freezeDeep({
     ok: true,
-    eligible: Object.values(conditions).every(Boolean),
+    eligible,
     conditions,
   });
+}
+
+/**
+ * 확장 조기 종료(품절·손님 다 다녀감)는 호출자가 넘긴 값 중 Service 상태로 확인할 수 있는 것(주문·들고 있는
+ * 요리·냄비·남은 손님·기다리는 손님)을 지금 상태와 대조한다. 다르면 어긋난 필드 이름을 돌려준다.
+ * 남은 SaleSlot 수와 예약 도착 완료 여부는 이 전이가 읽지 않는 값(saleSlots, 영업 시작 시각)이라 호출자
+ * (js/domain/service-flow.js projectServiceFlow)를 믿는다. 기본 조건(모든 손님이 나감)은 예전 그대로다.
+ */
+function earlyEndStateMismatch(service, earlyEnd) {
+  const extended = earlyEnd.sellableSlotCount !== undefined || earlyEnd.waitingGuestCount !== undefined ||
+    earlyEnd.cookRunning !== undefined;
+  if (!extended) return null;
+  const facts = serviceEarlyEndFacts(service);
+  for (const field of ["activeOrderCount", "carriedDishId", "nonExitedGuestCount", "waitingGuestCount", "cookRunning"]) {
+    if (facts[field] !== earlyEnd[field]) return field;
+  }
+  return null;
 }
 
 export function isServiceEarlyEndEligible(input) {
@@ -419,6 +460,8 @@ export function planDayLoopTransition(state, payload) {
     if (payload.trigger === DAY_LOOP_TRIGGER.EARLY_COMPLETION) {
       const predicate = evaluateServiceEarlyEnd(payload.earlyEnd);
       if (!predicate.ok) return failure(predicate.code);
+      const mismatch = earlyEndStateMismatch(state.service, payload.earlyEnd);
+      if (mismatch) return failure("EARLY_END_STATE_MISMATCH", { field: mismatch });
       if (!predicate.eligible) return failure("EARLY_END_CONDITIONS_NOT_MET", { conditions: predicate.conditions });
     }
     const closed = closeServiceResultsState(

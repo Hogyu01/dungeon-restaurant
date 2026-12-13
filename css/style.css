@@ -706,7 +706,54 @@ input[type="range"] {
   white-space: nowrap;
 }
 
+/* 영업 흐름 버튼(빨리 감기·문 닫고 정산). 지도와 일시정지 사이에, 할 수 있을 때만 보인다. */
+.campaign-hud .btn-route-map ~ .btn-service-flow,
+.campaign-hud .btn-route-map ~ .btn-pause {
+  margin-left: 8px;
+}
+
+.campaign-hud .btn-service-flow {
+  min-height: 34px;
+  padding: 0 12px 4px;
+  white-space: nowrap;
+}
+
+/* 빨리 감는 동안은 눌린 나무 버튼에 푸른 빛. */
+.campaign-hud .btn-service-flow[aria-pressed="true"] {
+  border-image-source: url("../assets/ui-art/button-wood-pressed.png");
+  padding-top: 3px;
+  padding-bottom: 1px;
+  color: #e2f1ff;
+  filter: drop-shadow(0 0 6px rgba(120, 180, 255, 0.75));
+}
+
+/* 문을 닫을 수 있으면 불씨 버튼(주요 행동)으로 바꾸고 한동안 숨 쉬듯 빛나게 한다. */
+.campaign-hud .btn-service-flow[data-action="close"] {
+  border-image-source: url("../assets/ui-art/button-ember.png");
+  color: #fff4dc;
+  text-shadow: 0 2px 0 #5a2210, 1px 0 0 #5a2210, -1px 0 0 #5a2210;
+  animation: flow-ready-pulse 1.1s ease-in-out 6 alternate;
+}
+
+@keyframes flow-ready-pulse {
+  from { filter: drop-shadow(0 0 0 rgba(255, 190, 90, 0)); }
+  to { filter: drop-shadow(0 0 9px rgba(255, 190, 90, 0.95)); }
+}
+
+/* 빨리 감는 동안 영업 배지도 파랗게 바뀐다. */
+.phase-badge[data-phase="SERVICE"][data-fast="true"] {
+  border-color: #6fa8e8;
+  background: #182a40;
+  color: #d8ebff;
+  animation: none;
+}
+
 /* ------------------------------------------------------------------ 오른쪽 영업 패널 */
+
+/* 패널은 넘치면 스크롤한다. 칸이 줄어들면 글이 아래 칸 위로 넘치므로(알림 줄 등) 줄이지 않는다. */
+.operations-panel > * {
+  flex-shrink: 0;
+}
 
 .operations-panel {
   min-width: 0;
@@ -1955,9 +2002,42 @@ input[type="range"] {
 .fx-chip--warn { border-color: #e2b14f; background: #3a2b0e; color: #ffe39a; }
 .fx-chip--info { border-color: #4f86cc; background: #142640; color: #d3e8ff; }
 /* 조건부(카드 훅)·판 내내(갈림길) 효과: 점선 테두리로 "늘 켜진 효과"와 구별한다. */
-.fx-chip--cond,
-.fx-chip--lasting { border-style: dashed; max-width: 100%; white-space: normal; text-align: left; }
-.fx-chip--lasting { box-shadow: 0 0 0 1px #140c0a, 0 0 6px rgba(240, 180, 74, 0.35); }
+.fx-chip--cond { border-style: dashed; max-width: 100%; white-space: normal; text-align: left; }
+.fx-chip--lasting { border-style: dashed; box-shadow: 0 0 0 1px #140c0a, 0 0 6px rgba(240, 180, 74, 0.35); }
+
+/* "판 내내" 묶음: 작은 이름표 한 줄 아래에 효과 칩들(칩은 한 줄로 유지). */
+.fx-chip-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-basis: 100%;
+}
+
+.fx-chip-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #6e3410;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.fx-chip-group-label::before,
+.fx-chip-group-label::after {
+  content: "";
+  width: 18px;
+  border-top: 2px dashed currentColor;
+}
+
+.fx-chip-group-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
 
 /* ------------------------------------------------------------------ 계열 태그 */
 
@@ -2787,6 +2867,7 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
 /* ------------------------------------------------------------------ 오른쪽 패널: 오늘의 장부 */
 
 .operations-ledger {
+  container-type: inline-size;
   margin-top: 6px;
   padding-top: 14px;
   background: url("../assets/ui-art/divider.png") center top / 192px 14px no-repeat;
@@ -2983,6 +3064,25 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
   color: #ffe2a4;
   font-size: 0.875rem;
   white-space: nowrap;
+}
+
+/* 좁은 패널(1366x768 등): 한 줄에 이름·본전·값이 다 들어가지 않아 글자가 겹쳤다. 칸을 한 줄에 하나씩
+ * 쌓고, 매출의 "본전까지 …G"는 막대 아래 줄로 내린다. 판매·평판도 이름과 값이 겹치지 않는다. */
+@container (max-width: 320px) {
+  .ledger-goals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ledger-goal[data-goal="revenue"] {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    column-gap: 7px;
+  }
+
+  .ledger-goal[data-goal="revenue"] .ledger-goal-value { grid-area: 1 / 3; }
+  .ledger-goal[data-goal="revenue"] .ledger-goal-note {
+    grid-area: 3 / 1 / 4 / -1;
+    justify-self: start;
+  }
 }
 
 /* ------------------------------------------------------------------ 오른쪽 패널: 오늘 적용 중 */

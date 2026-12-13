@@ -2,6 +2,8 @@ import { SIMULATION_STEP_MS, SimulationClock } from "../core/time.js";
 import { DAY_LOOP_TRIGGER } from "../domain/day-loop.js";
 import { TimerSystem } from "../domain/timer-system.js";
 
+export const MAX_TIME_SCALE = 8;
+
 /**
  * Task 25 — 20ms fixed-step accumulator(SimulationClock)로 실제 RAF elapsed을 소비하고,
  * 각 logical step마다 Scheduler.runDue()를 거쳐 TimerSystem이 PAUSE/TIMER_ZERO를 처리하게
@@ -55,6 +57,7 @@ export class SimulationLoop {
       throw new TypeError("SimulationLoop onPresentationFrame은 함수 또는 null이어야 합니다.");
     }
     this._onPresentationFrame = onPresentationFrame;
+    this._timeScale = 1;
     this._frameHandle = null;
     this._lastFrameTimeMs = null;
     this._running = false;
@@ -65,6 +68,22 @@ export class SimulationLoop {
 
   get running() {
     return this._running;
+  }
+
+  /**
+   * How many simulation milliseconds one real millisecond advances (1 = normal). The fast-forward
+   * button raises it only while the room is quiet (js/domain/service-flow.js), and the app drops it
+   * back to 1 as soon as a guest walks in or the service ends. Every event still runs at the same
+   * simulation time on the same 20ms steps, so the day plays out exactly as at normal speed, just sooner.
+   */
+  get timeScale() {
+    return this._timeScale;
+  }
+
+  setTimeScale(scale) {
+    const next = Number.isInteger(scale) && scale >= 1 && scale <= MAX_TIME_SCALE ? scale : 1;
+    this._timeScale = next;
+    return next;
   }
 
   start() {
@@ -88,6 +107,7 @@ export class SimulationLoop {
     const wasRunning = this._running;
     this.stop();
     const cancelled = this.scheduler.restartGeneration({ simulationTimeMs: 0 });
+    this._timeScale = 1;
     this.clock = new SimulationClock({ simulationTimeMs: 0 });
     if (wasRunning) this.start();
     return cancelled;
@@ -103,6 +123,23 @@ export class SimulationLoop {
     const outcome = await this.timerSystem.resume();
     if (outcome.resumed) this.clock.resume();
     return outcome;
+  }
+
+  /**
+   * 가게를 일찍 닫는다. 진행 중인 frame 뒤에 줄을 서서, 닫는 순간의 상태로 readEarlyEnd()를 다시 읽는다
+   * (버튼을 누른 뒤 같은 frame에 손님이 들어왔으면 조건이 깨져 전이가 거절된다). 닫으면 배속은 1로 돌린다.
+   * readEarlyEnd가 null을 돌려주면 닫지 않는다.
+   */
+  closeServiceEarly(readEarlyEnd) {
+    const run = this._ticking.then(async () => {
+      const earlyEnd = readEarlyEnd();
+      if (!earlyEnd) return Object.freeze({ ok: false, code: "EARLY_END_NOT_AVAILABLE" });
+      const result = await this.timerSystem.completeServiceEarly({ earlyEnd });
+      if (result.ok) this.setTimeScale(1);
+      return result;
+    });
+    this._ticking = run.catch(() => undefined);
+    return run;
   }
 
   /**
@@ -144,7 +181,7 @@ export class SimulationLoop {
       ? 0
       : Math.max(0, Math.round(rafTimestampMs - this._lastFrameTimeMs));
     this._lastFrameTimeMs = rafTimestampMs;
-    const advanced = this.clock.advance(elapsedMs);
+    const advanced = this.clock.advance(elapsedMs * this._timeScale);
     for (const step of advanced.steps) {
       if (!this._running) return;
       await this.timerSystem.tick(step.simulationTimeMs);

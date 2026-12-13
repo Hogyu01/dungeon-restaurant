@@ -115,6 +115,8 @@ import { RouteMapOverlay } from "../ui/route-map-overlay.js";
 import { CONTRACT_RISK_LABEL, INGREDIENT_ICON_PATH, PrototypeHubAdapter } from "../ui/prototype-hub-adapter.js";
 import { WORLD_INTERACTION_COMMAND_TYPE } from "../world/interaction-router.js";
 import { SimulationLoop } from "./simulation-loop.js";
+import { FAST_FORWARD_TIME_SCALE, projectServiceFlow } from "../domain/service-flow.js";
+import { timerZeroStableId } from "../domain/timer-system.js";
 import { createRuntimeComposition } from "./runtime-composition.js";
 import {
   DEFAULT_BUILD_METADATA,
@@ -1440,6 +1442,7 @@ export class AppBootstrap {
           visibilityTarget: this.root,
           onPresentationFrame: (elapsedMs) => {
             if (this.hub?.running) this.hub.step(elapsedMs);
+            this.#syncServiceFlowSpeed();
           },
         });
         this.commandBus.subscribeEvent("order.stockout", (event) => {
@@ -1979,6 +1982,30 @@ export class AppBootstrap {
       return Object.freeze({ ok: true, runtimePhase: this.store.runtimePhase });
     };
     this.closePanel = () => this.hub.closePanel();
+    // 영업 흐름 버튼(js/domain/service-flow.js): 손님을 기다리는 빈 시간은 빨리 감고, 더 팔 것도 기다릴
+    // 손님도 없으면 문을 닫고 바로 정산으로 넘어간다.
+    this.handleServiceFlow = async () => {
+      const flow = this.currentServiceFlow();
+      const loop = this.simulationLoop;
+      if (!flow || !loop) return;
+      if (flow.closeReason) {
+        const result = await loop.closeServiceEarly(() => {
+          const now = this.currentServiceFlow();
+          return now?.closeReason ? now.earlyEnd : null;
+        });
+        this.#setActionStatus(result.ok
+          ? t("문을 닫았어요. 바로 정산해요.")
+          : t("방금 손님이 들어와서 아직 닫을 수 없어요."), result.ok ? "success" : "neutral");
+      } else if (loop.timeScale > 1) {
+        loop.setTimeScale(1);
+        this.#setActionStatus(t("보통 속도로 돌아왔어요."), "neutral");
+      } else if (flow.canFastForward) {
+        loop.setTimeScale(FAST_FORWARD_TIME_SCALE);
+        this.#setActionStatus(t("다음 손님이 올 때까지 빨리 감아요."), "neutral");
+      }
+      this.hub?.render?.();
+      canvas.focus({ preventScroll: true });
+    };
     this.togglePause = async () => {
       const phase = this.store.runtimePhase;
       if (phase === RUNTIME_PHASE.SERVICE) await this.simulationLoop.pause();
@@ -2020,6 +2047,7 @@ export class AppBootstrap {
     newGameButton.addEventListener("click", this.handleNewGameClick);
     panelCloseButton.addEventListener("click", this.closePanel);
     pauseButton.addEventListener("click", this.togglePause);
+    this.root.querySelector("#btn-service-flow")?.addEventListener("click", this.handleServiceFlow);
     settingsButton.addEventListener("click", this.openSettings);
     routeMapButton?.addEventListener("click", this.openRouteMap);
     this.root.defaultView.addEventListener("pagehide", this.handlePageHide, { once: true });
@@ -2391,6 +2419,32 @@ export class AppBootstrap {
     this.hub?.render();
   }
 
+  /** 지금 영업 흐름(빨리 감기·문 닫기 가능 여부). 영업 중이 아니면 null. */
+  currentServiceFlow() {
+    const snapshot = this.store?.getSnapshot?.();
+    if (!snapshot || snapshot.runtimePhase !== RUNTIME_PHASE.SERVICE) return null;
+    const token = snapshot.service?.settlementTransitionToken;
+    const endsAtMs = token && typeof this.scheduler?.scheduledTimeOf === "function"
+      ? this.scheduler.scheduledTimeOf(timerZeroStableId(token))
+      : null;
+    if (!Number.isFinite(endsAtMs)) return null;
+    return projectServiceFlow(snapshot, {
+      simulationTimeMs: this.scheduler.simulationTimeMs,
+      serviceStartMs: endsAtMs - snapshot.service.durationMs,
+    });
+  }
+
+  // 빨리 감기는 조용할 때만이다. 손님이 들어오거나, 닫을 수 있게 되거나, 영업이 멈추거나 끝나면 1배로.
+  #syncServiceFlowSpeed() {
+    const loop = this.simulationLoop;
+    if (!loop || loop.timeScale === 1) return;
+    const flow = this.currentServiceFlow();
+    if (flow?.canFastForward) return;
+    loop.setTimeScale(1);
+    if (flow?.closeReason) this.#setActionStatus(t("오늘 손님이 모두 다녀갔어요. 문을 닫고 정산할 수 있어요."), "success");
+    else if (flow && flow.waitingGuestCount > 0) this.#setActionStatus(t("손님이 들어왔어요. 보통 속도로 돌아가요."), "success");
+  }
+
   #setActionStatus(message, tone = "neutral") {
     const status = this.root.querySelector("#hud-action-status");
     if (!status) return;
@@ -2524,6 +2578,7 @@ export class AppBootstrap {
       newGameButton?.removeEventListener("click", this.handleNewGameClick);
       panelCloseButton?.removeEventListener("click", this.closePanel);
       pauseButton?.removeEventListener("click", this.togglePause);
+      this.root.querySelector("#btn-service-flow")?.removeEventListener("click", this.handleServiceFlow);
       settingsButton?.removeEventListener("click", this.openSettings);
       this.root.querySelector("#btn-hints-skip")?.removeEventListener("click", this.handleHintsSkip);
       this.root.querySelector("#hints-enabled")?.removeEventListener("change", this.handleHintsToggle);

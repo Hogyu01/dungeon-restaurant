@@ -17,6 +17,8 @@
 // &station=counter (with scene=storage) opens the pass instead of the storage.
 // &failFx=<ms> (with scene=service) holds an order-failure presentation over a waiting guest that many ms in.
 // &stand=fireplace puts the cook in front of the dining-room fireplace once the room has filled.
+// &flow=fast|close (with scene=service) skips ahead to a quiet gap and presses fast-forward, or to the
+// moment the day can close early, to show the service flow button. &panel=ledger scrolls the side log.
 // It only presses the same buttons a player would and leaves no QA overlay on screen.
 // The roguelite scenes open their overlays with sample data and change no game state.
 import { isCalmRouteType } from "../domain/catch-up.js";
@@ -242,7 +244,10 @@ async function setUpScene({ root, app, scene }) {
     .filter((row) => row.querySelector(".panel-qty-input") && row.querySelector('input[type="checkbox"]'));
   stocked.recipes.unlockedRecipeIds.forEach((recipeId, index) => {
     const recipe = stocked.recipes.definitions.find((definition) => definition.recipeId === recipeId);
-    const quantity = Math.min(4, servingsFromStock(recipe, remaining));
+    // &flow=close plans a single dish so one cooked and served order sells the day out.
+    const quantity = searchParam(root, "flow") === "close"
+      ? (index === 0 ? Math.min(1, servingsFromStock(recipe, remaining)) : 0)
+      : Math.min(4, servingsFromStock(recipe, remaining));
     for (const requirement of recipe?.ingredientRequirements ?? []) {
       remaining.set(requirement.ingredientId, (remaining.get(requirement.ingredientId) ?? 0) - requirement.quantity * quantity);
     }
@@ -278,6 +283,9 @@ async function setUpScene({ root, app, scene }) {
   const room = scene === "service" || scene === "serve" || scene === "hearth";
   const dressedGuests = room && serviceStarted ? dressShowcaseGuests(app) : 0;
   app.hub.closePanel({ returnFocus: false });
+  // &panel=ledger scrolls the side log to today's ledger (layout QA at small windows). It is done
+  // here and again at the end, because slow renderers may be captured before the room has filled.
+  scrollSidePanel(root);
 
   // The camera follows the cook, so step into the dining room among the seats first; the
   // capture may fire before the wait below ends.
@@ -292,6 +300,13 @@ async function setUpScene({ root, app, scene }) {
   if (scene === "upgraded" && seats.length >= 6) {
     app.hub.setPlayerPosition(...hallTopViewPoint(app));
     await wait(root, 300);
+  }
+  // &flow=fast|close shows the service flow button: fast-forwarding through a quiet gap, or ready to close.
+  const flowMoment = scene === "service" ? searchParam(root, "flow") : null;
+  if (flowMoment) {
+    const flow = await showServiceFlow({ root, app, moment: flowMoment });
+    scrollSidePanel(root);
+    return { scene, flow, phase: app.store.runtimePhase, serviceStarted, menuConfirmed };
   }
   // The software renderer used for captures runs the day slowly, so skip ahead half a second at a
   // time until several guests are seated at once, then give their arrival lines a moment.
@@ -330,6 +345,7 @@ async function setUpScene({ root, app, scene }) {
   // follows the popups (the guest's reaction line coming back).
   const juiceAfter = Number(new URL(root.defaultView.location.href).searchParams.get("juiceAfter") ?? 0);
   if (servedGuestId && juiceAfter > 0) await wait(root, juiceAfter);
+  scrollSidePanel(root);
   return {
     scene,
     cook,
@@ -347,6 +363,7 @@ async function setUpScene({ root, app, scene }) {
     loopRunning: app.simulationLoop?.running ?? null,
     clockPaused: app.simulationLoop?.clock.paused ?? null,
     activeOrders: Number(root.querySelector("#hud-order-count")?.textContent ?? 0),
+    panelScrollTop: root.querySelector(".operations-panel")?.scrollTop ?? null,
   };
 }
 
@@ -362,6 +379,97 @@ function showcaseDaylight(root) {
 
 function searchParam(root, name) {
   return new URL(root.defaultView.location.href).searchParams.get(name);
+}
+
+function scrollSidePanel(root) {
+  const panelTarget = searchParam(root, "panel");
+  if (!panelTarget) return;
+  const target = root.querySelector(`#hud-${panelTarget}`);
+  const panel = target?.closest(".operations-panel");
+  if (target && panel) panel.scrollTop = Math.max(0, target.offsetTop - panel.clientHeight / 3);
+}
+
+// Skips ahead through the day until the flow button offers fast-forward over a long quiet gap (and
+// presses it, as a player would) or offers to close up. Real guests come, order, time out and leave.
+async function showServiceFlow({ root, app, moment }) {
+  const loop = app.simulationLoop;
+  if (!loop?.fastForwardTo || typeof app.currentServiceFlow !== "function") return { moment, ready: false };
+  const sale = moment === "close" ? await cookAndServeOne({ root, app }) : null;
+  let last = null;
+  for (let step = 0; step < 480; step += 1) {
+    if (app.store.runtimePhase !== "SERVICE") break;
+    const flow = app.currentServiceFlow();
+    if (flow) last = { elapsedMs: flow.elapsedMs, remainingArrivals: flow.remainingArrivals, activeOrderCount: flow.activeOrderCount, nonExitedGuestCount: flow.nonExitedGuestCount, sellableSlotCount: flow.sellableSlotCount };
+    if (moment === "fast" && flow?.canFastForward && flow.nextArrivalInMs >= 7_000) {
+      app.hub.render();
+      const pressed = click(root, "#btn-service-flow");
+      await wait(root, 120);
+      return { moment, ready: true, pressed, timeScale: loop.timeScale, nextArrivalInMs: flow.nextArrivalInMs };
+    }
+    if (moment === "close" && flow?.closeReason) {
+      app.hub.render();
+      await wait(root, 400);
+      const shown = { moment, ready: true, sale, closeReason: flow.closeReason, remainingArrivals: flow.remainingArrivals };
+      if (searchParam(root, "flowPress") !== "1") return shown;
+      // &flowPress=1 then presses it and waits for the day's settlement (evidence that closing really ends the day).
+      const pressedAtMs = loop.clock.simulationTimeMs;
+      const pressed = click(root, "#btn-service-flow");
+      for (let waited = 0; waited < 10_000 && !root.querySelector("#settlement-overlay:not(.hidden)"); waited += 100) {
+        await wait(root, 100);
+      }
+      return {
+        ...shown,
+        pressed,
+        pressedAtMs,
+        phaseAfter: app.store.runtimePhase,
+        sealedDays: app.store.getSnapshot().campaign?.canonicalDayResults?.length ?? null,
+        settlementShown: Boolean(root.querySelector("#settlement-overlay:not(.hidden)")),
+        status: root.querySelector("#hud-action-status")?.textContent ?? null,
+      };
+    }
+    await loop.fastForwardTo(loop.clock.simulationTimeMs + 500);
+    await wait(root, 40);
+  }
+  return { moment, ready: false, sale, last };
+}
+
+// Cooks the first order at the hearth and serves it, as a player would (used by &flow=close).
+async function cookAndServeOne({ root, app }) {
+  const loop = app.simulationLoop;
+  const now = () => loop.clock.simulationTimeMs;
+  const activeOrder = () => app.store.getSnapshot().service.orders.find((order) => order.state === "ACTIVE") ?? null;
+  for (let tries = 0; tries < 200 && !activeOrder(); tries += 1) {
+    await loop.fastForwardTo(now() + 500);
+    await wait(root, 40);
+  }
+  const order = activeOrder();
+  if (!order) return { ok: false, step: "order" };
+  const stove = app.hub.zonePresentations.find((zone) => zone.semantic === "stove");
+  app.hub.setPlayerPosition(stove.x + stove.w + 22, stove.y + stove.h + 14);
+  app.hub.closePanel({ returnFocus: false });
+  app.hub.openPanel(stove);
+  await wait(root, 80);
+  click(root, '[data-service-action="cook-start"]');
+  await wait(root, 120);
+  const timingCook = app.store.getSnapshot().service.timingCook;
+  if (timingCook?.state !== "RUNNING_ESCROW") return { ok: false, step: "cook-start" };
+  await loop.fastForwardTo(timingCook.targetAtMs);
+  await wait(root, 40);
+  click(root, '[data-service-action="cook-complete"]');
+  await wait(root, 160);
+  app.hub.closePanel({ returnFocus: false });
+  const guest = app.store.getSnapshot().service.guests.find((candidate) => candidate.guestId === order.guestId);
+  const seat = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).find((point) => point.seatId === guest?.seatId);
+  const approach = (app.hub.mapDefinition?.navigation?.approachPoints ?? [])
+    .find((point) => point.pointId === `approach.${seat?.tableId}`);
+  if (!approach) return { ok: false, step: "table" };
+  const standAt = navigationPointToWorld(approach);
+  app.hub.setPlayerPosition(standAt.x, standAt.y);
+  await wait(root, 120);
+  app.hub.routeInteractionAction();
+  await wait(root, 200);
+  const served = !app.store.getSnapshot().service.orders.some((candidate) => candidate.orderId === order.orderId && candidate.state === "ACTIVE");
+  return { ok: served, orderId: order.orderId };
 }
 
 // &freezeFx=<ms>: hold the gather/cook effects that far in so a capture lands mid-effect (QA only).
