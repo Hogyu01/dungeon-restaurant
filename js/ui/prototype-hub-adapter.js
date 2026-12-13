@@ -508,7 +508,9 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     line.append(el("span", { textContent: t("도전 규칙") }));
     if (saleRules.guildLevyFromPlate !== null) {
       line.append(chip(root, { icon: EFFECT_ICON_PATH.price, tone: "bad",
-        text: t("{0}번째 접시부터 길드 몫 {1}%", saleRules.guildLevyFromPlate, saleRules.guildLevyBp / 100) }));
+        text: saleRules.guildLevyToPlate == null
+          ? t("{0}번째 접시부터 길드 몫 {1}%", saleRules.guildLevyFromPlate, saleRules.guildLevyBp / 100)
+          : t("{0}~{1}번째 접시 길드 몫 {2}%", saleRules.guildLevyFromPlate, saleRules.guildLevyToPlate, saleRules.guildLevyBp / 100) }));
     }
     if (saleRules.nonPerfectPriceDeltaBp !== 0) {
       line.append(chip(root, { icon: EFFECT_ICON_PATH.timing, tone: "bad",
@@ -725,10 +727,16 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       doneText: (amountG) => t("연체 {0}G를 갚았습니다.", amountG),
     });
   }
+  // 빚은 준비 단계에서만 갚는다. 14일차 장사로 번 돈은 결산 뒤라 못 쓰니, 마지막 날 아침에 그 사실을 알려 준다
+  // (밸런스 시뮬레이터도 마지막 준비에 고정비만 남기고 다 갚는다고 본다, tools/balance-sim.mjs).
+  const lastPrepDay = (snapshot.campaign?.day ?? 0) >= 14;
+  const arrearsNote = snapshot.economy.arrearsG > 0 ? t(" · 연체를 먼저 갚아야 합니다") : "";
   paymentRow({
-    label: snapshot.economy.debtG > 0
-      ? t("빚 {0}G · 14일차 결산까지 0G로 만들어야 승리합니다{1}", snapshot.economy.debtG, snapshot.economy.arrearsG > 0 ? t(" · 연체를 먼저 갚아야 합니다") : "")
-      : t("빚을 모두 갚았습니다."),
+    label: snapshot.economy.debtG <= 0
+      ? t("빚을 모두 갚았습니다.")
+      : lastPrepDay
+        ? t("빚 {0}G · 오늘이 갚을 마지막 기회예요. 장사로 번 돈은 결산 뒤라 못 갚아요{1}", snapshot.economy.debtG, arrearsNote)
+        : t("빚 {0}G · 14일차 결산까지 0G로 만들어야 승리합니다{1}", snapshot.economy.debtG, arrearsNote),
     control: economyView.controls.debtPrincipalPayment,
     action: (input) => composition.repayDebt(input),
     actionKey: "debt-repay",

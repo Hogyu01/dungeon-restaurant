@@ -4,7 +4,7 @@
 import { calculateSalePriceG, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direct-service.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
 import { SERVICE_RUSH } from "../js/domain/demand.js";
-import { loadContent, runMatrix } from "./balance-sim.mjs";
+import { LADDER_SEED_COUNT, LADDER_TARGETS, loadContent, runMatrix } from "./balance-sim.mjs";
 import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
 
 const results = [];
@@ -119,7 +119,9 @@ check("rush-pressures-slow-hands-more", () => {
   // 러시 규칙만 재려고 동네 인심(놓친 손님을 다음 날 일부 돌려줌)과 갈림길 사건은 끄고, 시드를 24개로 잰다.
   // 둘을 켠 채 10시드로 재면 사건이 하나만 늘어도 판마다 사건 순서가 바뀌어 부호가 뒤집혔다(docs/roguelite-plan.md 13절).
   const seeds = Array.from({ length: 24 }, (_unused, index) => index + 1);
-  const bare = { incidents: false, catchUp: false };
+  // 마지막 날 아침에 빚을 다 갚는 판은 그날 재료를 덜 사서 끝 현금이 달라진다(14절). 현금으로 러시만 재려고 예전처럼
+  // 하루치 재료값을 남기는 상환(finalRepay: "reserve")으로 잰다.
+  const bare = { incidents: false, catchUp: false, finalRepay: "reserve" };
   const rushed = runMatrix(content, { seeds, overrides: bare });
   const flat = runMatrix(content, { seeds, overrides: { ...bare, rush: { ...SERVICE_RUSH, guestShareBp: 3_000 } } });
   const cashOf = (list, skill) => {
@@ -135,9 +137,10 @@ check("rush-pressures-slow-hands-more", () => {
 });
 
 check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
-  // 단계마다 가장 좋은 전략의 승률. 오를수록 내려가야 하고, 마지막 단계는 잘하는 사람만 깨야 한다.
-  // 8시드는 한 시드가 12.5%라 목표 범위(10~15%p 폭)를 잴 수 없어서 24시드로 잰다(docs/roguelite-plan.md 12절).
-  const seeds = Array.from({ length: 24 }, (_unused, index) => index + 1);
+  // 단계마다 가장 좋은 전략의 승률. 오를수록 내려가야 하고, 칸마다 목표 범위(LADDER_TARGETS) 안이어야 한다.
+  // 24시드는 시드 하나가 4%p라 같은 규칙에서도 시드 묶음만 바꾸면 칸이 8%p씩 흔들렸다(1~24와 49~96 비교,
+  // docs/roguelite-plan.md 14절). 그래서 48시드로 재고, 범위는 목표에서 한 시드(1/48)만 넓게 본다.
+  const seeds = Array.from({ length: LADDER_SEED_COUNT }, (_unused, index) => index + 1);
   const best = [];
   for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
     const ladderRows = runMatrix(content, { seeds, overrides: challengeSimOverrides(content.balance, level) });
@@ -151,22 +154,17 @@ check("challenge-ladder-gets-harder-and-top-is-expert-only", () => {
     }
   }
   const pct = (value) => `${Math.round(value * 100)}%`;
-  const within = (value, low, high, label) => assert(value >= low - 1e-9 && value <= high + 1e-9,
-    `${label}이 ${pct(value)}입니다(목표 ${Math.round(low * 100)}~${Math.round(high * 100)}%).`);
-  // 처음 하는 사람: 0단계는 대부분, 1단계는 가끔, 2단계는 드물게 깬다(0→1단계 절벽이 돌아오지 않게).
-  within(best[0].casual, 0.6, 0.85, "0단계 처음 하는 사람");
-  within(best[1].casual, 0.2, 0.45, "1단계 처음 하는 사람");
-  assert(best[2].casual > 0, "2단계를 처음 하는 사람이 한 판도 못 깹니다.");
-  // 익숙한 사람: 1단계부터 조금씩 진다(예전엔 1단계까지 100%). 목표 1단계 70~85, 2단계 55~70, 3단계 40~55, 5단계 10~30.
-  within(best[1].steady, 0.7, 0.85, "1단계 익숙한 사람");
-  within(best[2].steady, 0.55, 0.71, "2단계 익숙한 사람");
-  within(best[3].steady, 0.4, 0.55, "3단계 익숙한 사람");
-  // 잘하는 사람: 앞 단계는 거의 다 깨고(한 시드 여유), 마지막 단계는 50~80%.
-  assert(best[1].expert >= 0.9 && best[2].expert >= 0.875, `잘하는 사람이 1~2단계를 ${pct(best[1].expert)}/${pct(best[2].expert)}만 깹니다.`);
-  const top = best[MAX_CHALLENGE_LEVEL];
-  assert(top.casual === 0, `마지막 단계를 처음 하는 사람이 ${pct(top.casual)} 깹니다.`);
-  within(top.steady, 0.1, 0.3, "마지막 단계 익숙한 사람");
-  within(top.expert, 0.5, 0.8, "마지막 단계 잘하는 사람");
+  const slack = 1 / LADDER_SEED_COUNT;
+  const label = { casual: "처음 하는 사람", steady: "익숙한 사람", expert: "잘하는 사람" };
+  for (const skill of ["casual", "steady", "expert"]) {
+    LADDER_TARGETS[skill].forEach(([low, high], level) => {
+      const value = best[level][skill];
+      assert(value >= low / 100 - slack - 1e-9 && value <= high / 100 + slack + 1e-9,
+        `${level}단계 ${label[skill]}이 ${pct(value)}입니다(목표 ${low}~${high}%).`);
+    });
+  }
+  // 마지막 단계는 처음 하는 사람이 한 판도 못 깬다(여유 없이).
+  assert(best[MAX_CHALLENGE_LEVEL].casual === 0, `마지막 단계를 처음 하는 사람이 ${pct(best[MAX_CHALLENGE_LEVEL].casual)} 깹니다.`);
   return best.map((entry, level) => `${level}단계 ${Math.round(entry.casual * 100)}/${Math.round(entry.steady * 100)}/${Math.round(entry.expert * 100)}%`).join(", ");
 });
 

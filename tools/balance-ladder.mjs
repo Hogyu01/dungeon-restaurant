@@ -1,27 +1,41 @@
 #!/usr/bin/env node
 // 도전 단계별 최고 승률표(casual/steady/expert). 문서의 밸런스 표를 같은 방식으로 다시 만든다.
 //
-//   node tools/balance-ladder.mjs                 명성 0, 8시드
+//   node tools/balance-ladder.mjs                 명성 0, 48시드(validate-balance와 같은 시드)
 //   node tools/balance-ladder.mjs --veteran       해금 전부 + 비상금 특전
-//   node tools/balance-ladder.mjs --seeds 12      시드 수
+//   node tools/balance-ladder.mjs --seeds 96      시드 수
+//   node tools/balance-ladder.mjs --offset 48     49번 시드부터(검사에 안 쓴 시드로 다시 확인)
 //   node tools/balance-ladder.mjs --no-catch-up   동네 인심(어제 놓친 손님 도움) 없이 비교
+//   node tools/balance-ladder.mjs --keep-reserve  마지막 준비에도 하루치 재료값을 남기던 예전 상환 방식으로 비교
+// 목표 범위(LADDER_TARGETS) 밖인 칸은 아래에 따로 적는다.
 import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
-import { loadContent, runMatrix } from "./balance-sim.mjs";
+import { LADDER_SEED_COUNT, LADDER_TARGETS, loadContent, runMatrix } from "./balance-sim.mjs";
 
 const args = process.argv.slice(2);
-const seedCount = Number(args[args.indexOf("--seeds") + 1]) || 8;
+const option = (name) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : NaN);
+const seedCount = option("--seeds") || LADDER_SEED_COUNT;
+const offset = option("--offset") || 0;
 const veteran = args.includes("--veteran");
 const catchUp = !args.includes("--no-catch-up");
-const seeds = Array.from({ length: seedCount }, (_unused, index) => index + 1);
+const finalRepay = args.includes("--keep-reserve") ? "reserve" : "allIn";
+const seeds = Array.from({ length: seedCount }, (_unused, index) => index + 1 + offset);
 const content = await loadContent();
 const legacy = veteran ? { renown: 999, selectedPerkId: "perk.nest_egg" } : { renown: 0, selectedPerkId: null };
 
 const cells = [];
+const outside = [];
 for (let level = 0; level <= MAX_CHALLENGE_LEVEL; level += 1) {
-  const rows = runMatrix(content, { seeds, overrides: { ...challengeSimOverrides(content.balance, level), legacy, catchUp } });
+  const rows = runMatrix(content, { seeds, overrides: { ...challengeSimOverrides(content.balance, level), legacy, catchUp, finalRepay } });
   const best = (skill) => Math.round(Math.max(...rows.filter((row) => row.skill === skill).map((row) => row.winRate)) * 100);
   cells.push(`${best("casual")}/${best("steady")}/${best("expert")}`);
+  for (const skill of ["casual", "steady", "expert"]) {
+    const [low, high] = LADDER_TARGETS[skill][level];
+    if (best(skill) < low || best(skill) > high) outside.push(`L${level} ${skill} ${best(skill)} (target ${low}-${high})`);
+  }
 }
-console.log(`${seedCount} seeds, ${veteran ? "all unlocks + nest egg" : "renown 0"}${catchUp ? "" : ", no catch-up"} (best win % casual/steady/expert)`);
+const notes = [veteran ? "all unlocks + nest egg" : "renown 0", catchUp ? null : "no catch-up",
+  finalRepay === "reserve" ? "old reserve repay" : null, offset ? `seeds ${offset + 1}-${offset + seedCount}` : null].filter(Boolean);
+console.log(`${seedCount} seeds, ${notes.join(", ")} (best win % casual/steady/expert)`);
 console.log(`| ${cells.map((_cell, level) => `L${level}`).join(" | ")} |`);
 console.log(`| ${cells.join(" | ")} |`);
+if (!veteran) console.log(outside.length === 0 ? "All cells inside the target bands." : `Outside the target bands: ${outside.join(", ")}`);

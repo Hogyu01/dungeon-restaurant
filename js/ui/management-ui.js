@@ -77,6 +77,10 @@ function setText(root, selector, value) {
 function projectObjective(snapshot, { activeOrderCount, dishCount, serviceFlow = null }) {
   switch (snapshot?.runtimePhase) {
     case "PLANNING":
+      // 빚은 준비 단계에서만 갚을 수 있어 14일차 장사로 번 돈은 승패에 못 쓴다. 마지막 날 아침에 먼저 알려 준다.
+      if ((snapshot.campaign?.day ?? 0) >= 14 && (snapshot.economy?.debtG ?? 0) > 0) {
+        return t("마지막 날: 장사 전에 길드 게시판에서 빚 {0}G를 갚아야 승리해요", snapshot.economy.debtG);
+      }
       return snapshot.menu?.locked
         ? t("준비가 끝났습니다. 영업을 시작하세요")
         : t("길드 게시판에서 오늘 메뉴를 구성하세요");

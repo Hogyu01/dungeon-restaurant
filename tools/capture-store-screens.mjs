@@ -47,6 +47,7 @@ const shots = [
   // Catch-up (neighbourly goodwill) and challenge sale rules, shown on the map and the board.
   { name: "qa-map-goodwill", query: "newGame=1&qa=store-showcase&scene=map&walkouts=3", waitMs: 20000, qaOnly: true },
   { name: "qa-board-goodwill", query: "newGame=1&qa=store-showcase&scene=board&walkouts=3&ruleLevel=2", waitMs: 20000, qaOnly: true },
+  { name: "qa-board-last-day", query: "newGame=1&qa=store-showcase&scene=board&lastDay=1&ruleLevel=5", waitMs: 20000, qaOnly: true },
   { name: "qa-hint-map", query: "newGame=1&qa=store-showcase&scene=map&hints=1", waitMs: 20000, qaOnly: true },
   // Sale effect evidence: the serve scene plays a sale shortly after it reports ready, so the capture
   // lands while the popups and flying coins are on screen.

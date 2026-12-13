@@ -64,6 +64,16 @@ export const SKILL_PROFILES = Object.freeze({
   expert: { label: "잘하는 사람", secondsPerDish: 8, perfectRate: 0.85, failureRate: 0.01, timeoutRate: 0.0 },
 });
 
+// 도전 단계별 목표(가장 좋은 전략의 승률 %, [하한, 상한]). docs/roguelite-plan.md 10절에서 정하고 14절에서 다시 맞췄다.
+// tools/validate-balance.mjs가 LADDER_SEED_COUNT개 시드로 재서 한 시드만큼 여유를 두고 확인하고,
+// tools/balance-ladder.mjs가 벗어난 칸을 표시한다. 처음 하는 사람의 3~4단계는 목표가 없다(0~100).
+export const LADDER_SEED_COUNT = 48;
+export const LADDER_TARGETS = Object.freeze({
+  casual: [[60, 80], [20, 40], [5, 20], [0, 100], [0, 100], [0, 0]],
+  steady: [[85, 100], [70, 85], [55, 70], [40, 55], [25, 45], [10, 30]],
+  expert: [[90, 100], [90, 100], [90, 100], [90, 100], [75, 100], [50, 80]],
+});
+
 // 메뉴 전략.
 export const MENU_STRATEGIES = Object.freeze({
   single: { label: "마진 제일 좋은 요리 하나만", pick: (unlocked) => [bestMargin(unlocked)] },
@@ -292,6 +302,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   let walkoutsYesterday = 0;
   let catchUpDays = 0;
   const challengeSale = overrides.challengeSale ?? NO_CHALLENGE_SALE_RULES;
+  const finalRepay = overrides.finalRepay ?? "allIn";
 
   for (let day = 1; day <= days; day += 1) {
     let routeType = null;
@@ -414,6 +425,10 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     });
     let handsFreeAtMs = 0;
     let walkoutsToday = 0;
+    // 마지막 날은 아침(마지막 준비)에 빚을 다 갚느라 재료값을 덜 남겼을 수 있다. 그날 산 재료만큼만 팔 수 있어서
+    // 남은 돈(고정비 뺀 몫)이 바닥나면 더 못 판다(게임의 품절, 평판·인심 영향 없음). 다른 날은 늘 하루치 재료값을 남긴다.
+    let ingredientBudgetG = day === days && finalRepay === "allIn"
+      ? Math.max(0, cashG - calculateDailyFixedCostG(economyBalance, day)) : Infinity;
     for (let guest = 0; guest < guests; guest += 1) {
       // 손님은 메뉴에서 고르는데, 같은 요리가 평판 한도를 넘기면 현명한 플레이어는 다른 요리를 권할 수 없다.
       // 그래서 손님 선택은 메뉴 안에서 고르게 퍼진다고 본다.
@@ -425,6 +440,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       const deliveredAtMs = Math.max(handsFreeAtMs, orderedAtMs) + skill.secondsPerDish * 1000;
       const tooLate = deliveredAtMs > orderedAtMs + guestPatienceMs || deliveredAtMs > durationMs;
       // 동네 인심은 기다리다 떠난 손님(게임의 주문 시간 초과)만 센다. 영업이 끝나 정리된 손님은 세지 않는다.
+      if (!tooLate && ingredientBudgetG < dish.costG) continue;
       const mistake = !tooLate && rng() < timeoutRate;
       if (tooLate || mistake) {
         reputationDelta += ORDER_TIMEOUT_REPUTATION_DELTA;
@@ -434,6 +450,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
       handsFreeAtMs = deliveredAtMs;
       const roll = rng();
       costG += dish.costG;
+      ingredientBudgetG -= dish.costG;
       if (roll < skill.failureRate) continue; // 태운 요리: 재료만 날림
       const judgment = roll < skill.failureRate + perfectRate ? COOK_JUDGMENT.SUCCESS : COOK_JUDGMENT.NORMAL;
       const prior = soldByRecipe.get(dish.recipeId) ?? 0;
@@ -495,7 +512,12 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     }
     // 빚은 다음 날 준비 단계에서만 갚을 수 있다(economy.js, 연체가 없을 때). 그래서 다음 날 재료값만 남기고 전부 갚는다.
     // 마지막 날은 다음 준비 단계가 없어 그날 번 돈으로는 못 갚는다. 그 전 밤(= 마지막 날 준비)까지 갚은 것만 친다.
-    const reserveG = guests * Math.max(...menu.map((dish) => dish.costG));
+    // 마지막 준비(마지막 날 아침)는 빚을 갚을 마지막 기회다. 다음 날 고정비만 남기면 빚이 다 갚아지는 판은 그렇게 갚고
+    // (남는 돈으로 마지막 날 재료를 산다), 그래도 모자라는 판은 예전처럼 하루치 재료값을 남긴다(어차피 못 이기니 장사라도 한다).
+    // 고정비를 남겼으니 파산하지 않고, 승패는 이 밤에 정해진다. overrides.finalRepay === "reserve"면 늘 재료값을 남긴다(예전 방식).
+    const lastFixedCostG = calculateDailyFixedCostG(economyBalance, days);
+    const lastPrep = day === days - 1 && finalRepay === "allIn" && cashG - lastFixedCostG >= debtG;
+    const reserveG = lastPrep ? lastFixedCostG : guests * Math.max(...menu.map((dish) => dish.costG));
     const canRepay = day < days && cashG >= 0;
     const repayG = canRepay ? Math.max(0, Math.min(debtG, cashG - reserveG)) : 0;
     debtG -= repayG;
