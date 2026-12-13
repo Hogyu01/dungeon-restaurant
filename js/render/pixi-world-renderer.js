@@ -587,7 +587,17 @@ export class PixiWorldRenderer {
   /** 화로가 일하는 모습·보관고 재고 표시(station-fx.js). 화로 조명은 화로 칸에 가장 가까운 빛이다. */
   _bindStationFx(mapDefinition, stoveMarker) {
     if (!this._stationFx) {
-      this._stationFx = new StationFx({ container: this._containers.overlay, glowTexture: this._textures.get(ART_PATH.glow) ?? null });
+      // r11-craft: 보관고 재료 아이콘·냄비로 날아가는 재료·화로 위 요리 아이콘은 쓸 때 불러온다(이미 있는 아이콘 그림).
+      const pending = new Set();
+      const failed = new Set();
+      const textureFor = (path) => {
+        const held = this._textures.get(path);
+        if (held || pending.has(path) || failed.has(path) || !this._app) return held ?? null;
+        pending.add(path);
+        this._loadTexture(path).catch(() => failed.add(path)).finally(() => pending.delete(path));
+        return null;
+      };
+      this._stationFx = new StationFx({ container: this._containers.overlay, glowTexture: this._textures.get(ART_PATH.glow) ?? null, textureFor });
     }
     const stoveZone = (mapDefinition.zones ?? []).find((zone) => zone.semantic === "stove");
     let stoveLight = null;

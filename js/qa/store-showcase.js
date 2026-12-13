@@ -582,10 +582,18 @@ async function showServiceFlow({ root, app, moment }) {
       for (let waited = 0; waited < 10_000 && !root.querySelector("#settlement-overlay:not(.hidden)"); waited += 100) {
         await wait(root, 100);
       }
+      // r11-craft: &closeBeat=<ms> holds the day-close beat (sign flip, coins into the ledger) that far in.
+      const closeBeat = searchParam(root, "closeBeat");
+      const beatHeld = closeBeat !== null ? Boolean(app.settlementOverlay?.holdDayCloseBeat?.(Number(closeBeat) || 0)) : null;
+      // Without it the shot shows the settlement itself, so let the beat play out first.
+      for (let waited = 0; closeBeat === null && waited < 4_000 && app.settlementOverlay?.closingBeat; waited += 100) {
+        await wait(root, 100);
+      }
       return {
         ...shown,
         pressed,
         pressedAtMs,
+        beatHeld,
         phaseAfter: app.store.runtimePhase,
         sealedDays: app.store.getSnapshot().campaign?.canonicalDayResults?.length ?? null,
         settlementShown: Boolean(root.querySelector("#settlement-overlay:not(.hidden)")),
@@ -701,6 +709,10 @@ async function showHearthCook({ root, app }) {
   app.hub.closePanel({ returnFocus: false });
   app.hub.openPanel(stove);
   await wait(root, 80);
+  // r11-craft: &hop=<ms> (with world=1) holds the ingredients flying from the storage shelf into the pot.
+  const hop = searchParam(root, "hop");
+  const stationFx = (app.hub.scene?._renderer ?? app.hub.scene)?._stationFx ?? null;
+  if (hop !== null && stationFx) stationFx.holdHopAt = Number(hop) || 0;
   const started = click(root, '[data-service-action="cook-start"]');
   await wait(root, 120);
   const timingCook = app.store.getSnapshot().service.timingCook;

@@ -76,6 +76,10 @@ const shots = [
   { name: "qa-flow-fast", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=fast", waitMs: 120000, qaOnly: true },
   { name: "qa-flow-closed", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=close&flowPress=1", waitMs: 200000, qaOnly: true },
   { name: "qa-flow-close", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=close&panel=ledger", waitMs: 200000, qaOnly: true },
+  // r11-craft: the day-close beat (sign flips to closed, coins into the ledger) and ingredients leaving storage for the pot.
+  { name: "qa-flow-closing", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=close&flowPress=1&closeBeat=1250", waitMs: 200000, qaOnly: true },
+  { name: "qa-flow-closing-flip", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=close&flowPress=1&closeBeat=640", waitMs: 200000, qaOnly: true },
+  { name: "qa-hearth-hop", query: "newGame=1&qa=store-showcase&scene=hearth&world=1&hop=420", waitMs: 200000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-pass", query: "newGame=1&qa=store-showcase&scene=storage&station=counter", waitMs: 30000, qaOnly: true },
   { name: "qa-menu-confirm", query: "newGame=1&qa=store-showcase&scene=menu&freezeFx=300", waitMs: 30000, qaOnly: true },

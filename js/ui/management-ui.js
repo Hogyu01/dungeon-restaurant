@@ -17,6 +17,7 @@ import { flyToHud, prefersReducedMotion, restartClass, setStatCounter, tallyRows
 import {
   CARD_ICON_PATH,
   EFFECT_ICON_PATH,
+  GOLD_ICON_PATH,
   INCIDENT_ICON_PATH,
   RARITY_LABEL,
   TAG_ICON_PATH,
@@ -638,6 +639,43 @@ export function updateRunPresentation(root, snapshot) {
   section.classList.toggle("hidden", specs.length === 0 && notes.length === 0 && sets.length === 0 && combos.length === 0);
 }
 
+// ---------------------------------------------------------------- r11-craft: 하루 마감 장면 (begin)
+// 결산표가 뜨기 전 짧은 마감 장면(표시 전용): 걸린 간판이 내려와 "영업 중"에서 "영업 끝"으로 뒤집히고,
+// 방 불빛이 어두워지는 동안 오늘 번 동전이 장부로 떨어져 매출이 적힌다. 그다음 결산표가 내려앉고 줄 집계가 돈다.
+// 아무 키나 클릭으로 바로 건너뛰고(그 입력은 결산표를 누르지 않는다), "동작 줄이기"면 장면 없이 바로 결산표다.
+const DAY_CLOSE_BEAT_MS = 1700;
+
+function buildDayCloseBeat(doc, result) {
+  const beat = span(doc, "day-close-beat");
+  beat.setAttribute("aria-hidden", "true");
+  const sign = span(doc, "day-close-sign");
+  const plank = span(doc, "day-close-plank");
+  plank.append(
+    span(doc, "day-close-face day-close-face--open", t("영업 중")),
+    span(doc, "day-close-face day-close-face--closed", t("영업 끝")),
+  );
+  sign.append(span(doc, "day-close-chains"), plank);
+  const revenue = Math.max(0, Number(result?.revenueG) || 0);
+  const ledger = span(doc, "day-close-ledger");
+  const coins = span(doc, "day-close-coins");
+  const coinCount = revenue > 0 ? Math.min(6, 2 + Math.floor(revenue / 60)) : 0;
+  for (let index = 0; index < coinCount; index += 1) {
+    const coin = iconImage(doc, GOLD_ICON_PATH, { className: "day-close-coin", alt: "" });
+    coin.style.setProperty("--i", String(index));
+    coin.style.setProperty("--x", `${Math.round((index - (coinCount - 1) / 2) * 16)}px`);
+    coins.append(coin);
+  }
+  const book = span(doc, "day-close-book");
+  book.append(span(doc, "day-close-page"), span(doc, "day-close-page"));
+  const sum = span(doc, "day-close-sum");
+  setMoneyText(sum, `+${revenue}G`);
+  const plates = span(doc, "day-close-plates", t("오늘 판 접시 {0}", Math.max(0, Number(result?.soldQuantity) || 0)));
+  ledger.append(coins, book, sum, plates);
+  beat.append(sign, ledger);
+  return beat;
+}
+// ---------------------------------------------------------------- r11-craft: 하루 마감 장면 (end)
+
 export class SettlementOverlay {
   constructor({ root, overlay, body, closeButton, onClose = () => undefined }) {
     for (const [field, value] of Object.entries({ root, overlay, body, closeButton })) {
@@ -661,6 +699,7 @@ export class SettlementOverlay {
 
   open(result, { totalDays }) {
     this.closeButton.textContent = t("다음 날로");
+    this._beat?.end();
     this._tally?.finish();
     this.body.textContent = "";
     const rows = [];
@@ -693,16 +732,82 @@ export class SettlementOverlay {
     this.isOpen = true;
     this.#publishModalContextChange(true);
     this.focusManager.activate({ initialFocus: this.closeButton });
-    this._tally = tallyRows(this.body, rows);
+    // r11-craft: 마감 장면을 먼저 보여 주고, 끝나면(또는 건너뛰면) 결산표 줄 집계를 시작한다.
+    this._tally = null;
+    this._beatDone = this.#playDayCloseBeat(result, () => {
+      this._tally = tallyRows(this.body, rows);
+    });
   }
 
-  /** 줄 집계 연출이 끝나면 resolve된다(연출이 없으면 바로). */
+  /** 마감 장면과 줄 집계 연출이 끝나면 resolve된다(연출이 없으면 바로). */
   get settled() {
-    return this._tally?.done ?? Promise.resolve();
+    return (this._beatDone ?? Promise.resolve()).then(() => this._tally?.done);
+  }
+
+  /** 마감 장면이 진행 중인지(QA·캡처용). */
+  get closingBeat() {
+    return Boolean(this._beat);
+  }
+
+  /** QA 캡처 전용: 마감 장면을 atMs 지점에 멈춰 둔다(장면이 없으면 false). */
+  holdDayCloseBeat(atMs) {
+    if (!this._beat) return false;
+    this.root.defaultView?.clearTimeout(this._beat.timer);
+    for (const animation of this.overlay.getAnimations?.({ subtree: true }) ?? []) {
+      animation.pause();
+      animation.currentTime = Math.max(0, atMs);
+    }
+    return true;
+  }
+
+  // r11-craft: 하루 마감 장면. onDone은 장면이 끝나거나 건너뛰거나 창이 닫힐 때 한 번 불린다.
+  #playDayCloseBeat(result, onDone) {
+    this._beat?.end();
+    const win = this.root.defaultView;
+    if (!win || prefersReducedMotion(win)) {
+      onDone();
+      return Promise.resolve();
+    }
+    const beatNode = buildDayCloseBeat(this.root, result);
+    this.overlay.append(beatNode);
+    this.overlay.classList.add("is-closing");
+    const panel = this.overlay.querySelector(".credits-panel");
+    return new Promise((resolve) => {
+      const skip = (event) => {
+        // 건너뛰기 입력은 보이지 않는 결산표 단추로 가지 않는다(누른 뒤 따라오는 click도 삼킨다).
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === "pointerdown") {
+          const swallow = (click) => {
+            click.preventDefault();
+            click.stopPropagation();
+          };
+          this.overlay.addEventListener("click", swallow, { capture: true, once: true });
+          win.setTimeout(() => this.overlay.removeEventListener("click", swallow, true), 600);
+        }
+        end();
+      };
+      const end = () => {
+        if (this._beat?.end !== end) return;
+        win.clearTimeout(this._beat.timer);
+        win.removeEventListener("keydown", skip, true);
+        this.overlay.removeEventListener("pointerdown", skip, true);
+        this._beat = null;
+        beatNode.remove();
+        this.overlay.classList.remove("is-closing");
+        if (panel) restartClass(panel, "is-after-close-beat");
+        onDone();
+        resolve();
+      };
+      this._beat = { end, timer: win.setTimeout(end, DAY_CLOSE_BEAT_MS) };
+      win.addEventListener("keydown", skip, true);
+      this.overlay.addEventListener("pointerdown", skip, true);
+    });
   }
 
   close() {
     if (!this.isOpen) return;
+    this._beat?.end();
     this._tally?.finish();
     this._tally = null;
     this.isOpen = false;
