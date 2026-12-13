@@ -35,7 +35,7 @@ export function daylightFor({ phase, serviceClock = null } = {}) {
 const KEYS = Object.freeze([
   { t: 0, ambient: 0xd6cdbf, sky: 0xcfe6ff, skyCover: 1, shaft: 0xfff2d6, shaftAlpha: 0.2, slant: 34, artificial: 0.5, fill: 1.6, lift: 0, vignette: 0.7, haze: 0x080604 },
   { t: 0.25, ambient: 0xcfbca6, sky: 0xa8d4ff, skyCover: 1, shaft: 0xffd890, shaftAlpha: 0.22, slant: 14, artificial: 0.62, fill: 1.4, lift: 0, vignette: 0.75, haze: 0x0a0602 },
-  { t: 0.62, ambient: 0xb39282, sky: 0xffa45a, skyCover: 0.95, shaft: 0xff9a48, shaftAlpha: 0.22, slant: -30, artificial: 0.95, fill: 0.8, lift: 0.08, vignette: 0.85, haze: 0x100602 },
+  { t: 0.62, ambient: 0xa98a7c, sky: 0xffa45a, skyCover: 0.95, shaft: 0xff9a48, shaftAlpha: 0.22, slant: -30, artificial: 0.98, fill: 0.55, lift: 0.08, vignette: 0.85, haze: 0x100602 },
   { t: 0.82, ambient: 0x887a92, sky: 0x7a5a96, skyCover: 0.7, shaft: 0xd890a0, shaftAlpha: 0.08, slant: -44, artificial: 1.05, fill: 0.4, lift: 0.16, vignette: 0.92, haze: 0x090714 },
   { t: 1, ambient: 0x6c7298, sky: 0x2a3a6a, skyCover: 0, shaft: 0x9fb4ff, shaftAlpha: 0.07, slant: 18, artificial: 1.1, fill: 0.2, lift: 0.22, vignette: 1, haze: 0x040816 },
 ]);

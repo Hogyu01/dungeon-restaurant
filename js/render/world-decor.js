@@ -114,7 +114,29 @@ export const RUGS = Object.freeze([
   // 서빙 길 깔개: 술 카운터 끝에서 두 테이블 줄 사이 통로를 따라 오른쪽 벽까지. 위아래 테이블 줄 사이
   // 빈 바닥을 채우고, 주인장이 음식을 나르는 길을 눈으로 보여 준다(밟고 지나가는 바닥 그림).
   // 오래 밟혀 바랜 색(tint)이라 테이블 러그보다 한 톤 가라앉는다.
-  Object.freeze({ art: "rug", x: 11.5, y: 8.25, width: 15.5, height: 1.1, tint: 0x8c7b70 }),
+  // 높이 1.5칸(16px 세 줄)이라 가운데 줄에 마름모 무늬가 이어진다(1.1칸이면 테두리 두 줄만 남아 빈 띠로 보였다).
+  Object.freeze({ art: "rug", x: 11.5, y: 8, width: 15.5, height: 1.5, tint: 0x9a8474 }),
+]);
+
+/**
+ * 바닥·벽 타일 색 맞춤(sprite tint, 곱하기). 나무 바닥은 한 톤 가라앉혀 가구·캐릭터가 바닥 위에서
+ * 또렷하게 떠 보이게 하고, 차가운 회청색 주방 돌바닥과 보랏빛 벽돌은 홀과 같은 따뜻한 갈색 쪽으로 당긴다.
+ * 그림 파일은 그대로다(표시 전용).
+ */
+export const SURFACE_TINT = Object.freeze({ wood: 0xddcbbb, stone: 0xffcfa2, wallFace: 0xffd6b8, wallCap: 0xf0cfb4 });
+
+/**
+ * 손님·주인장이 거의 밟지 않는 바닥의 생활 흔적(타일 좌표, 표시 전용, PIXI Graphics). 길을 막지 않는다.
+ * kind: crumbs 빵부스러기, straw 지푸라기, stain 엎지른 술 자국, shells 견과 껍질, coin 떨어진 동전,
+ * peel 채소 껍질(주방). 넓은 빈 바닥에만 드문드문 둔다.
+ */
+export const FLOOR_CLUTTER = Object.freeze([
+  { kind: "straw", x: 14.2, y: 2.6 }, { kind: "shells", x: 17.6, y: 4.3 }, { kind: "stain", x: 23.4, y: 4.1 },
+  { kind: "straw", x: 26.1, y: 4.5 }, { kind: "crumbs", x: 12.8, y: 7.4 }, { kind: "coin", x: 18.3, y: 9.85 },
+  { kind: "stain", x: 6.2, y: 10.6 }, { kind: "crumbs", x: 21.6, y: 13.4 }, { kind: "shells", x: 17.1, y: 13.7 },
+  { kind: "straw", x: 26.4, y: 15.6 }, { kind: "stain", x: 11.2, y: 15.2 }, { kind: "crumbs", x: 8.3, y: 13.2 },
+  { kind: "shells", x: 20.4, y: 17.3 }, { kind: "peel", x: 3.4, y: 4.3 }, { kind: "peel", x: 9.6, y: 3.5 },
+  { kind: "straw", x: 6.1, y: 15.8 }, { kind: "coin", x: 25.2, y: 17.2 }, { kind: "crumbs", x: 28.2, y: 10.6 },
 ]);
 
 /**
@@ -258,6 +280,17 @@ export const DECOR = Object.freeze({
     { art: "barrel", x: 27.45, footY: 14.05 },
     { art: "crate", x: 28.5, footY: 14.05 },
     { art: "sack", x: 26.75, footY: 14.2 },
+    // 아래 테이블 줄 밑 빈 띠(13·14행): 선 채로 한잔하는 술통 탁자(decor.lower-drinks)와
+    // 의자 둘을 마주 놓은 조용한 상자 탁자(decor.quiet-table). 손님 길(11·12행)보다 아래다.
+    { art: "barrelTable", x: 14.5, footY: 14.1, flipX: true },
+    { art: "stool", x: 13.3, footY: 14.45 },
+    { art: "stool", x: 15.7, footY: 14.35 },
+    { art: "chair", x: 23.35, footY: 14.35 },
+    { art: "crate", x: 24.5, footY: 14.05, items: [{ item: TABLE_ITEM.BREAD, dx: 6, dy: -20 }], candle: { dx: -5, dy: -21 } },
+    { art: "chair", x: 25.65, footY: 14.35, flipX: true },
+    // 책장 옆 읽는 자리(decor.reading-nook): 벽에 붙은 1행, 주인장이 다니는 3행보다 위.
+    { art: "crate", x: 26.95, footY: 2.05, items: [{ item: TABLE_ITEM.MUG, dx: 5, dy: -21 }], candle: { dx: -5, dy: -21 } },
+    { art: "chair", x: 27.75, footY: 2.3, flipX: true },
   ]),
   /** 식당 고양이: 벽난로 앞 러그에서 잔다. */
   cat: Object.freeze({ x: 21, y: 3.35, pose: "sleep" }),
@@ -276,6 +309,12 @@ export const DECOR = Object.freeze({
     // 아래쪽 술통 탁자·상자 탁자 위 등불
     { x: 18.6, y: 15.2, color: CANDLE, radius: 2.6, strength: 0.38 },
     { x: 22.5, y: 15.3, color: CANDLE, radius: 2.2, strength: 0.3 },
+    // 새 소품 무리 위 촛불·등불(아래 술통 탁자, 조용한 상자 탁자, 책장 옆 읽는 자리)
+    { x: 14.5, y: 13.4, color: CANDLE, radius: 2.4, strength: 0.34 },
+    { x: 24.35, y: 13.5, color: CANDLE, radius: 2.4, strength: 0.4 },
+    { x: 26.8, y: 1.55, color: CANDLE, radius: 2.7, strength: 0.48 },
+    // 주방: 화로 말고도 돌바닥 전체에 따뜻한 반사광을 깔아 홀과 같은 색 온도로 읽히게 한다.
+    { x: 6.5, y: 3, color: WARM, radius: 6, strength: 0.12, fill: true },
     // 홀 아래쪽이 너무 어둡지 않게 깔아 주는 은은한 반사광. fill: 낮에는 세고 밤에는 옅어진다(daylight.js).
     { x: 9, y: 15.5, color: WARM, radius: 7, strength: 0.12, fill: true },
     { x: 22, y: 16.5, color: WARM, radius: 6, strength: 0.1, fill: true },

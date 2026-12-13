@@ -120,6 +120,10 @@ export function createBaseRestaurantMap() {
     ["waiting-barrel", 12, 10, 1, 1],
     ["corner-stores", 27, 13, 2, 1],
     ["crate-table", 22, 15, 1, 1],
+    // 아래 테이블 줄 밑 빈 띠와 책장 옆 벽(13행 아래·1행). 손님 길·접근 칸에서 떨어진 곳이다.
+    ["lower-drinks", 14, 14, 1, 1],
+    ["quiet-table", 24, 14, 1, 1],
+    ["reading-nook", 26, 1, 2, 1],
   ]) {
     objects.push({
       objectId: `decor.${semantic}`,

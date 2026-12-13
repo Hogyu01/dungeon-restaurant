@@ -16,7 +16,7 @@ import {
   GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, GuestPropsFx, HABIT_SHOWCASE_AGE, HABIT_TIMING, TOAST_CLINK_AGE,
   catWelcomes, habitPhase, propSide, seatedHabitFor, sideGlance, sipRaise, toastRaise,
 } from "./guest-habits.js";
-import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
+import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_CLUTTER, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, SURFACE_TINT, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
   "vfx.sale_success": "assets/generated/vfx/sale-success.png",
@@ -555,7 +555,7 @@ export class PixiWorldRenderer {
       if (!size || item.flat) continue;
       furniture.push({ x: item.x * TILE_SIZE + 16, y: item.y * TILE_SIZE + TILE_SIZE - 1, rx: size[0], ry: size[1] });
     }
-    const SOLID_SHADOW = { ...PROP_SHADOW, barrelTable: [17, 4.5], stool: [8, 2.6], barCounter: [46, 5], kegRack: [30, 4] };
+    const SOLID_SHADOW = { ...PROP_SHADOW, barrelTable: [17, 4.5], stool: [8, 2.6], chair: [9, 2.8], barCounter: [46, 5], kegRack: [30, 4] };
     for (const item of DECOR.solid ?? []) {
       const size = SOLID_SHADOW[item.art];
       if (!size) continue;
@@ -631,15 +631,18 @@ export class PixiWorldRenderer {
         if (!blockedAt(x, y)) {
           const inKitchen = x >= KITCHEN_TILES.x0 && x <= KITCHEN_TILES.x1 && y >= KITCHEN_TILES.y0 && y <= KITCHEN_TILES.y1;
           const variants = inKitchen ? ART_PATH.floorStone : ART_PATH.floorWood;
-          this._tileSprite(variants[Math.floor(pick * variants.length)], px, py);
+          const tile = this._tileSprite(variants[Math.floor(pick * variants.length)], px, py);
+          if (tile) tile.tint = inKitchen ? SURFACE_TINT.stone : SURFACE_TINT.wood;
           continue;
         }
         // 위쪽 벽(아래가 바닥인 0행)은 정면을 보여주고, 나머지 벽은 위에서 본 윗면을 그린다.
         if (y === 0 && x > 0 && x < width - 1) {
-          this._tileSprite(ART_PATH.wallFace[Math.floor(pick * ART_PATH.wallFace.length)], px, py);
+          const face = this._tileSprite(ART_PATH.wallFace[Math.floor(pick * ART_PATH.wallFace.length)], px, py);
+          if (face) face.tint = SURFACE_TINT.wallFace;
           continue;
         }
-        this._tileSprite(ART_PATH.wallCap, px, py);
+        const cap = this._tileSprite(ART_PATH.wallCap, px, py);
+        if (cap) cap.tint = SURFACE_TINT.wallCap;
         const rim = 0x463a44;
         if (!blockedAt(x + 1, y)) edges.rect(px + TILE_SIZE - 3, py, 3, TILE_SIZE).fill(rim);
         if (!blockedAt(x - 1, y)) edges.rect(px, py, 3, TILE_SIZE).fill(rim);
@@ -657,8 +660,11 @@ export class PixiWorldRenderer {
     const wear = new PIXI.Graphics();
     wear.label = "floor-wear";
     this._drawFloorWear(wear, mapDefinition, blockedAt);
+    this._drawFloorClutter(wear);
     const walls = new PIXI.Graphics();
     this._drawWallTops(walls, mapDefinition, blockedAt);
+    // 갓돌 색은 wall-face 그림에서 따왔으므로 정면 벽과 같은 따뜻한 tint를 입힌다.
+    walls.tint = SURFACE_TINT.wallFace;
     // 주방 돌바닥과 홀 나무 바닥 사이 문턱: 어두운 줄 위에 밝은 줄 하나.
     const trim = new PIXI.Graphics();
     const kx = (KITCHEN_TILES.x1 + 1) * TILE_SIZE;
@@ -763,6 +769,62 @@ export class PixiWorldRenderer {
   }
 
   /**
+   * 바닥의 생활 흔적(FLOOR_CLUTTER): 빵부스러기, 지푸라기, 엎지른 술 자국, 견과 껍질, 동전, 채소 껍질.
+   * 몇 px짜리 점·선이라 길을 막지 않고, 넓은 빈 바닥이 막 닦은 판자처럼 보이지 않게 한다. tileHash로 골라 늘 같다.
+   */
+  _drawFloorClutter(graphics) {
+    const dot = (x, y, w, h, color, alpha = 1) => graphics.rect(Math.round(x), Math.round(y), w, h).fill({ color, alpha });
+    FLOOR_CLUTTER.forEach((spot, index) => {
+      const cx = spot.x * TILE_SIZE;
+      const cy = spot.y * TILE_SIZE;
+      const r = (n) => tileHash(index * 11 + n, n * 7 + 3);
+      switch (spot.kind) {
+        case "crumbs":
+          for (let n = 0; n < 6; n += 1) dot(cx + (r(n) - 0.5) * 14, cy + (r(n + 9) - 0.5) * 8, r(n + 20) > 0.7 ? 2 : 1, 1, n % 2 ? 0xd9a35c : 0xb27a3e, 0.85);
+          break;
+        case "straw":
+          for (let n = 0; n < 4; n += 1) {
+            const len = 4 + Math.floor(r(n) * 5);
+            const sx = cx + (r(n + 4) - 0.5) * 12;
+            const sy = cy + (r(n + 8) - 0.5) * 8;
+            const slope = r(n + 12) > 0.5 ? 1 : -1;
+            for (let k = 0; k < len; k += 1) dot(sx + k, sy + Math.floor(k / 3) * slope, 1, 1, k % 3 ? 0xd8b25a : 0xa8823a, 0.8);
+          }
+          break;
+        case "stain":
+          // 엎지른 술: 바닥보다 어두운 얼룩 위에 작은 반사광 한 점.
+          graphics.ellipse(cx, cy, 9, 3.5).fill({ color: 0x24120a, alpha: 0.28 });
+          graphics.ellipse(cx + 5, cy + 1, 4, 2).fill({ color: 0x24120a, alpha: 0.22 });
+          dot(cx - 3, cy - 1, 2, 1, 0xffd9a0, 0.35);
+          break;
+        case "shells":
+          for (let n = 0; n < 4; n += 1) {
+            const sx = cx + (r(n) - 0.5) * 12;
+            const sy = cy + (r(n + 5) - 0.5) * 6;
+            dot(sx, sy, 2, 2, 0x8a5a2e, 0.9);
+            dot(sx, sy, 1, 1, 0xc89458, 0.9);
+          }
+          break;
+        case "coin":
+          dot(cx - 1, cy - 1, 3, 2, 0x7a4a12, 0.9);
+          dot(cx - 1, cy - 2, 3, 2, 0xf0c040, 1);
+          dot(cx - 1, cy - 2, 1, 1, 0xfff0a0, 1);
+          break;
+        case "peel":
+          for (let n = 0; n < 3; n += 1) {
+            const sx = cx + (r(n) - 0.5) * 10;
+            const sy = cy + (r(n + 3) - 0.5) * 6;
+            dot(sx, sy, 3, 1, n % 2 ? 0x9a6a2e : 0x7c8a3a, 0.85);
+            dot(sx + 1, sy + 1, 2, 1, 0x5a4020, 0.5);
+          }
+          break;
+        default:
+          break;
+      }
+    });
+  }
+
+  /**
    * 양옆·아래 벽 윗면(벽 캡 타일)에 돌 갓돌과 나무 걸레받이를 그린다. 캡 타일만 있으면 홀 가장자리가
    * 빈 검은 띠처럼 보이므로, 위쪽 벽 정면과 같은 색의 돌 블록을 엇갈려 쌓고 바닥과 닿는 곳에 정면 벽의
    * 나무 판과 같은 색의 걸레받이를 둔다. 그림 파일 없이 Graphics로 그린다(색은 wall-face 그림에서 따왔다).
@@ -827,6 +889,23 @@ export class PixiWorldRenderer {
 
   /** 러그·의자·벽 장식·바닥 소품·큰 가구·고양이·문, 그리고 조명 목록. */
   _buildDecor(mapDefinition) {
+    // 러그 밑 그림자: 오른쪽·아래로 2px 어둡게 깔아 러그가 바닥 위에 놓인 천으로 읽히게 한다(타일 층, 러그 아래).
+    const rugShadows = new PIXI.Graphics();
+    rugShadows.label = "rug-shadows";
+    for (const rug of RUGS) {
+      const x = Math.round(rug.x * TILE_SIZE);
+      const y = Math.round(rug.y * TILE_SIZE);
+      if (rug.art === "rugRound") {
+        rugShadows.ellipse(x + 49, y + 34, 47, 30).fill({ color: 0x140a06, alpha: 0.32 });
+        continue;
+      }
+      const w = Math.max(2, Math.round((rug.width * TILE_SIZE) / 16)) * 16;
+      const h = Math.max(2, Math.round((rug.height * TILE_SIZE) / 16)) * 16;
+      rugShadows.rect(x + 2, y + 2, w, h).fill({ color: 0x140a06, alpha: 0.3 });
+      rugShadows.rect(x + 1, y + h, w, 1).fill({ color: 0x140a06, alpha: 0.25 });
+    }
+    this._containers.tileGround.addChild(rugShadows);
+    this._floorTiles.push(rugShadows);
     for (const rug of RUGS) {
       const texture = this._textures.get(ART_PATH[rug.art] ?? ART_PATH.rug);
       if (!texture) continue;
@@ -891,9 +970,21 @@ export class PixiWorldRenderer {
     sprite.anchor.set(0.5, 1);
     sprite.x = Math.round(item.x * TILE_SIZE);
     sprite.y = Math.round(item.footY * TILE_SIZE);
+    if (item.flipX) sprite.scale.x = -1;
     this._containers.entity.addChild(sprite);
     this._propSprites.push(sprite);
     if (item.id) this._hideableProps.set(item.id, sprite);
+    // 상자 탁자 위 촛불(candle.png). 빛은 DECOR.lights에 따로 있다.
+    const candleTexture = item.candle ? this._textures.get(ART_PATH.candle) : null;
+    if (candleTexture) {
+      const candle = new PIXI.Sprite(candleTexture);
+      candle.anchor.set(0.5, 1);
+      candle.x = sprite.x + item.candle.dx;
+      candle.y = sprite.y + item.candle.dy;
+      candle._sortY = sprite.y + 0.25;
+      this._containers.entity.addChild(candle);
+      this._propSprites.push(candle);
+    }
     // 소품 위에 올린 잔·빵(table-items). 소품 바로 앞에 그리려고 정렬 기준을 조금 키운다.
     for (const extra of item.items ?? []) this._addTableItem(extra.item, sprite.x + extra.dx, sprite.y + extra.dy, this._containers.entity, sprite.y + 0.25);
     if (item.art === "fireplace") {

@@ -2634,6 +2634,39 @@
         "height": 32
       },
       "blocksMovement": true
+    },
+    {
+      "objectId": "decor.lower-drinks",
+      "kind": "DECOR",
+      "rect": {
+        "x": 448,
+        "y": 448,
+        "width": 32,
+        "height": 32
+      },
+      "blocksMovement": true
+    },
+    {
+      "objectId": "decor.quiet-table",
+      "kind": "DECOR",
+      "rect": {
+        "x": 768,
+        "y": 448,
+        "width": 32,
+        "height": 32
+      },
+      "blocksMovement": true
+    },
+    {
+      "objectId": "decor.reading-nook",
+      "kind": "DECOR",
+      "rect": {
+        "x": 832,
+        "y": 32,
+        "width": 64,
+        "height": 32
+      },
+      "blocksMovement": true
     }
   ],
   "zones": [
