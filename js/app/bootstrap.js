@@ -1374,10 +1374,17 @@ export class AppBootstrap {
         });
         const win = this.root.defaultView;
         const AudioContextCtor = win?.AudioContext ?? win?.webkitAudioContext ?? null;
+        // 샌드박스 iframe(웹 미리보기 등)에서는 localStorage를 읽기만 해도 SecurityError가 난다.
+        let audioStorage = null;
+        try {
+          audioStorage = win?.localStorage ?? null;
+        } catch {
+          audioStorage = null;
+        }
         this.audioSystem = new AudioSystem({
           audioContextFactory: AudioContextCtor ? () => new AudioContextCtor() : null,
           fetchImpl: win?.fetch ? win.fetch.bind(win) : null,
-          storage: win?.localStorage ?? null,
+          storage: audioStorage,
         });
         this.audioSystem.resumeOnFirstGesture(win);
         // 효과음을 먼저, 그다음 타이틀 곡, 나머지 곡은 뒤에서 천천히 불러온다.
