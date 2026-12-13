@@ -47,7 +47,8 @@ function finiteRect(rect) {
 
 /**
  * 설비 창을 놓을 후보 칸들. keep(설비+주인장)과 stage(방 그림) 모두 overlay 기준 좌표다.
- * 아래·위 칸은 방 폭 안에, 옆 칸은 방 높이 안에 두되 오른쪽은 영업 일지 위까지 쓸 수 있다.
+ * 모든 칸은 방 그림(stage) 안에 둔다. 오른쪽 영업 일지(주문 쪽지·장부)는 창을 연 채로도 읽혀야 하므로
+ * 창이 그 위로 넘어가지 않는다(예전에는 1366x768에서 화로 창이 주문 목록을 덮었다).
  */
 export function stationPanelRegions({ keep, stage, bounds }) {
   const inner = {
@@ -58,8 +59,8 @@ export function stationPanelRegions({ keep, stage, bounds }) {
   };
   const regions = {
     below: { left: inner.left, right: inner.right, top: keep.bottom + ANCHOR_GAP_PX, bottom: inner.bottom },
-    right: { left: keep.right + ANCHOR_GAP_PX, right: bounds.right - ANCHOR_EDGE_PX, top: inner.top, bottom: inner.bottom },
-    left: { left: bounds.left + ANCHOR_EDGE_PX, right: keep.left - ANCHOR_GAP_PX, top: inner.top, bottom: inner.bottom },
+    right: { left: keep.right + ANCHOR_GAP_PX, right: inner.right, top: inner.top, bottom: inner.bottom },
+    left: { left: inner.left, right: keep.left - ANCHOR_GAP_PX, top: inner.top, bottom: inner.bottom },
     above: { left: inner.left, right: inner.right, top: inner.top, bottom: keep.top - ANCHOR_GAP_PX },
   };
   return ANCHOR_SIDES.map((side) => ({ side, ...regions[side] }))

@@ -62,13 +62,15 @@ function setText(root, selector, value) {
   if (element) element.textContent = String(value);
 }
 
-function projectObjective(snapshot, { activeOrderCount, dishCount }) {
+function projectObjective(snapshot, { activeOrderCount, dishCount, serviceFlow = null }) {
   switch (snapshot?.runtimePhase) {
     case "PLANNING":
       return snapshot.menu?.locked
         ? t("준비가 끝났습니다. 영업을 시작하세요")
         : t("길드 게시판에서 오늘 메뉴를 구성하세요");
     case "SERVICE":
+      if (serviceFlow?.closeReason === "SOLD_OUT") return t("준비한 음식이 다 팔렸어요. 문을 닫으면 바로 정산해요");
+      if (serviceFlow?.closeReason === "ALL_SERVED") return t("오늘 손님이 모두 다녀갔어요. 문을 닫으면 바로 정산해요");
       if ((snapshot.saleSlots?.slots ?? []).length > 0 &&
           (snapshot.saleSlots?.slots ?? []).every((slot) => slot.state === "SOLD")) {
         return t("준비한 음식이 모두 팔렸습니다. 남은 손님은 품절 처리될 수 있습니다.");
@@ -88,11 +90,20 @@ function projectObjective(snapshot, { activeOrderCount, dishCount }) {
   }
 }
 
-function projectNextAction(snapshot, { activeOrderCount, dishCount }) {
+function projectNextAction(snapshot, { activeOrderCount, dishCount, serviceFlow = null, fastForward = false }) {
   switch (snapshot?.runtimePhase) {
     case "PLANNING":
       return snapshot.menu?.locked ? t("길드 게시판에서 영업을 시작하세요") : t("길드 게시판에서 재료와 메뉴를 준비하세요");
     case "SERVICE":
+      if (serviceFlow?.closeReason === "SOLD_OUT" && serviceFlow.remainingArrivals > 0) {
+        return t("위 '문 닫고 정산'을 누르세요. 아직 안 온 손님 {0}명은 오지 않아요", serviceFlow.remainingArrivals);
+      }
+      if (serviceFlow?.closeReason) return t("위 '문 닫고 정산'을 누르면 남은 시간을 건너뛰어요");
+      if (fastForward) return t("빨리 감는 중이에요. 손님이 들어오면 보통 속도로 돌아가요");
+      if (serviceFlow?.canFastForward) {
+        return t("다음 손님은 {0}초 뒤에 와요. 위 '빨리 감기'로 기다림을 줄여요",
+          Math.max(1, Math.ceil(serviceFlow.nextArrivalInMs / 1000)));
+      }
       if (snapshot.service?.carriedDishId) return t("요리를 들고 주문한 손님의 테이블로 가세요");
       if (dishCount > 0) return t("배식대에서 완성 요리를 드세요");
       if (activeOrderCount > 0) return t("화로에서 대기 주문을 조리하세요");
@@ -202,6 +213,8 @@ export function updateCampaignHud(root, {
   guestCatalog = [],
   serviceClock = null,
   challengeLevel = 0,
+  serviceFlow = null,
+  fastForward = false,
 }) {
   const dayEl = root.querySelector("#hud-day");
   const cashEl = root.querySelector("#hud-cash");
@@ -242,12 +255,41 @@ export function updateCampaignHud(root, {
   setText(root, "#hud-guest-count", guestCount);
   setText(root, "#hud-order-count", activeOrderCount);
   setText(root, "#hud-dish-count", dishCount);
-  setText(root, "#hud-objective", projectObjective(snapshot, { activeOrderCount, dishCount }));
-  setText(root, "#hud-next-action", projectNextAction(snapshot, { activeOrderCount, dishCount }));
+  setText(root, "#hud-objective", projectObjective(snapshot, { activeOrderCount, dishCount, serviceFlow }));
+  setText(root, "#hud-next-action", projectNextAction(snapshot, { activeOrderCount, dishCount, serviceFlow, fastForward }));
+  updateServiceFlowButton(root, serviceFlowButtonState(serviceFlow, { fastForward }));
+  if (phaseEl) phaseEl.dataset.fast = fastForward ? "true" : "false";
   updatePhaseRail(root, phase, { activeOrderCount, dishCount });
   updateOrderTickets(root, snapshot, guestCatalog);
   updateLedger(root, snapshot);
   updateRunPresentation(root, snapshot);
+}
+
+/**
+ * 상단 영업 흐름 버튼: 손님을 기다리는 동안 빨리 감기(누르면 켜고 끔), 더 팔 것도 기다릴 손님도 없으면
+ * 문 닫고 정산. 할 수 있는 게 없으면 null(버튼을 숨긴다). serviceFlow는 js/domain/service-flow.js 값.
+ */
+export function serviceFlowButtonState(serviceFlow, { fastForward = false } = {}) {
+  if (!serviceFlow) return null;
+  if (serviceFlow.closeReason) return { action: "close", label: t("문 닫고 정산"), pressed: false };
+  if (fastForward) return { action: "normal", label: t("빨리 감는 중"), pressed: true };
+  if (serviceFlow.canFastForward) return { action: "fast", label: t("빨리 감기"), pressed: false };
+  return null;
+}
+
+function updateServiceFlowButton(root, state) {
+  const button = root.querySelector("#btn-service-flow");
+  if (!button) return;
+  const hidden = state === null;
+  if (button.classList.contains("hidden") !== hidden) button.classList.toggle("hidden", hidden);
+  if (hidden) {
+    delete button.dataset.action;
+    return;
+  }
+  if (button.dataset.action !== state.action) button.dataset.action = state.action;
+  if (button.textContent !== state.label) button.textContent = state.label;
+  const pressed = state.pressed ? "true" : "false";
+  if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
 }
 
 const LEDGER_SPEND_CATEGORIES = new Set(["MARKET", "CONTRACT_PREPAID", "CONTRACT_BALANCE"]);
@@ -851,8 +893,16 @@ export function buildIncidentOption(doc, option) {
   const lasting = effectChipSpecs(option.lastingEffects ?? {});
   if (specs.length === 0 && lasting.length === 0) chips.append(chip(doc, { text: t("변화 없음"), tone: "neutral" }));
   for (const spec of specs) chips.append(chip(doc, spec));
-  // 판 끝까지 남는 효과는 따로 표시한다.
-  for (const spec of lasting) chips.append(chip(doc, { ...spec, text: t("판 내내 {0}", spec.text), className: "fx-chip--lasting" }));
+  // 판 끝까지 남는 효과는 "판 내내" 이름표 아래에 따로 모은다. 칩마다 앞에 붙이면 좁은 카드에서 두 줄로 꺾인다.
+  if (lasting.length > 0) {
+    const group = span(doc, "fx-chip-group fx-chip-group--lasting");
+    const row = span(doc, "fx-chip-group-row");
+    for (const spec of lasting) {
+      row.append(chip(doc, { ...spec, className: "fx-chip--lasting", title: t("판 내내 {0}", spec.text) }));
+    }
+    group.append(span(doc, "fx-chip-group-label", t("판 내내")), row);
+    chips.append(group);
+  }
   button.append(name, chips);
   const flavor = incidentFlavor(t(option.description));
   if (flavor) button.append(span(doc, "upgrade-card-desc incident-flavor", flavor));

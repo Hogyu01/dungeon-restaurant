@@ -71,6 +71,23 @@ check("hearth-small-window-goes-beside", () => {
   assert(result.region.shown >= 1, "panel needs scrolling although it fits beside the station");
 });
 
+// The operations panel (order tickets, today's ledger) sits right of the room and must stay readable
+// while a station panel is open.
+const operationsPanel = { left: small.stage.right + 30, top: 60, right: 1340, bottom: 760 };
+for (const [id, keep, heightAt] of [
+  ["hearth", { left: 220, top: 190, right: 330, bottom: 320 }, (width) => (width > 900 ? 480 : 520)],
+  ["pass", { left: 40, top: 300, right: 200, bottom: 470 }, () => 230],
+  ["storage", { left: 230, top: 180, right: 560, bottom: 320 }, () => 600],
+]) {
+  check(`${id}-small-window-keeps-order-list-clear`, () => {
+    const result = layout({ ...small, keep, heightAt });
+    assert(result !== null, "expected a region");
+    assert(!overlaps(result.rect, operationsPanel), `panel covers the operations panel: ${JSON.stringify(result.rect)}`);
+    assert(!overlaps(result.rect, keep), "panel covers the station");
+    assert(inside(result.rect, small.stage), "panel leaves the room");
+  });
+}
+
 check("station-on-the-right-goes-left", () => {
   const keep = { left: 1150, top: 300, right: 1440, bottom: 1000 };
   const result = layout({ ...wide, keep, heightAt: () => 500 });

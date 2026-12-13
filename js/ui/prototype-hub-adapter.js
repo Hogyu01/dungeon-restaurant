@@ -1970,6 +1970,8 @@ export class PrototypeHubAdapter {
         guestCatalog: app.guestCatalog,
         serviceClock,
         challengeLevel: app.challengeLevel ?? 0,
+        serviceFlow: typeof app.currentServiceFlow === "function" ? app.currentServiceFlow() : null,
+        fastForward: (app.simulationLoop?.timeScale ?? 1) > 1,
       });
       daylight = Number.isFinite(this.presentationDaylight)
         ? this.presentationDaylight
