@@ -65,6 +65,25 @@ function lineTable() {
   return cachedTable;
 }
 
+let cachedRegulars = null;
+let cachedRegularsProbe = null;
+
+/**
+ * 단골 세 사람의 말버릇. 자리에 앉을 때 자기 이름을 대며 주인장을 부르고, 주인장이 곁을 지나가면
+ * 말을 건다(pass). 오래 기다릴 때도 자기 이름으로 투덜댄다. id는 domain의 REGULAR_CAST와 같다.
+ */
+function regularTable() {
+  const probe = t("주인장, 브람 왔어!");
+  if (cachedRegulars && cachedRegularsProbe === probe) return cachedRegulars;
+  cachedRegularsProbe = probe;
+  cachedRegulars = Object.freeze({
+    "regular.bram": { arrive: t("주인장, 브람 왔어!"), pass: t("오늘도 바쁘구먼, 주인장!"), waitLong: t("브람 배고프다…") },
+    "regular.mira": { arrive: t("미라 왔어요, 주인장!"), pass: t("주인장, 힘내요!"), waitLong: t("미라 기다리는 중…") },
+    "regular.tot": { arrive: t("토트 왔다! 안녕, 주인장!"), pass: t("주인장, 냄새 끝내준다!"), waitLong: t("토트 배 꼬르륵…") },
+  });
+  return cachedRegulars;
+}
+
 /**
  * 이 손님이 이 순간에 말을 할지. 시끄럽지 않게 평범한 손님과 일행은 절반만 말한다.
  * 화난 퇴장과 오래 기다림은 알려 줘야 하는 정보라 늘 말한다.
@@ -78,8 +97,10 @@ export function guestSpeaks(kind, moment, guestId) {
 /**
  * 손님 한 명의 말풍선 문장 묶음. 말하지 않는 순간은 null이다.
  * favoriteName이 있으면(단골이 좋아하는 요리) 맛있다는 말에 그 요리 이름을 넣는다.
+ * 단골(regularId)은 이름을 대는 인사와, 주인장이 지나갈 때 하는 말(pass, 처음에는 좋아하는 요리를
+ * 기억하냐는 passFavorite)이 붙는다. 다른 손님은 pass가 null이다.
  */
-export function guestChatterLines({ guestId, kind = GUEST_KIND.NORMAL, favoriteName = null }) {
+export function guestChatterLines({ guestId, kind = GUEST_KIND.NORMAL, favoriteName = null, regularId = null }) {
   const table = lineTable()[kind] ?? lineTable()[GUEST_KIND.NORMAL];
   const lines = {};
   for (const moment of Object.values(CHATTER_MOMENT)) {
@@ -89,6 +110,17 @@ export function guestChatterLines({ guestId, kind = GUEST_KIND.NORMAL, favoriteN
       : null;
   }
   lines.favoriteGreat = favoriteName ? t("역시 이 집 {0}!", favoriteName) : lines.great;
+  lines.pass = null;
+  lines.passFavorite = null;
+  if (kind === GUEST_KIND.REGULAR) {
+    const own = regularTable()[regularId] ?? null;
+    if (own) {
+      lines.arrive = own.arrive;
+      lines.waitLong = own.waitLong;
+    }
+    lines.pass = own?.pass ?? t("주인장, 오늘도 왔어!");
+    lines.passFavorite = favoriteName ? t("주인장, {0} 기억하지?", favoriteName) : null;
+  }
   return Object.freeze(lines);
 }
 
