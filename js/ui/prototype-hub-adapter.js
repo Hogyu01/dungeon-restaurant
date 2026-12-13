@@ -652,7 +652,7 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       chip(root, { text: t("총 {0}G", offer.totalPriceG), tone: "neutral", className: "contract-price" }),
       chip(root, { text: t("시장가 -{0}%", offer.discountPercent), tone: "good", title: t("시장보다 {0}% 쌈", offer.discountPercent) }),
       chip(root, { text: t("선금 {0}G", offer.prepaidG), tone: "neutral" }),
-      chip(root, { icon: EFFECT_ICON_PATH.arrival, text: t("Day {0} 도착", offer.arrivalDay), tone: "neutral" }),
+      chip(root, { icon: EFFECT_ICON_PATH.arrival, text: t("{0}일차 도착", offer.arrivalDay) /* r13-ui: 한국어에 "Day"가 남아 있었다 */, tone: "neutral" }),
     ]);
     const statusText = acceptedToday ? t("수락한 의뢰") : offer.disabledReason ? disabledReasonLabel(offer.disabledReason).replace(/^ · /, "") : "";
     const main = el("div", { className: "contract-main" }, [head, goods, terms]);
