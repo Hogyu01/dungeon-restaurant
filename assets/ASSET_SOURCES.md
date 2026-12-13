@@ -246,7 +246,7 @@ assets/
 
 ## UI 아이콘 — `assets/ui-icons/` (2026-12-11, 프로젝트 자체 제작)
 
-유물·카드·계열 태그·효과 칩·갈림길 사건 아이콘 73개(2026-12-12에 2차 콘텐츠용 39개 추가). 외부 이미지나 생성형 AI 없이 `tools/draw-ui-icons.py`(Python + PIL)에 글자 지도(한 글자 = 한 픽셀)로 직접 그렸다. 다시 돌리면 같은 그림이 나온다(`python3 tools/draw-ui-icons.py`). DOM `<img>`로만 쓰고 CSS가 2~6배로 키운다(`image-rendering: pixelated`). 게임 로더(`asset-manifest.json`)를 거치지 않아 매니페스트에는 넣지 않았다. 상용 게임 그림을 베끼거나 참고해 따라 그리지 않았다.
+유물·카드·계열 태그·효과 칩·갈림길 사건 아이콘 73개(2026-12-12에 2차 콘텐츠용 39개 추가). 2026-12-13에 3차 콘텐츠·시작 특전·열린 보물 상자용 29개를 더 그렸다(주인 확인 전이라 아직 게임 코드에 연결하지 않음). 외부 이미지나 생성형 AI 없이 `tools/draw-ui-icons.py`(Python + PIL)에 글자 지도(한 글자 = 한 픽셀)로 직접 그렸다. 다시 돌리면 같은 그림이 나온다(`python3 tools/draw-ui-icons.py`). DOM `<img>`로만 쓰고 CSS가 2~6배로 키운다(`image-rendering: pixelated`). 게임 로더(`asset-manifest.json`)를 거치지 않아 매니페스트에는 넣지 않았다. 상용 게임 그림을 베끼거나 참고해 따라 그리지 않았다.
 
 - 라이선스: PROJECT_OWNED (팀 소유, 외부 라이선스 없음)
 - AI 활용 고지: 그리는 코드(픽셀 지도 포함)는 Claude(Anthropic, Claude Code)가 작성했다. 이미지 생성 모델은 쓰지 않았다.
@@ -259,6 +259,12 @@ assets/
 | `fx-guests.png`, `fx-quality.png`, `fx-timing.png`, `fx-variety.png`, `fx-rare.png`, `fx-arrival.png` | 16×16 | 효과·조건 칩(손님, 품질, 타이밍, 제값 한도·구매 한도, 희귀 확률, 도착일). 인내심·값·평판 칩은 기존 HUD 아이콘을 쓴다 |
 | `fx-market.png` | 16×16 | 재료값(시장 가격) 효과 칩: 장바구니 (2차) |
 | `incident-*.png` (20개) | 16×16 | 오늘의 갈림길 사건 그림(떠돌이 상인, 골목 축제, 몬스터 습격, 위생 감독관, 재료 품귀, 음유시인, 길드 미식가, 장대비, 견습 요리사, 경쟁 식당; 2차: 떠돌이 대장장이, 길 잃은 견습 모험가, 지하 창고 침수, 귀족의 연회 주문, 향신료 대상단, 길드 세금 징수원, 골목 점쟁이, 화로 옆 새끼고양이들, 유령 손님, 광장 요리 대회) |
+| `relic-hall-crest.png`, `relic-kitchen-crest.png`, `relic-ledger-crest.png` | 16×16 | 3차 유물(2026-12-13): 홀 문장 깃발(빨간 방패 위 나무 탁자), 주방 문장 앞치마(초록 방패 위 냄비와 불), 장부 문장 인장(보라 방패 위 펼친 장부와 책갈피). 계열 태그 그림을 금테 방패에 올린 한 벌 |
+| `relic-neighbor-pot.png`, `relic-guild-charter.png`, `relic-trophy-wall.png`, `relic-debtors-gambit.png`, `relic-ember-hearth.png` | 16×16 | 3차 유물(2026-12-13): 이웃의 냄비(빨간 보자기를 묶은 질그릇), 길드 면허장(나무 축 두루마리와 붉은 밀랍 인장), 전리품 벽(나무 판에 건 뿔 달린 해골), 빚쟁이의 배짱(금화 더미와 빨간 주사위), 잔불 화덕(돌 아궁이 속 잔불) |
+| `card-quiet-corner.png`, `card-rope-line.png`, `card-mise-en-place.png`, `card-forager-basket.png`, `card-goodwill-jar.png`, `card-night-ledger.png`, `card-signed-contract.png` | 16×16 | 3차 일반 카드(2026-12-13): 조용한 구석자리(빨간 안락의자), 줄 안내 밧줄(놋쇠 기둥 둘과 붉은 밧줄), 밑준비(쟁반 위 손질한 재료 세 그릇), 채집 바구니(빨간 버섯과 허브를 담은 바구니), 인심 저금통(하트가 들어가는 돼지 저금통), 야간 장부(초승달과 별이 찍힌 남색 장부), 도장 찍힌 계약서(깃펜, 서명, 붉은 도장) |
+| `incident-knight-order.png` … `incident-mushroom-rain.png` (10개) | 16×16 | 3차 갈림길 사건(2026-12-13): 떠돌이 기사단(깃털 달린 투구), 낡은 요리책(숟가락·포크가 박힌 가죽 책), 야시장(달밤의 보라 천막 노점과 등불), 경쟁 요리사의 도전장(칼이 꽂힌 편지), 고리대금업자의 제안(금화를 꿴 낚싯바늘), 이웃 잔치(깃발 줄 아래 층층 떡), 서리 내린 아침(눈송이), 용 목격담(산 위를 나는 붉은 용), 저주받은 솥(초록 거품이 끓는 무쇠 솥), 버섯 비(빗방울 아래 돋은 빨간 버섯) |
+| `perk-nest-egg.png`, `perk-regulars.png`, `perk-heirloom-spices.png` | 16×16 | 시작 특전(2026-12-13): 비상금(둥지 속 금빛 알), 단골 명부(하트가 그려진 초록 명부), 물려받은 향신료 선반(선반 위 향신료 단지 셋) |
+| `reward-chest-open.png` | 16×16 | 열린 보물 상자(2026-12-13): `ui-art/map-icons.png`의 닫힌 보물 상자와 같은 비율·색으로 뚜껑을 젖히고 금빛이 차오르는 모습. 상자가 열리는 순간 닫힌 상자 자리에 바꿔 넣을 그림 |
 
 ## 글꼴 — `assets/fonts/` (2026-12-11, SIL Open Font License 1.1)
 
