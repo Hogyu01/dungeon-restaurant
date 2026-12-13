@@ -32,6 +32,13 @@ const shots = [
   { name: "qa-map-plan", query: "newGame=1&qa=store-showcase&scene=map&hover=12", waitMs: 20000, qaOnly: true },
   { name: "qa-run-hud", query: "newGame=1&qa=store-showcase&scene=run", waitMs: 30000, qaOnly: true },
   { name: "qa-treasure-r8", query: "newGame=1&qa=store-showcase&scene=treasure&pick=relic.ember_hearth,relic.hall_crest,relic.guild_charter", waitMs: 20000, qaOnly: true },
+  // Reward reveal (r10): the chest drops and shakes, opens in a flash, the cards deal; the picked moment; elite spoils.
+  { name: "qa-reward-chest", query: "newGame=1&qa=store-showcase&scene=treasure&revealAt=560", waitMs: 20000, qaOnly: true },
+  { name: "qa-reward-open", query: "newGame=1&qa=store-showcase&scene=treasure&revealAt=880", waitMs: 20000, qaOnly: true },
+  { name: "qa-reward-deal", query: "newGame=1&qa=store-showcase&scene=treasure&revealAt=1420", waitMs: 20000, qaOnly: true },
+  { name: "qa-reward-picked", query: "newGame=1&qa=store-showcase&scene=treasure&chosen=0", waitMs: 20000, qaOnly: true },
+  { name: "qa-reward-elite", query: "newGame=1&qa=store-showcase&scene=treasure&source=elite&pick=relic.guild_charter,relic.trophy_wall,relic.neighbor_pot", waitMs: 20000, qaOnly: true },
+  { name: "qa-reward-daily", query: "newGame=1&qa=store-showcase&scene=treasure&pick=card.signboard,card.warm_tea,card.seasoned_pan&revealAt=520", waitMs: 20000, qaOnly: true },
   { name: "qa-incident-r8", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.cursed_cauldron", waitMs: 20000, qaOnly: true },
   { name: "qa-incident-r8-long", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.dragon_sighting", waitMs: 20000, qaOnly: true },
   // Onboarding evidence, not store art: only captured when CAPTURE_SHOTS names them.

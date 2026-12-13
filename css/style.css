@@ -3845,3 +3845,258 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
     opacity: 1;
   }
 }
+
+/* ------------------------------------------------------------------ 낮은 창(1366x768 등): 오른쪽 패널 압축 */
+
+/* 768px 높이에서는 "오늘 적용 중"(카드 효과·계열 세트·맞물림)이 장부 아래로 밀려 스크롤해야 보였다.
+ * 위쪽 칸(제목·목표·단계·다음 행동·수치·장부)의 이름표와 여백을 줄여 첫 화면 안에 들게 한다.
+ * 주문 목록의 쪽지 크기는 그대로 둔다. 1080p(높이 820px 초과)는 바뀌지 않는다. */
+@media (min-width: 901px) and (max-height: 820px) {
+  .operations-panel {
+    padding-top: 2px;
+    padding-bottom: 4px;
+  }
+
+  .operations-heading {
+    align-items: center;
+    padding-bottom: 8px;
+    margin-bottom: 0;
+  }
+
+  .operations-kicker {
+    display: none;
+  }
+
+  .operations-heading h2 {
+    font-size: 1.15rem;
+  }
+
+  .phase-badge {
+    padding: 3px 8px;
+  }
+
+  .operations-objective {
+    margin: 6px 0 5px;
+    padding: 4px 8px 4px 10px;
+  }
+
+  .operations-objective > span {
+    display: none;
+  }
+
+  .operations-objective strong {
+    font-size: 0.92rem;
+    line-height: 1.35;
+  }
+
+  .phase-rail {
+    margin-bottom: 6px;
+  }
+
+  .phase-rail li {
+    min-height: 0;
+    padding-top: 21px;
+    font-size: 0.8rem;
+    line-height: 1.15;
+  }
+
+  .operations-next-action {
+    padding: 5px 10px;
+  }
+
+  .operations-next-action span {
+    display: none;
+  }
+
+  .operations-next-action strong {
+    margin-top: 0;
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+
+  .hud-action-status,
+  .hud-action-status:empty {
+    margin: 2px 0 4px;
+  }
+
+  .hud-action-status:empty {
+    margin: 0 0 6px;
+  }
+
+  /* 수치 네 칸: 두 줄 두 칸, 숫자 옆에 이름 한 줄(영어 "Finished dishes"도 잘리지 않게) */
+  .operations-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 4px;
+  }
+
+  .operations-metrics > div {
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 2px 6px;
+  }
+
+  .operations-metrics dd {
+    font-size: 1.05rem;
+  }
+
+  .operations-metrics dt {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .operations-orders {
+    margin-top: 4px;
+    padding-top: 12px;
+  }
+
+  .operations-section-heading {
+    padding: 0 0 5px;
+  }
+
+  .hud-order-list:empty {
+    overflow: hidden;
+    padding: 4px 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hud-order-list:empty::after {
+    font-size: 0.85rem;
+  }
+
+  /* 장부: 매출은 한 줄 + 막대, 판매·평판은 반씩 나란히 */
+  .operations-ledger {
+    margin-top: 4px;
+    padding-top: 12px;
+  }
+
+  .operations-ledger .ledger-goals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .operations-ledger .ledger-goal {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    gap: 2px 5px;
+    padding: 3px 6px 4px;
+  }
+
+  .operations-ledger .ledger-goal[data-goal="revenue"] {
+    grid-template-columns: 18px auto minmax(0, 1fr) auto;
+    column-gap: 7px;
+  }
+
+  .operations-ledger .ledger-goal[data-goal="revenue"] .ledger-goal-value { grid-area: 1 / 4; }
+
+  .operations-ledger .ledger-goal[data-goal="revenue"] .ledger-goal-note {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+
+  .ledger-goal-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ledger-goal-label {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.85rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ledger-goal-value {
+    font-size: 1rem;
+  }
+
+  .ledger-goal-bar {
+    height: 6px;
+  }
+
+  .ledger-goal-note {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 오늘 적용 중: 칩·세트·맞물림 줄 간격을 줄인다 */
+  .operations-run {
+    margin-top: 6px;
+  }
+
+  .operations-run .operations-section-heading {
+    padding-bottom: 2px;
+  }
+
+  .operations-run .operations-section-heading span:first-child {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .operations-run .operations-section-heading span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.8rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .operations-run-chips {
+    gap: 3px;
+    margin-top: 4px;
+  }
+
+  .operations-run-chips .fx-chip {
+    gap: 4px;
+    min-height: 22px;
+    padding: 1px 6px 1px 4px;
+    font-size: 0.8rem;
+  }
+
+  .operations-run-chips .fx-chip-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .operations-run-sets {
+    gap: 3px;
+    margin-top: 5px;
+  }
+
+  .operations-run-set {
+    grid-template-columns: 20px auto 1fr auto;
+    gap: 0 6px;
+    padding: 2px 7px;
+    font-size: 0.875rem;
+  }
+
+  .operations-run-set .operations-run-icon {
+    width: 20px;
+    height: 20px;
+    flex-basis: 20px;
+  }
+
+  .operations-run-set-note {
+    font-size: 0.8rem;
+  }
+
+  .operations-run-notes {
+    gap: 3px;
+    margin-top: 5px;
+  }
+
+  .operations-run-notes li {
+    padding: 3px 7px;
+    font-size: 0.85rem;
+  }
+}
