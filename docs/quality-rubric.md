@@ -252,3 +252,18 @@ Left for later: the storage-to-hearth link is an effect, not the cook carrying t
 Sum 70.5 over 16 pillars, average 4.41 (4.31 before).
 
 Left for later: season icons reuse each ingredient's existing icon; the upgrade reveal has no sound; character motion is still code-driven poses on the teammates' sprites, not new hand-drawn frames; sound (pillar 14) still needs the owner's listen.
+
+### Round 13 result (2026-12-13, feat/quality-r1 after merging r13-craft, r13-light and r13-ui)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 3 | 4.5 | 4.5 | Soft contact shadows under every table, chair, prop and character; characters take the colour of nearby candles, lamps and the fire; the stove burns brighter while cooking; window shafts dim and return like passing clouds. Kept at 4.5: the shadows are subtle on the evening boards and the cooking stove glow was not seen in a capture |
+| 5 | 4.5 | 5 | The cook runs to the storage, picks up a sack with the recipe's ingredients and tips it into the pot; served plates steam. Closes the round 11 gap (the link was only an effect) |
+| 9 | 4.5 | 5 | The season note is a name line plus short effects, contract and treasure chips stay on one line in both languages, combo names no longer cut off, fast-forward shows a badge and a moving stripe, no "Day" left in the Korean UI |
+| 12 | 4.5 | 4.5 | At 1366x768 order tickets compact to two lines and fold past four ("+N건 더"), so the ledger stays on screen; the HUD keeps the settled day during the settlement. Kept at 4.5: on busy days at 1366 the run section still needs a short scroll |
+| 13 | 4.5 | 4.5 | The sign flip, the ledger coins and the upgrade reveal now play existing sounds. Waiting on the owner's listen |
+| 16 | 4.5 | 4.5 | Clicking a route stop pins the planned road (unpin in the stop details); the day-1 teaching flow is unchanged |
+
+Sum 71.5 over 16 pillars, average 4.47 (4.41 before).
+
+Left for later: the carry is a quick dash because the trip has to fit the cook timer; the new sounds and sound overall (pillar 14) need the owner's listen; character motion and season icons still reuse existing art; the kitchen reads dimmer and plainer than the hall in the evening; a 5 on the art pillars needs hand-drawn frames, and balance needs real playtests.
