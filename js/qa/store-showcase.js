@@ -241,6 +241,22 @@ function scheduleShowcaseSale(root, app) {
   const params = new URL(root.defaultView.location.href).searchParams;
   const lead = Number(params.get("juiceLead") ?? 0);
   const every = Number(params.get("juiceEvery") ?? 0);
+  // &arcHold=<ticks>: the cook stands at the guest's table and every plate is held that many render ticks
+  // into its flight from the cook's head to the table (the capture renderer is too slow to catch it).
+  const arcHold = params.get("arcHold");
+  if (arcHold !== null) {
+    const world = navigationPointToWorld(seat);
+    for (const [dx, dy] of [[-30, 30], [30, 30], [0, 36], [0, -30]]) {
+      try {
+        app.hub.setPlayerPosition(world.x + dx, world.y + dy);
+        break;
+      } catch {
+        // Blocked by furniture; try the next spot.
+      }
+    }
+    const renderer = app.hub.scene?._renderer ?? app.hub.scene;
+    if (renderer) renderer.qaShapeAgeHold = Math.max(0, Number(arcHold) || 0);
+  }
   const play = () => {
     // In real play the order bubble goes away when the dish is delivered and the guest reacts;
     // draw this guest that way too (presentation only, the order stays in the state).
@@ -399,6 +415,8 @@ async function setUpScene({ root, app, scene }) {
   }
   const menuConfirmed = click(root, '[data-board-action="menu-confirm"]');
   await wait(root, 60);
+  // &scene=menu: 메뉴 확정 직후의 도장 연출(확정된 줄의 초록 도장, 빛나는 영업 시작 버튼). &freezeFx로 멈춰 찍는다.
+  if (scene === "menu") return showMenuConfirmScene({ root, menuConfirmed });
   const serviceStarted = click(root, '[data-board-action="service-start"]');
   await wait(root, 60);
   const room = scene === "service" || scene === "serve" || scene === "hearth";
@@ -477,7 +495,9 @@ async function setUpScene({ root, app, scene }) {
   if (scene === "hearth") cook = await showHearthCook({ root, app });
   const lifeMoment = scene === "hearth" ? searchParam(root, "life") : null;
   const life = lifeMoment ? await showLifeMoment({ root, app, moment: lifeMoment }) : null;
-  const servedGuestId = scene === "serve" ? scheduleShowcaseSale(root, app) : null;
+  // &arcHold also plays the sale in the lively service room, which gets ready faster than the serve scene.
+  const servedGuestId = scene === "serve" || (scene === "service" && searchParam(root, "arcHold") !== null)
+    ? scheduleShowcaseSale(root, app) : null;
   const failure = scene === "service" && searchParam(root, "failFx") !== null ? await showOrderFailure({ root, app }) : null;
   // &juiceAfter=<ms> waits that long after the sale before reporting ready, so a capture shows what
   // follows the popups (the guest's reaction line coming back).
@@ -610,6 +630,25 @@ async function cookAndServeOne({ root, app }) {
   await wait(root, 200);
   const served = !app.store.getSnapshot().service.orders.some((candidate) => candidate.orderId === order.orderId && candidate.state === "ACTIVE");
   return { ok: served, orderId: order.orderId };
+}
+
+async function showMenuConfirmScene({ root, menuConfirmed }) {
+  await wait(root, 80);
+  const start = root.querySelector('[data-board-action="service-start"]');
+  start?.scrollIntoView({ block: "end" });
+  const value = searchParam(root, "freezeFx");
+  let frozen = 0;
+  if (value !== null) {
+    const atMs = Math.max(0, Number(value) || 0);
+    for (const animation of root.getAnimations?.() ?? []) {
+      const target = animation.effect?.target;
+      if (!target?.closest?.(".is-menu-stamped, .is-ready-glow")) continue;
+      animation.pause();
+      animation.currentTime = atMs;
+      frozen += 1;
+    }
+  }
+  return { scene: "menu", menuConfirmed, stamped: root.querySelectorAll(".is-menu-stamped").length, frozen };
 }
 
 // &freezeFx=<ms>: hold the gather/cook effects that far in so a capture lands mid-effect (QA only).

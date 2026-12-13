@@ -149,6 +149,12 @@ const COIN_COUNT = 5;
 const GUEST_SQUASH_TICKS = 18;
 // 완성한 요리가 냄비에서 주인장 머리 위로 올라오는 길이(화면 프레임, 약 0.3초).
 const CARRIED_DISH_POP_TICKS = 18;
+/** 요리가 머리 위에 내려앉은 뒤 납작하게 눌렸다 돌아오는 틱 수(집어 들기 손맛). */
+const CARRIED_DISH_SQUASH_TICKS = 10;
+/** 서빙: 주인장 머리 위 요리가 탁자로 포물선을 그리며 날아가는 틱 수. 그 뒤 탁자에서 눌렸다 돌아온다. */
+const SERVE_ARC_TICKS = 12;
+/** 이 거리(px) 안에서 막 들고 있던 요리(또는 주인장)가 있으면 그 자리에서 탁자로 날아간다. */
+const SERVE_ARC_REACH_PX = 150;
 
 /** 운영체제 "동작 줄이기"가 켜져 있으면 몸을 찌그러뜨리거나 번쩍이는 연출을 건너뛴다. */
 function reducedMotion() {
@@ -225,6 +231,7 @@ export class PixiWorldRenderer {
     // QA 가게 사진(store-showcase): "all"이면 앉은 손님 모두, "kinds"면 특별한 손님(평론가·일행·급한 손님·단골)만
     // 버릇을 가장 알아보기 쉬운 순간에 멈춰 보여 준다. 느린 캡처 렌더러에서도 사진에 버릇이 담기게 한다. 표시 전용.
     this.qaShowHabits = false;
+    this.qaShapeAgeHold = null;
     this._decorFoci = [];
     this._admire = null;
     this._renderTick = 0;
@@ -1640,7 +1647,9 @@ export class PixiWorldRenderer {
     if (visit?.phase === "pet" && visit.guestId === guest.guestId && this._cat && !this._cat.sprite.destroyed) {
       const catSprite = this._cat.sprite;
       pose.direction = catSprite.x < guest.x ? "LEFT" : "RIGHT";
-      this._guestProps.pet(catSprite.x + (catSprite.x < guest.x ? 3 : -3), catSprite.y - 9, tick - visit.born);
+      const toward = catSprite.x < guest.x ? -1 : 1;
+      this._guestProps.pet(catSprite.x - toward * 3, catSprite.y - 9, tick - visit.born,
+        { x: guest.x + toward * 7, y: catSprite.y - 11 });
       return "cat";
     }
     const reactAge = tick - (life.reactTick ?? -999);
@@ -2160,6 +2169,15 @@ export class PixiWorldRenderer {
   }
 
   _syncCarriedDish(carriedDish, player, pose = null) {
+    // 서빙 연출(_updateShape "plate")이 요리가 날아갈 출발점으로 쓴다: 주인장 머리 위.
+    if (player) {
+      this._serveOrigin = {
+        x: Math.round(player.x + (pose?.headDx ?? 0)),
+        y: Math.round(player.y - 47 - (pose?.lift ?? 0) + (pose?.headDy ?? 0)),
+        tick: this._renderTick,
+        carrying: Boolean(carriedDish),
+      };
+    }
     if (!carriedDish || !player) {
       if (this._carriedDishSprite) {
         this._carriedDishSprite.destroy();
@@ -2195,6 +2213,15 @@ export class PixiWorldRenderer {
       sprite.x = Math.round(from.x + (targetX - from.x) * e);
       sprite.y = Math.round(from.y + (targetY - from.y) * e - Math.sin(t * Math.PI) * 14);
       sprite.scale.set(sprite._baseScale * (0.55 + 0.45 * easeOutBack(t)));
+      return;
+    }
+    // 머리 위에 내려앉으면 납작하게 눌렸다가(가로로 퍼지고) 돌아온다.
+    const squashAge = age - CARRIED_DISH_POP_TICKS;
+    if (!this._calm && squashAge >= 0 && squashAge < CARRIED_DISH_SQUASH_TICKS) {
+      const k = Math.sin((squashAge / CARRIED_DISH_SQUASH_TICKS) * Math.PI) * (1 - squashAge / (CARRIED_DISH_SQUASH_TICKS * 1.6));
+      sprite.scale.set(sprite._baseScale * (1 + 0.26 * k), sprite._baseScale * (1 - 0.3 * k));
+      sprite.x = targetX;
+      sprite.y = Math.round(targetY + 3 * k);
       return;
     }
     sprite.scale.set(sprite._baseScale);
@@ -2333,6 +2360,13 @@ export class PixiWorldRenderer {
       dish.height = 20;
       dish._baseScale = dish.scale.y;
       container.addChild(shadow, dish);
+      // 주인장이 막 요리를 들고 있었거나(또는 바로 곁에 서 있으면) 그 머리 위에서 탁자로 날아간다.
+      const origin = this._serveOrigin;
+      const rest = { x: event.x, y: event.y - 10 };
+      if (origin && this._renderTick - origin.tick <= 20 &&
+          Math.hypot(origin.x - rest.x, origin.y - rest.y) <= SERVE_ARC_REACH_PX) {
+        container._arcFrom = { x: origin.x, y: origin.y };
+      }
       return container;
     }
     return new PIXI.Graphics();
@@ -2343,24 +2377,46 @@ export class PixiWorldRenderer {
    * 계산한다(기존 글자 연출과 같은 방식). progress는 0~1.
    */
   _updateShape(node, event) {
-    const age = this._renderTick - (node._bornTick ?? this._renderTick);
+    // qaShapeAgeHold: QA 사진용으로 서빙 접시를 비행 중 한 순간에 멈춘다(store-showcase &arcHold).
+    const held = event.shape === "plate" && Number.isFinite(this.qaShapeAgeHold) ? this.qaShapeAgeHold : null;
+    const age = held ?? this._renderTick - (node._bornTick ?? this._renderTick);
     const p = event.progress;
     const calm = this._calm;
     node.x = Math.round(event.x);
     if (event.shape === "plate") {
       // 탁자 위에서 톡 나타나 탁자로 떨어지며 납작하게 눌렸다가 돌아온다.
       const [shadow, dish] = node.children;
-      const dropTicks = 9;
-      const fall = calm ? 1 : Math.min(1, age / dropTicks);
-      const top = event.y - 36;
       const rest = event.y - 10;
       node.y = Math.round(rest);
+      const arcFrom = calm ? null : node._arcFrom;
+      // 주인장 머리 위에서 출발했으면 포물선을 그리며 탁자로 날아와 내려앉는다(살짝 돌며).
+      if (arcFrom && age < SERVE_ARC_TICKS) {
+        const t = age / SERVE_ARC_TICKS;
+        const dx = arcFrom.x - node.x;
+        const dy = arcFrom.y - rest;
+        const peak = 18 + Math.min(14, Math.abs(dx) * 0.12);
+        dish.x = Math.round(dx * (1 - t));
+        dish.y = Math.round(dy * (1 - t) * (1 - t) - Math.sin(t * Math.PI) * peak);
+        dish.rotation = (1 - t) * 0.35 * Math.sign(dx || 1);
+        dish.scale.set(dish._baseScale * (1.1 - 0.1 * t));
+        shadow.alpha = 0.2 + 0.6 * t;
+        shadow.scale.set(0.5 + 0.5 * t);
+        node.alpha = 1;
+        return;
+      }
+      dish.x = 0;
+      dish.rotation = 0;
+      shadow.scale.set(1);
+      const landAge = arcFrom ? age - SERVE_ARC_TICKS + 9 : age;
+      const dropTicks = 9;
+      const fall = calm ? 1 : Math.min(1, landAge / dropTicks);
+      const top = event.y - 36;
       dish.y = Math.round((top - rest) * (1 - fall * fall));
       shadow.alpha = 0.3 + 0.7 * fall;
       let squashY = 1;
       if (!calm) {
-        if (age < dropTicks) squashY = 0.7 + 0.3 * easeOutBack(age / dropTicks);
-        else if (age < dropTicks + 8) squashY = 1 - 0.28 * Math.sin(((age - dropTicks) / 8) * Math.PI);
+        if (landAge < dropTicks) squashY = 0.7 + 0.3 * easeOutBack(landAge / dropTicks);
+        else if (landAge < dropTicks + 8) squashY = 1 - 0.28 * Math.sin(((landAge - dropTicks) / 8) * Math.PI);
       }
       dish.scale.y = dish._baseScale * squashY;
       dish.scale.x = dish._baseScale / Math.sqrt(squashY);

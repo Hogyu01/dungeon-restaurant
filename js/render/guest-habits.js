@@ -129,7 +129,16 @@ const PENCIL = 0xe7b43a;
 const MUG = 0xc9822c;
 const MUG_DARK = 0x8a5220;
 const GOLD = 0xf2c14e;
-const HAND = 0xf6d7b0;
+const HAND = 0xd9955f;
+const HAND_LIGHT = 0xefb67e;
+const HAND_SHADE = 0x9c5f3a;
+const PAGE_SHADE = 0xd9c69a;
+const INK = 0x3c3050;
+const ERASER = 0xe88a9a;
+const WOOD = 0xe8c48a;
+const MUG_LIGHT = 0xe8a24a;
+const WATCH_HAND = 0x2a1712;
+const HEART = 0xe0485a;
 
 /**
  * 손님 소품(수첩·잔·회중시계·쨍 반짝임·고양이를 쓰다듬는 손)을 그리는 층. 매 프레임 begin() → 그리기 요청 →
@@ -152,26 +161,39 @@ export class GuestPropsFx {
     this.drawn.length = 0;
   }
 
+  /*
+   * 소품 크기: 전체 화면(1080p)에서 한눈에 읽히도록 손님 키(약 44px)의 4분의 1 안팎으로 그린다
+   * (수첩 14x11, 잔 9x10, 시계 지름 11). 모두 1px 윤곽선을 둘러 바닥·옷과 떨어져 보이게 한다.
+   */
+
   /** 펼친 수첩과 적는 연필. (x, y)는 손님 발 위치, side는 소품을 드는 쪽. */
   notebook(x, y, side, age) {
     const g = this.graphics;
-    const left = Math.round(x + side * 7 - 4);
-    const top = Math.round(y - 19);
-    g.rect(left - 1, top - 1, 9, 9).fill({ color: OUTLINE });
-    g.rect(left, top, 7, 7).fill({ color: PAGE });
-    // 등(손님 쪽)에 표지 색 한 줄.
-    g.rect(side > 0 ? left : left + 6, top, 1, 7).fill({ color: NOTEBOOK_COVER });
-    // 이미 적은 줄 두 개와 지금 적는 줄(길어진다).
+    const left = Math.round(x + side * 8 - 6);
+    const top = Math.round(y - 22);
+    // 윤곽 → 표지 → 두 쪽 → 가운데 제본.
+    g.rect(left - 1, top - 1, 14, 11).fill({ color: OUTLINE });
+    g.rect(left, top, 12, 9).fill({ color: NOTEBOOK_COVER });
+    g.rect(left + 1, top + 1, 4, 7).fill({ color: PAGE });
+    g.rect(left + 7, top + 1, 4, 7).fill({ color: PAGE });
+    g.rect(left + 5, top + 1, 2, 7).fill({ color: PAGE_SHADE });
+    g.rect(left + 6, top, 1, 9).fill({ color: OUTLINE });
+    // 왼쪽 쪽: 이미 적은 줄 셋.
+    g.rect(left + 1, top + 2, 3, 1).fill({ color: PAGE_LINE });
+    g.rect(left + 1, top + 4, 4, 1).fill({ color: PAGE_LINE });
+    g.rect(left + 1, top + 6, 2, 1).fill({ color: PAGE_LINE });
+    // 오른쪽 쪽: 적은 줄 하나와 지금 적는 줄(길어진다).
     const writing = this.calm ? 3 : Math.min(4, Math.floor(age / 10) % 5);
-    g.rect(left + 2, top + 2, 3, 1).fill({ color: PAGE_LINE });
-    g.rect(left + 2, top + 4, 4, 1).fill({ color: PAGE_LINE });
-    if (writing > 0) g.rect(left + 2, top + 6, Math.min(4, writing), 1).fill({ color: PAGE_LINE });
-    // 연필: 지금 적는 줄 끝에서 살짝 위아래로 움직인다.
+    g.rect(left + 7, top + 2, 4, 1).fill({ color: PAGE_LINE });
+    if (writing > 0) g.rect(left + 7, top + 4, Math.min(4, writing), 1).fill({ color: INK });
+    // 연필: 지금 적는 줄 끝에서 살짝 위아래로 움직인다. 지우개(분홍)·몸통(노랑)·깎은 나무·심.
     const wiggle = this.calm ? 0 : (Math.floor(age / 3) % 2);
-    const tipX = left + 2 + Math.min(4, Math.max(1, writing));
-    const tipY = top + 6 - wiggle;
-    g.rect(tipX - 1, tipY - 6, 3, 7).fill({ color: OUTLINE });
-    g.rect(tipX, tipY - 5, 1, 4).fill({ color: PENCIL });
+    const tipX = left + 7 + Math.min(3, Math.max(1, writing));
+    const tipY = top + 4 - wiggle;
+    g.rect(tipX - 1, tipY - 9, 4, 10).fill({ color: OUTLINE });
+    g.rect(tipX, tipY - 8, 2, 1).fill({ color: ERASER });
+    g.rect(tipX, tipY - 7, 2, 4).fill({ color: PENCIL });
+    g.rect(tipX, tipY - 3, 2, 2).fill({ color: WOOD });
     g.rect(tipX, tipY - 1, 1, 1).fill({ color: 0x3a2a20 });
     this.drawn.push("notebook");
   }
@@ -179,74 +201,132 @@ export class GuestPropsFx {
   /** 맥주잔. raise 0~1로 손 높이에서 머리 위까지 든다. tilt면 상대 쪽으로 기울인다(건배). */
   mug(x, y, side, raise, { tilt = false } = {}) {
     const g = this.graphics;
-    const lift = Math.round(Math.max(0, Math.min(1, raise)) * 12);
-    const left = Math.round(x + side * 8 - 2 + (tilt ? side * 2 : 0));
-    const top = Math.round(y - 18 - lift);
-    g.rect(left - 1, top - 1, 6, 8).fill({ color: OUTLINE });
-    g.rect(left, top + 2, 4, 4).fill({ color: MUG });
-    g.rect(left, top + 5, 4, 1).fill({ color: MUG_DARK });
-    // 거품이 잔 위로 살짝 넘친다.
-    g.rect(left, top, 4, 2).fill({ color: CREAM });
-    g.rect(left + (side > 0 ? 3 : 0), top - 1, 1, 1).fill({ color: CREAM });
-    // 손잡이(손님 쪽).
-    const handleX = side > 0 ? left - 3 : left + 4;
-    g.rect(handleX, top + 2, 3, 4).fill({ color: OUTLINE });
-    g.rect(handleX + 1, top + 3, 1, 2).fill({ color: MUG_DARK });
+    const lift = Math.round(Math.max(0, Math.min(1, raise)) * 14);
+    const left = Math.round(x + side * 9 - 3 + (tilt ? side * 2 : 0));
+    const top = Math.round(y - 21 - lift);
+    g.rect(left - 1, top - 1, 8, 10).fill({ color: OUTLINE });
+    g.rect(left, top + 2, 6, 6).fill({ color: MUG });
+    g.rect(left + 1, top + 3, 1, 4).fill({ color: MUG_LIGHT });
+    g.rect(left, top + 4, 6, 1).fill({ color: MUG_DARK });
+    g.rect(left, top + 7, 6, 1).fill({ color: MUG_DARK });
+    // 거품이 잔 위로 넘친다.
+    g.rect(left, top, 6, 2).fill({ color: CREAM });
+    g.rect(left + (side > 0 ? 4 : 1), top - 1, 2, 1).fill({ color: CREAM });
+    g.rect(left + (side > 0 ? 5 : 0), top + 2, 1, 1).fill({ color: CREAM });
+    // 고리 손잡이(손님 쪽).
+    const handleX = side > 0 ? left - 3 : left + 6;
+    g.rect(handleX, top + 2, 3, 5).fill({ color: OUTLINE });
+    g.rect(side > 0 ? handleX + 1 : handleX + 1, top + 3, 1, 3).fill({ color: MUG });
     this.drawn.push("mug");
   }
 
   /** 두 잔이 부딪힌 자리에서 퍼지는 별(쨍): 가운데 반짝임과 여덟 갈래 빛줄기. age는 부딪힌 뒤 몇 틱째인지. */
   clink(x, y, age) {
-    if (age < 0 || age >= 16) return;
+    if (age < 0 || age >= 18) return;
     const g = this.graphics;
-    const reach = this.calm ? 4 : 3 + Math.floor(age / 3);
-    const alpha = age < 9 ? 1 : 1 - (age - 9) / 7;
+    const reach = this.calm ? 6 : 4 + Math.floor(age / 2);
+    const alpha = age < 10 ? 1 : 1 - (age - 10) / 8;
     const cx = Math.round(x);
     const cy = Math.round(y);
-    g.rect(cx - 2, cy - 1, 5, 3).fill({ color: OUTLINE, alpha: alpha * 0.6 });
-    g.rect(cx - 1, cy - 2, 3, 5).fill({ color: OUTLINE, alpha: alpha * 0.6 });
-    g.rect(cx - 1, cy - 1, 3, 3).fill({ color: CREAM, alpha });
+    g.rect(cx - 3, cy - 1, 7, 3).fill({ color: OUTLINE, alpha: alpha * 0.6 });
+    g.rect(cx - 1, cy - 3, 3, 7).fill({ color: OUTLINE, alpha: alpha * 0.6 });
+    g.rect(cx - 2, cy - 1, 5, 3).fill({ color: CREAM, alpha });
+    g.rect(cx - 1, cy - 2, 3, 5).fill({ color: CREAM, alpha });
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      // 곧은 빛줄기(2칸)와 대각선 점.
-      g.rect(cx + dx * reach - (dy !== 0 ? 0 : (dx > 0 ? 0 : 1)), cy + dy * reach - (dx !== 0 ? 0 : (dy > 0 ? 0 : 1)),
-        dx !== 0 ? 2 : 1, dy !== 0 ? 2 : 1).fill({ color: GOLD, alpha });
+      // 곧은 빛줄기(3칸)와 대각선 점.
+      const w = dx !== 0 ? 3 : 1;
+      const h = dy !== 0 ? 3 : 1;
+      g.rect(cx + dx * reach - (dx < 0 ? w - 1 : 0), cy + dy * reach - (dy < 0 ? h - 1 : 0), w, h).fill({ color: GOLD, alpha });
     }
-    const diagonal = Math.max(2, reach - 2);
+    const diagonal = Math.max(3, reach - 2);
     for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       g.rect(cx + dx * diagonal, cy + dy * diagonal, 1, 1).fill({ color: CREAM, alpha });
     }
     this.drawn.push("clink");
   }
 
-  /** 회중시계: 금빛 동그라미와 시곗바늘, 몸으로 이어지는 줄. 바늘이 째깍째깍 돈다. */
+  /** 회중시계: 금빛 동그라미와 시곗바늘, 꼭지, 몸으로 이어지는 줄. 분침이 째깍째깍 돈다. */
   watch(x, y, side, age) {
     const g = this.graphics;
-    const cx = Math.round(x + side * 7);
-    const cy = Math.round(y - 20);
-    // 줄: 허리에서 시계까지.
-    g.rect(cx - side * 3, cy + 3, 1, 4).fill({ color: GOLD });
-    g.circle(cx, cy, 4).fill({ color: OUTLINE });
-    g.circle(cx, cy, 3).fill({ color: GOLD });
-    g.circle(cx, cy, 2).fill({ color: CREAM });
-    g.rect(cx, cy - 5, 1, 2).fill({ color: GOLD });
-    const step = this.calm ? 0 : Math.floor(age / 8) % 4;
+    const cx = Math.round(x + side * 8);
+    const cy = Math.round(y - 23);
+    // 줄: 허리에서 시계까지 금빛 고리 셋.
+    for (let index = 0; index < 3; index += 1) {
+      g.rect(cx - side * (3 + index), cy + 5 + index * 2, 1, 1).fill({ color: GOLD });
+    }
+    g.rect(cx - 1, cy - 7, 3, 2).fill({ color: OUTLINE });
+    g.rect(cx, cy - 7, 1, 1).fill({ color: GOLD });
+    g.circle(cx + 0.5, cy + 0.5, 6).fill({ color: OUTLINE });
+    g.circle(cx + 0.5, cy + 0.5, 5).fill({ color: GOLD });
+    g.circle(cx + 0.5, cy + 0.5, 3.6).fill({ color: CREAM });
+    // 시침은 위, 분침이 한 칸씩 돈다.
+    g.rect(cx, cy - 2, 1, 3).fill({ color: OUTLINE });
+    const step = this.calm ? 1 : Math.floor(age / 8) % 4;
     const hand = [[0, -1], [1, 0], [0, 1], [-1, 0]][step];
-    g.rect(cx, cy, 1, 1).fill({ color: OUTLINE });
-    g.rect(cx + hand[0], cy + hand[1], 1, 1).fill({ color: OUTLINE });
+    g.rect(cx + hand[0], cy + hand[1], 1, 1).fill({ color: WATCH_HAND });
+    g.rect(cx + hand[0] * 2, cy + hand[1] * 2, 1, 1).fill({ color: WATCH_HAND });
+    // 금테 반짝임.
+    g.rect(cx - 3, cy - 3, 1, 1).fill({ color: 0xfff6c8 });
     this.drawn.push("watch");
   }
 
-  /** 고양이를 쓰다듬는 손: 고양이 등 위에서 좌우로 천천히 움직인다. */
-  pet(x, y, age) {
+  /**
+   * 고양이를 쓰다듬는 손: 손님 어깨에서 팔을 뻗어, 손가락이 고양이 등을 덮고 앞뒤로 천천히 쓸어내린다.
+   * (catX, catY)는 쓰다듬는 자리(고양이 등), from은 팔이 시작하는 손님 옆구리. 가끔 작은 하트가 오른다.
+   */
+  pet(catX, catY, age, from = null) {
     const g = this.graphics;
     const stroke = this.calm ? 0 : Math.round(Math.sin(age * 0.12) * 3);
-    const left = Math.round(x - 3 + stroke);
-    const top = Math.round(y - 4);
-    g.rect(left - 1, top - 1, 7, 5).fill({ color: OUTLINE });
-    g.rect(left, top, 5, 3).fill({ color: HAND });
-    g.rect(left + 1, top + 2, 1, 1).fill({ color: 0xc89a78 });
-    g.rect(left + 3, top + 2, 1, 1).fill({ color: 0xc89a78 });
+    const dir = from && from.x > catX ? -1 : 1;
+    const hx = Math.round(catX + stroke);
+    const hy = Math.round(catY);
+    // 팔: 의자 옆에서 손목까지 3px 굵기 맨팔로 잇는다(윤곽 먼저, 그 위에 살색). 옷색은 손님마다 달라 칠하지 않는다.
+    if (from) {
+      const wrist = { x: hx - dir * 4, y: hy - 1 };
+      const steps = Math.max(1, Math.round(Math.hypot(wrist.x - from.x, wrist.y - from.y) / 2));
+      for (const [pad, color] of [[1, OUTLINE], [0, HAND]]) {
+        for (let index = 0; index <= steps; index += 1) {
+          const t = index / steps;
+          const ax = Math.round(from.x + (wrist.x - from.x) * t);
+          const ay = Math.round(from.y + (wrist.y - from.y) * t);
+          g.rect(ax - 1 - pad, ay - 1 - pad, 3 + pad * 2, 3 + pad * 2).fill({ color });
+        }
+      }
+    }
+    // 손등(위)과 고양이 등을 덮어 둥글게 내려온 손가락. 손가락 사이는 그늘색 점으로만 나눠 한 손으로 읽힌다.
+    g.rect(hx - 4, hy - 3, 9, 6).fill({ color: OUTLINE });
+    g.rect(hx - 3, hy - 2, 7, 4).fill({ color: HAND });
+    g.rect(hx - 3, hy - 2, 7, 1).fill({ color: HAND_LIGHT });
+    for (const fx of [hx - 2, hx, hx + 2]) g.rect(fx, hy + 1, 1, 1).fill({ color: HAND_SHADE });
+    // 엄지(손님 쪽으로 살짝 벌린다).
+    const thumbX = dir > 0 ? hx - 6 : hx + 5;
+    g.rect(thumbX, hy - 2, 2, 3).fill({ color: OUTLINE });
+    g.rect(dir > 0 ? thumbX + 1 : thumbX, hy - 1, 1, 1).fill({ color: HAND });
+    // 하트: 약 1.2초마다 하나가 고양이 위로 떠오르며 옅어진다.
+    if (!this.calm) {
+      const beat = age % 72;
+      if (age > 20 && beat < 40) this.#heart(catX + Math.round(Math.sin(age * 0.05) * 2), catY - 10 - Math.floor(beat / 4), 1 - beat / 40);
+    } else {
+      this.#heart(catX, catY - 12, 1);
+    }
     this.drawn.push("pet");
+  }
+
+  /** 5x4 픽셀 하트(윤곽 포함 7x6). */
+  #heart(x, y, alpha) {
+    const g = this.graphics;
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    g.rect(cx - 3, cy - 2, 3, 3).fill({ color: OUTLINE, alpha });
+    g.rect(cx + 1, cy - 2, 3, 3).fill({ color: OUTLINE, alpha });
+    g.rect(cx - 3, cy - 1, 7, 3).fill({ color: OUTLINE, alpha });
+    g.rect(cx - 2, cy + 2, 5, 1).fill({ color: OUTLINE, alpha });
+    g.rect(cx - 1, cy + 3, 3, 1).fill({ color: OUTLINE, alpha });
+    g.rect(cx - 2, cy - 1, 2, 1).fill({ color: HEART, alpha });
+    g.rect(cx + 1, cy - 1, 2, 1).fill({ color: HEART, alpha });
+    g.rect(cx - 2, cy, 5, 2).fill({ color: HEART, alpha });
+    g.rect(cx - 1, cy + 2, 3, 1).fill({ color: HEART, alpha });
+    g.rect(cx - 2, cy - 1, 1, 1).fill({ color: 0xffb8c0, alpha });
   }
 
   end() {}

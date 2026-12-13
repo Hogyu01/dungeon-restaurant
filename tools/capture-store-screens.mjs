@@ -70,6 +70,9 @@ const shots = [
   { name: "qa-flow-close", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=close&panel=ledger", waitMs: 200000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-pass", query: "newGame=1&qa=store-showcase&scene=storage&station=counter", waitMs: 30000, qaOnly: true },
+  { name: "qa-menu-confirm", query: "newGame=1&qa=store-showcase&scene=menu&freezeFx=300", waitMs: 30000, qaOnly: true },
+  { name: "qa-menu-confirmed", query: "newGame=1&qa=store-showcase&scene=menu&freezeFx=900", waitMs: 30000, qaOnly: true },
+  { name: "qa-serve-arc", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&juiceLead=0&juiceEvery=400&arcHold=6", waitMs: 150000, qaOnly: true },
   { name: "qa-buy", query: "newGame=1&qa=store-showcase&scene=buy&freezeFx=150", waitMs: 20000, qaOnly: true },
   { name: "qa-delivery", query: "newGame=1&qa=store-showcase&scene=delivery&freezeFx=260", waitMs: 20000, qaOnly: true },
   // Guest habits (QA only): a held lively room where every seated guest shows its habit at once

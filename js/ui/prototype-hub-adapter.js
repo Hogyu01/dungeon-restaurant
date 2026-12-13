@@ -749,6 +749,10 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
   const confirmedByRecipeId = new Map((snapshot.menu?.confirmedEntries ?? [])
     .filter((entry) => entry.enabled && entry.plannedQuantity > 0)
     .map((entry) => [entry.recipeId, entry.plannedQuantity]));
+  // 방금 메뉴를 확정했으면 확정된 줄에 차례로 도장이 찍히고 영업 시작 버튼이 빛난다(표시 전용, 한 번만).
+  const stampMenu = menuStampPanels.has(bodyEl);
+  menuStampPanels.delete(bodyEl);
+  let stampIndex = 0;
   for (const recipeId of snapshot.recipes?.unlockedRecipeIds ?? []) {
     const recipe = snapshot.recipes.definitions.find((def) => def.recipeId === recipeId);
     const draft = draftByRecipeId.get(recipeId);
@@ -777,6 +781,17 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
           + ` · ${stockLabel(confirmedByRecipeId.get(recipeId) ?? 0, servingsFromStock(recipe, ownedByIngredient))}`),
       qtyInput,
     ]);
+    if (confirmedByRecipeId.has(recipeId)) {
+      row.classList.add("is-menu-confirmed");
+      const seal = el("i", { className: "menu-seal" });
+      seal.setAttribute("aria-hidden", "true");
+      qtyInput.before(seal);
+      if (stampMenu) {
+        row.classList.add("is-menu-stamped");
+        row.style.setProperty("--stamp-index", String(stampIndex));
+        stampIndex += 1;
+      }
+    }
     recipeList.append(row);
   }
   bodyEl.append(recipeList);
@@ -819,7 +834,10 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       }
     }
     const result = await composition.confirmMenuPlan();
-    if (result.ok) menuEdits.clear();
+    if (result.ok) {
+      menuEdits.clear();
+      menuStampPanels.add(bodyEl);
+    }
     rerender(boardResultMessage(result, t("메뉴가 확정됐습니다. 이제 영업을 시작할 수 있습니다.")));
   });
   bodyEl.append(confirmButton);
@@ -849,6 +867,10 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     disabled: !menuPlanReady,
   });
   startButton.dataset.boardAction = "service-start";
+  if (stampMenu && menuPlanReady) {
+    startButton.classList.add("is-ready-glow");
+    startButton.style.setProperty("--stamp-index", String(stampIndex));
+  }
   startButton.addEventListener("click", async () => {
     startButton.disabled = true;
     const result = await composition.startService();
@@ -1450,6 +1472,8 @@ const PANEL_ACTION_BUILDERS = Object.freeze({
  * zone opens, and dynamic action commands all pass through production World/Input routers.
  */
 const menuEditsByPanel = new WeakMap();
+// 메뉴 확정 직후 한 번 다시 그릴 때 도장 연출을 붙일 패널.
+const menuStampPanels = new WeakSet();
 
 // 패널 본문마다 그날의 미확정 메뉴 입력을 보관한다. 날이 바뀌면 새로 시작한다.
 function menuEditsFor(panelEl, day) {

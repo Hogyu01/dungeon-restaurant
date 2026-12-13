@@ -3705,3 +3705,143 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ------------------------------------------------------------------ 연출 r10: 메뉴 확정 도장, 빨리 감기 표 */
+
+/* 확정된 메뉴 줄: 왼쪽에 초록 띠, 수량 칸 앞에 초록 밀랍 도장(코드로 그린 체크). */
+.panel-list li.is-menu-confirmed {
+  position: relative;
+  border-color: #46704a;
+  box-shadow: inset 4px 0 0 #6fbf5f, inset 0 1px 0 rgba(201, 154, 62, 0.12);
+}
+
+.panel-list li .menu-seal {
+  flex: 0 0 33px;
+  width: 33px;
+  height: 33px;
+  margin: -6px 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11' shape-rendering='crispEdges'%3E%3Cpath fill='%231d3a1a' d='M3 0h5v1h1v1h1v1h1v5h-1v1h-1v1h-1v1H3v-1H2v-1H1V8H0V3h1V2h1V1h1z'/%3E%3Cpath fill='%235aa64a' d='M3 1h5v1h1v1h1v5h-1v1h-1v1H3V9H2V8H1V3h1V2h1z'/%3E%3Cpath fill='%2390d977' d='M3 1h5v1H3zM2 2h1v1H2z'/%3E%3Cpath fill='%23fff6d8' d='M7 3h2v1H7zM6 4h2v1H6zM2 5h2v1H2zM5 5h2v1H5zM3 6h3v1H3zM4 7h1v1H4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* 방금 확정: 줄이 차례로 반짝 눌리고 도장이 크게 떨어져 쿵 박힌다. */
+.panel-list li.is-menu-stamped {
+  animation: menu-row-lock 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: calc(var(--stamp-index, 0) * 110ms);
+}
+
+.panel-list li.is-menu-stamped .menu-seal {
+  animation: menu-seal-stamp 0.38s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: calc(var(--stamp-index, 0) * 110ms + 120ms);
+}
+
+@keyframes menu-row-lock {
+  0% { transform: scale(1); background-color: rgba(10, 7, 6, 0.55); }
+  30% { transform: scale(1.025); background-color: rgba(96, 150, 70, 0.38); }
+  100% { transform: scale(1); background-color: rgba(10, 7, 6, 0.55); }
+}
+
+@keyframes menu-seal-stamp {
+  0% { transform: scale(2.6) rotate(-28deg); opacity: 0; }
+  55% { transform: scale(0.85) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* 확정한 뒤 영업 시작 버튼이 몇 번 숨 쉬듯 빛나 다음 할 일을 가리킨다. */
+.panel button.is-ready-glow:not(:disabled) {
+  animation: start-ready-glow 0.7s ease-in-out 5 alternate both;
+  animation-delay: calc(var(--stamp-index, 0) * 110ms + 200ms);
+}
+
+@keyframes start-ready-glow {
+  from { filter: drop-shadow(0 0 0 rgba(255, 196, 96, 0)); transform: scale(1); }
+  to { filter: drop-shadow(0 0 10px rgba(255, 196, 96, 0.95)); transform: scale(1.04); }
+}
+
+/* 빨리 감는 동안: 월드 틀이 푸르게 물들고 왼쪽 위에 "▶▶ ×4" 표가 걸린다(정지 상태로도 읽힌다). */
+.stage-frame[data-fast="true"] {
+  box-shadow: 0 0 0 2px #0a0708, 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 5px rgba(111, 168, 232, 0.55), 0 0 60px rgba(111, 168, 232, 0.4);
+}
+
+.stage-frame[data-fast="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 3px rgba(150, 200, 255, 0.55), inset 0 0 70px rgba(70, 130, 210, 0.35);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.stage-fast-badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 10px;
+  border: 2px solid #9cc8ff;
+  background: rgba(16, 32, 54, 0.88);
+  box-shadow: 0 0 0 2px #0a0f18, 0 4px 14px rgba(0, 0, 0, 0.55);
+  color: #e2f1ff;
+  font-family: var(--font-pixel);
+  font-size: 1.35rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.stage-frame[data-fast="true"] .stage-fast-badge {
+  display: flex;
+}
+
+.stage-fast-badge.is-on {
+  animation: fast-badge-in 0.32s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.stage-fast-badge b {
+  font-weight: 400;
+  text-shadow: 0 2px 0 #0a0f18;
+}
+
+.stage-fast-arrows {
+  display: flex;
+  gap: 1px;
+}
+
+/* 코드로 그린 픽셀 화살촉. 하나씩 차례로 밝아지며 오른쪽으로 흐른다. */
+.stage-fast-arrows i {
+  width: 10px;
+  height: 16px;
+  background: #9cc8ff;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 0 75%, 50% 50%, 0 25%);
+  opacity: 0.85;
+  animation: fast-arrow-run 0.6s steps(2, end) infinite;
+  animation-delay: calc(var(--arrow-index, 0) * 0.2s);
+}
+
+@keyframes fast-badge-in {
+  0% { transform: translateX(-18px) scale(0.7); opacity: 0; }
+  60% { transform: translateX(3px) scale(1.06); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+
+@keyframes fast-arrow-run {
+  0% { opacity: 0.35; transform: translateX(-2px); }
+  50% { opacity: 1; transform: translateX(1px); background: #e8f4ff; }
+  100% { opacity: 0.35; transform: translateX(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-list li.is-menu-stamped,
+  .panel-list li.is-menu-stamped .menu-seal,
+  .panel button.is-ready-glow {
+    animation: none !important;
+  }
+
+  .stage-fast-arrows i {
+    animation: none !important;
+    opacity: 1;
+  }
+}

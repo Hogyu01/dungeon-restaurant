@@ -9,6 +9,7 @@ import {
 } from "../domain/run-upgrades.js";
 import { ownedSynergyGroups, routeCategoriesWanted, synergiesForPick } from "../domain/run-synergy.js";
 import { catchUpForCampaign } from "../domain/catch-up.js";
+import { FAST_FORWARD_TIME_SCALE } from "../domain/service-flow.js";
 import { lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
 import { t } from "./i18n.js";
 import { guestTicketName } from "./guest-chatter.js";
@@ -268,6 +269,7 @@ export function updateCampaignHud(root, {
   setText(root, "#hud-next-action", projectNextAction(snapshot, { activeOrderCount, dishCount, serviceFlow, fastForward }));
   updateServiceFlowButton(root, serviceFlowButtonState(serviceFlow, { fastForward }));
   if (phaseEl) phaseEl.dataset.fast = fastForward ? "true" : "false";
+  updateStageFastBadge(root, fastForward);
   updatePhaseRail(root, phase, { activeOrderCount, dishCount });
   updateOrderTickets(root, snapshot, guestCatalog);
   updateLedger(root, snapshot);
@@ -284,6 +286,38 @@ export function serviceFlowButtonState(serviceFlow, { fastForward = false } = {}
   if (fastForward) return { action: "normal", label: t("빨리 감는 중"), pressed: true };
   if (serviceFlow.canFastForward) return { action: "fast", label: t("빨리 감기"), pressed: false };
   return null;
+}
+
+/**
+ * 빨리 감는 동안 월드 틀 왼쪽 위에 "▶▶ ×4" 표를 걸고 틀 가장자리를 푸르게 물들인다. 움직임 없이도
+ * 읽히는 정지 표시라서 느린 렌더러(프레임이 드문 화면)에서도 지금 빨리 감는 중인 걸 바로 알 수 있다.
+ * 화살표가 흐르는 움직임은 CSS가 맡고, "동작 줄이기"면 멈춘다. 표시 전용이다.
+ */
+function updateStageFastBadge(root, fastForward) {
+  const frame = root.querySelector(".stage-frame");
+  if (!frame) return;
+  const value = fastForward ? "true" : "false";
+  if (frame.dataset.fast === value) return;
+  frame.dataset.fast = value;
+  let badge = frame.querySelector(".stage-fast-badge");
+  if (!badge && fastForward) {
+    badge = root.createElement("div");
+    badge.className = "stage-fast-badge";
+    badge.setAttribute("aria-hidden", "true");
+    const arrows = root.createElement("span");
+    arrows.className = "stage-fast-arrows";
+    for (let index = 0; index < 3; index += 1) {
+      const arrow = root.createElement("i");
+      arrow.style.setProperty("--arrow-index", String(index));
+      arrows.append(arrow);
+    }
+    const scale = root.createElement("b");
+    scale.textContent = `×${FAST_FORWARD_TIME_SCALE}`;
+    badge.append(arrows, scale);
+    frame.append(badge);
+  }
+  if (badge && fastForward) restartClass(badge, "is-on");
+  else badge?.classList.remove("is-on");
 }
 
 function updateServiceFlowButton(root, state) {
