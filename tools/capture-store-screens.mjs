@@ -98,6 +98,12 @@ const shots = [
   { name: "09-upgraded", query: "newGame=1&qa=store-showcase&scene=upgraded", waitMs: 150000 },
   { name: "10-upgrade-board", query: "newGame=1&qa=store-showcase&scene=upgrade-board", waitMs: 20000 },
   { name: "11-upgrade-reveal", query: "newGame=1&qa=store-showcase&scene=upgrade-reveal", waitMs: 20000 },
+  // r12-growth: the same lively room early (day 1: nothing bought, cobwebs), mid and late in a run, and the
+  // moment new things arrive (staggered pop, dust, name tags) together with renown tiers 1-2.
+  { name: "qa-growth-early", query: "newGame=1&qa=store-showcase&scene=upgraded&growth=early&daylight=evening", waitMs: 150000, qaOnly: true },
+  { name: "qa-growth-mid", query: "newGame=1&qa=store-showcase&scene=upgraded&growth=mid&daylight=evening", waitMs: 150000, qaOnly: true },
+  { name: "qa-growth-late", query: "newGame=1&qa=store-showcase&scene=upgraded&growth=late&daylight=evening", waitMs: 150000, qaOnly: true },
+  { name: "qa-growth-reveal", query: "newGame=1&qa=store-showcase&scene=upgrade-reveal&renown=2&revealTicks=118", waitMs: 150000, qaOnly: true },
   // Time-of-day lighting evidence: the room held at morning (planning), evening and night light.
   { name: "qa-light-morning", query: "newGame=1&qa=store-showcase&scene=title", waitMs: 20000, qaOnly: true },
   { name: "qa-light-evening", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening", waitMs: 90000, qaOnly: true },

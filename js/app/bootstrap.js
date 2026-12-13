@@ -100,6 +100,7 @@ import { CreditsShell } from "../ui/credits-shell.js";
 import { ErrorScreen } from "../ui/error-screen.js";
 import {
   CampaignResultOverlay,
+  tavernGrowthSummary,
   runBuildFromSnapshot,
   SettingsOverlay,
   SettlementOverlay,
@@ -1854,6 +1855,9 @@ export class AppBootstrap {
       const terminalResult = this.store.getSnapshot().campaign.terminalResult;
       if (!terminalResult || this.settlementOverlay?.isOpen) return false;
       const runSummary = { ...this.recordRunLegacy(terminalResult), build: runBuildFromSnapshot(this.store.getSnapshot()) };
+      // r12-growth: 결과 화면에 이번 판에 꾸민 식당(방 그림·평판 단계·들인 것)을 보여 준다.
+      const endSnapshot = this.store.getSnapshot();
+      runSummary.tavern = tavernGrowthSummary(endSnapshot, this.hub?.growthIdsFor?.(endSnapshot) ?? [], this.hub?.captureRoomImage?.() ?? null);
       if (this.challengeStorage && this.challengeProgress) {
         const recorded = recordChallengeResult(this.challengeProgress, terminalResult);
         if (recorded.recorded) {

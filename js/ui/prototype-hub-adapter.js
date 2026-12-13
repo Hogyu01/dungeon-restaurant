@@ -7,7 +7,7 @@ import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
 import { projectIncident } from "../domain/roguelite.js";
-import { tavernGrowthIds } from "../domain/tavern-decor.js";
+import { growthDisplayName, tavernGrowthIds } from "../domain/tavern-decor.js";
 import { getRouteNodeType } from "../domain/route-map.js";
 import { effectiveMarketUnitPriceG, marketPriceBonusBpFor } from "../domain/market.js";
 import { qualityGradeInfo, rareChancePercent } from "../domain/quality-grade.js";
@@ -1685,6 +1685,7 @@ export class PrototypeHubAdapter {
     });
 
     this.growthPreview = null;
+    this.growthPreviewQuiet = false;
     this.animationFrame = 0;
     this.animationTimer = 0;
     this.movementAccumulatorMs = 0;
@@ -1791,6 +1792,7 @@ export class PrototypeHubAdapter {
     this.interactionCommands = [];
     this.interactionRouter?.setMapDefinition(mapDefinition);
     this.growthPreview = null;
+    this.growthPreviewQuiet = false;
     this.animationFrame = 0;
     this.animationTimer = 0;
     this.movementAccumulatorMs = 0;
@@ -1994,6 +1996,7 @@ export class PrototypeHubAdapter {
     this.guestOrderTargets = Object.freeze([]);
     this.interactionCommands = [];
     this.growthPreview = null;
+    this.growthPreviewQuiet = false;
     this.animationFrame = 0;
     this.animationTimer = 0;
     this.movementAccumulatorMs = 0;
@@ -2014,9 +2017,15 @@ export class PrototypeHubAdapter {
 
   getCameraTransform() {
     const world = this.controller.snapshot();
+    let foot = world.player.footLogicalPx;
+    // r12-growth: 시설·장식·평판 단계가 새로 나타나면 카메라가 잠깐 그쪽을 본다. 영업 중에는 주인장을 따라간다.
+    const look = this.scene?.revealCameraFocus?.() ?? null;
+    if (look && this.getApp?.()?.store?.runtimePhase !== RUNTIME_PHASE.SERVICE) {
+      foot = { x: foot.x + (look.x - foot.x) * look.weight, y: foot.y + (look.y - foot.y) * look.weight };
+    }
     return deriveCameraTransform({
       mapDefinition: this.mapDefinition,
-      playerFootLogicalPx: world.player.footLogicalPx,
+      playerFootLogicalPx: foot,
       viewport: this.getViewportSize(),
     });
   }
@@ -2131,6 +2140,9 @@ export class PrototypeHubAdapter {
       simulationTimeMs,
       // 산 시설·장식은 방에 보인다. 창이 열려 있는 동안 산 것은 창을 닫을 때 반짝이며 나타난다.
       growth: runtimeSnapshot ? this.#growthIds(runtimeSnapshot) : null,
+      // r12-growth: 새로 들인 것이 나타날 때 그 자리에 뜨는 이름표(번역된 이름).
+      growthNames: runtimeSnapshot ? this.#growthNames(runtimeSnapshot) : null,
+      growthQuiet: Boolean(this.growthPreviewQuiet),
       panelOpen: this.panelManager.isOpen,
     });
   }
@@ -2219,6 +2231,33 @@ export class PrototypeHubAdapter {
     const zone = this.zonePresentations.find((candidate) => candidate.semantic === step.anchor);
     if (!zone) return null;
     return { id: step.id, text: step.text, kind: "zone", x: zone.x + zone.w / 2, y: zone.y, w: zone.w, h: zone.h };
+  }
+
+  /** r12-growth: 성장 ID → 화면 이름(t). 목록이 같으면 같은 객체를 돌려준다. */
+  #growthNameCache = { key: "", names: null };
+
+  #growthNames(snapshot) {
+    const ids = this.#growthIds(snapshot);
+    const key = `${currentLocale()}|${ids.join("|")}`;
+    if (this.#growthNameCache.key !== key) {
+      const names = {};
+      for (const id of ids) {
+        const name = growthDisplayName(id, snapshot.facilities);
+        if (name) names[id] = t(name);
+      }
+      this.#growthNameCache = { key, names };
+    }
+    return this.#growthNameCache.names;
+  }
+
+  /** r12-growth: 지금 방 전체 그림(PNG data URL). 판 결과 화면이 쓴다. 그릴 수 없으면 null. */
+  captureRoomImage() {
+    return this.scene?.captureRoomImage?.() ?? null;
+  }
+
+  /** r12-growth: 결과 화면 등에서 쓰는 지금 식당의 성장 목록(미리 보기 포함). */
+  growthIdsFor(snapshot) {
+    return this.#growthIds(snapshot);
   }
 
   #growthIds(snapshot) {

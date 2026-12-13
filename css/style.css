@@ -4142,3 +4142,84 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
   text-shadow: 0 2px 0 #5a2210, 1px 0 0 #5a2210, -1px 0 0 #5a2210;
   border-image-source: url("../assets/ui-art/button-ember.png");
 }
+
+/* ------------------------------------------------------------------ r12-growth: 결과 화면의 "이번 판의 식당" */
+#campaign-result-overlay.has-tavern #campaign-result-body { grid-row: 3; }
+#campaign-result-overlay.has-tavern #campaign-result-run { grid-row: 3 / span 2; }
+#campaign-result-overlay.has-tavern .result-tavern { grid-column: 1; grid-row: 4; align-self: start; }
+
+.result-tavern {
+  margin: 10px 0 2px;
+  padding: 8px 10px 10px;
+  border: 2px solid rgba(122, 90, 51, 0.55);
+  background: rgba(90, 56, 28, 0.1);
+  text-align: left;
+}
+
+.result-tavern-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 2px 10px;
+  background: #3a2414;
+  border: 2px solid #8a6a44;
+  color: #ffe9b8;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.result-tavern-tier[data-step="3"] { border-color: #f0b44a; box-shadow: 0 0 8px rgba(240, 180, 74, 0.5); }
+.result-tavern-stars { color: #ffd25e; letter-spacing: 1px; }
+
+.result-tavern-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.result-tavern-room {
+  display: block;
+  flex: none;
+  margin: 0;
+  border: 3px solid #3a2414;
+  box-shadow: 0 0 0 2px #c9a46a, 0 4px 0 rgba(60, 36, 18, 0.4);
+  background: #1a120d;
+  line-height: 0;
+}
+
+.result-tavern-room-img {
+  display: block;
+  width: auto;
+  height: min(168px, 19vh);
+  image-rendering: pixelated;
+}
+
+.result-tavern-items {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.result-tavern-items .result-build-icons { gap: 4px; }
+
+.result-tavern-count {
+  flex: none;
+  color: #6b4c2e;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.result-tavern-empty {
+  color: #6b4c2e;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  #campaign-result-overlay.has-tavern #campaign-result-body,
+  #campaign-result-overlay.has-tavern #campaign-result-run,
+  #campaign-result-overlay.has-tavern .result-tavern { grid-row: auto; }
+}
+/* ------------------------------------------------------------------ r12-growth end */

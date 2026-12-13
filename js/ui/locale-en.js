@@ -1055,4 +1055,14 @@ export const EN_STRINGS = Object.freeze({
   "빚 {0}G 갚고 영업 시작": "Repay {0}G and open",
   "갚지 않고 시작": "Open without repaying",
   // ── r11 end ──
+  // ── r12-growth: renown tiers, room growth on the result screen ──
+  "단골이 생긴 집": "A Place with Regulars",
+  "이름난 주점": "A Well-Known Tavern",
+  "명성 높은 주점": "A Renowned Tavern",
+  "막 문을 연 가게": "Just Opened",
+  "이번 판의 식당": "Your tavern this run",
+  "이번 판에 꾸민 식당": "The tavern as you built it this run",
+  "들인 것 {0}/{1}": "Added {0}/{1}",
+  "이번 판에는 아무것도 들이지 않았어요": "Nothing added this run",
+  // ── r12-growth end ──
 });

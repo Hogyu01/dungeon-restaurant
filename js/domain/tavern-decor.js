@@ -422,10 +422,45 @@ export function registerTavernDecorSystem(commandBus) {
 }
 
 /**
- * 렌더러가 읽는 "식당에 놓인 것" 목록: 산 시설 ID와 들여놓은 장식 ID, 정렬된 사본.
+ * r12-growth: 평판 단계. 판 안에서 가장 높았던 평판이 기준을 넘으면 식당이 스스로 바뀐다(거미줄이 걷히고
+ * 꽃병, 깃발 줄, 전구 줄). 돈이 들지 않고 게임 수치도 바꾸지 않는 표시 전용 단계다. 한 번 오른 단계는
+ * 평판이 잠시 떨어져도 그 판 안에서는 내려가지 않는다(가장 높았던 평판 기준).
+ */
+export const RENOWN_TIERS = freezeDeep([
+  { tierId: "renown.1", reputation: 45, displayName: "단골이 생긴 집" },
+  { tierId: "renown.2", reputation: 65, displayName: "이름난 주점" },
+  { tierId: "renown.3", reputation: 85, displayName: "명성 높은 주점" },
+]);
+
+/** 이 판에서 가장 높았던 평판(현재 평판과 평판 기록 중 큰 값). 기록이 없으면 현재 평판. */
+export function peakReputationOf(campaign) {
+  const current = Number.isFinite(campaign?.reputation) ? campaign.reputation : 0;
+  const history = Array.isArray(campaign?.reputationHistory) ? campaign.reputationHistory : [];
+  return history.reduce((peak, entry) => (Number.isFinite(entry?.reputation) ? Math.max(peak, entry.reputation) : peak), current);
+}
+
+/** 가장 높았던 평판으로 다다른 평판 단계 ID들(낮은 단계부터). */
+export function renownTierIds(campaign) {
+  const peak = peakReputationOf(campaign);
+  return RENOWN_TIERS.filter((tier) => peak >= tier.reputation).map((tier) => tier.tierId);
+}
+
+/** 성장 ID(시설·장식·평판 단계)의 한국어 이름. 화면은 t()로 바꿔 쓴다. 모르면 null. */
+export function growthDisplayName(growthId, facilities = null) {
+  const decor = getDecor(growthId);
+  if (decor) return decor.displayName;
+  const tier = RENOWN_TIERS.find((entry) => entry.tierId === growthId);
+  if (tier) return tier.displayName;
+  const definitions = Array.isArray(facilities?.definitions) ? facilities.definitions : [];
+  return definitions.find((definition) => definition.facilityId === growthId)?.displayName ?? null;
+}
+
+/**
+ * 렌더러가 읽는 "식당에 놓인 것" 목록: 산 시설 ID, 들여놓은 장식 ID, 다다른 평판 단계(r12), 정렬된 사본.
  * 같은 목록이면 같은 문자열이 되어 렌더러가 다시 그릴지 바로 알 수 있다.
  */
 export function tavernGrowthIds(snapshot) {
   const facilities = Array.isArray(snapshot?.facilities?.purchasedFacilityIds) ? snapshot.facilities.purchasedFacilityIds : [];
-  return [...new Set([...facilities, ...ownedDecorIds(snapshot?.extensions)])].sort();
+  const renown = snapshot?.campaign ? renownTierIds(snapshot.campaign) : [];
+  return [...new Set([...facilities, ...ownedDecorIds(snapshot?.extensions), ...renown])].sort();
 }

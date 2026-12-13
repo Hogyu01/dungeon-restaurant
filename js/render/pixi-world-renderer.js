@@ -17,7 +17,7 @@ import {
   GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, GuestPropsFx, HABIT_SHOWCASE_AGE, HABIT_TIMING, TOAST_CLINK_AGE,
   catWelcomes, eatBite, habitPhase, propSide, seatedHabitFor, sideGlance, sipRaise, toastRaise,
 } from "./guest-habits.js";
-import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_CLUTTER, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, SURFACE_TINT, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
+import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_CLUTTER, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, SHABBY, SURFACE_TINT, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
 const VFX_TEXTURE_PATH = Object.freeze({
   "vfx.sale_success": "assets/generated/vfx/sale-success.png",
@@ -171,6 +171,12 @@ const ALL_ART_PATHS = Object.freeze([...new Set(Object.values(ART_PATH).flat())]
 const REVEAL_POP_TICKS = 26;
 const REVEAL_SPARKLE_TICKS = 70;
 const REVEAL_SPARKLE_COUNT = 12;
+// r12-growth: 여러 개가 한꺼번에 들어오면 하나씩 차례로 나타난다(틱 간격). 이름표는 그 자리에 떠 있다가 사라지고,
+// 카메라는 그동안 새로 들어온 쪽을 잠깐 바라본다(영업 중이 아닐 때, hub가 판단).
+const REVEAL_STAGGER_TICKS = 34;
+const REVEAL_LABEL_TICKS = 170;
+const REVEAL_LOOK_TICKS = 120;
+const REVEAL_PUFF_TICKS = 40;
 /** 고양이 마실: 쉬는 틱 수, 쓰다듬는 틱 수, 걸음 속도(px/틱). */
 const CAT_VISIT_PERIOD = 1500;
 const CAT_PET_TICKS = 260;
@@ -183,6 +189,75 @@ function tableCentersOf(mapDefinition) {
     if (object.kind === "TABLE") centers.set(object.objectId, { x: object.rect.x + object.rect.width / 2, y: object.rect.y + object.rect.height / 2 });
   }
   return centers;
+}
+
+/** r12-growth: 다섯 꼭지 별의 꼭짓점(poly 배열). */
+function starPoints(cx, cy, outer, inner) {
+  const points = [];
+  for (let index = 0; index < 10; index += 1) {
+    const radius = index % 2 === 0 ? outer : inner;
+    const angle = -Math.PI / 2 + (index * Math.PI) / 5;
+    points.push(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+  }
+  return points;
+}
+
+/**
+ * r12-growth: 벽을 가로지르는 줄(타일 좌표 x0~x1, y, 가운데가 sag만큼 처진다). colors가 있으면 삼각 깃발,
+ * bulbs면 따뜻한 전구가 달린다. 픽셀 그림처럼 1px 점으로 줄을 긋는다.
+ */
+function drawGarland({ x0, x1, y, sag = 0.3, colors = null, bulbs = false }) {
+  const graphics = new PIXI.Graphics();
+  graphics.label = bulbs ? "renown-bulbs" : "renown-garland";
+  const left = Math.round(x0 * TILE_SIZE);
+  const right = Math.round(x1 * TILE_SIZE);
+  const top = y * TILE_SIZE;
+  const dip = sag * TILE_SIZE;
+  const span = Math.max(1, right - left);
+  const yAt = (x) => {
+    const u = (x - left) / span;
+    return Math.round(top + dip * 4 * u * (1 - u));
+  };
+  for (let x = left; x <= right; x += 1) graphics.rect(x, yAt(x), 1, 1).fill({ color: 0x3a2414 });
+  // 양 끝 못
+  for (const x of [left, right]) graphics.rect(x - 1, yAt(x) - 1, 3, 3).fill({ color: 0x2a1712 }).rect(x, yAt(x) - 1, 1, 1).fill({ color: 0xc9a46a });
+  if (colors?.length) {
+    let index = 0;
+    for (let x = left + 6; x <= right - 5; x += 10) {
+      const yy = yAt(x);
+      const color = colors[index % colors.length];
+      graphics.poly([x - 5, yy, x + 5, yy, x, yy + 12]).fill({ color: 0x2a1712 });
+      graphics.poly([x - 4, yy + 1, x + 4, yy + 1, x, yy + 10]).fill({ color });
+      graphics.rect(x - 3, yy + 1, 3, 1).fill({ color: 0xffffff, alpha: 0.4 });
+      graphics.rect(x, yy + 7, 1, 2).fill({ color: 0x000000, alpha: 0.18 });
+      index += 1;
+    }
+  }
+  if (bulbs) {
+    for (let x = left + 5; x <= right - 4; x += 9) {
+      const yy = yAt(x);
+      graphics.circle(x, yy + 4, 5).fill({ color: 0xffc860, alpha: 0.18 });
+      graphics.rect(x - 1, yy + 1, 3, 1).fill({ color: 0x2a1712 });
+      graphics.rect(x - 2, yy + 2, 5, 4).fill({ color: 0xffd98a });
+      graphics.rect(x - 1, yy + 6, 3, 1).fill({ color: 0xffc860 });
+      graphics.rect(x - 1, yy + 3, 1, 1).fill({ color: 0xfffbe8 });
+    }
+  }
+  return graphics;
+}
+
+/** r12-growth: 벽난로 굴뚝에 거는 명성 현판(나무 방패에 금테·금별, Graphics). x는 타일 가운데, y는 위 끝. */
+function drawRenownPlaque({ x, y }) {
+  const cx = Math.round(x * TILE_SIZE);
+  const top = Math.round(y * TILE_SIZE);
+  const graphics = new PIXI.Graphics();
+  graphics.label = "renown-plaque";
+  graphics.poly([cx - 9, top, cx + 9, top, cx + 9, top + 10, cx, top + 16, cx - 9, top + 10]).fill({ color: 0x2a1712 });
+  graphics.poly([cx - 8, top + 1, cx + 8, top + 1, cx + 8, top + 9, cx, top + 15, cx - 8, top + 9]).fill({ color: 0xe2b448 });
+  graphics.poly([cx - 6, top + 3, cx + 6, top + 3, cx + 6, top + 8, cx, top + 12, cx - 6, top + 8]).fill({ color: 0x7a3a22 });
+  graphics.poly(starPoints(cx, top + 7, 4.2, 1.8)).fill({ color: 0xffe07a });
+  graphics.rect(cx - 1, top + 5, 1, 1).fill({ color: 0xffffff });
+  return graphics;
 }
 
 /** 타일 좌표 → 0~1 결정적 값. 바닥 변형을 고를 때만 쓴다(표시 전용, 게임 판정과 무관). */
@@ -253,6 +328,10 @@ export class PixiWorldRenderer {
     this._growthKnown = null;
     this._growthReveals = [];
     this._growthPending = [];
+    this._growthNames = null;
+    this._revealLabels = [];
+    this._revealLooks = [];
+    this._look = { x: 0, y: 0, weight: 0 };
     this._sparkles = [];
     this._viewport = Object.freeze({ width: LOGICAL_SIZE, height: LOGICAL_SIZE });
     this._resolution = 1;
@@ -938,6 +1017,7 @@ export class PixiWorldRenderer {
         continue;
       }
       this._buildRug(texture, x, y, rug.width * TILE_SIZE, rug.height * TILE_SIZE, rug.tint);
+      if (rug.id) this._hideableProps.set(rug.id, this._propSprites.at(-1));
     }
     for (const seat of mapDefinition.navigation?.seatPoints ?? []) {
       const art = seatArtFor(TABLE_DRESSING[seat.tableId], seat.seatId);
@@ -975,6 +1055,49 @@ export class PixiWorldRenderer {
     for (const item of DECOR.solid ?? []) this._placeSolid(item);
     this._placeCat(DECOR.cat);
     for (const light of DECOR.lights) this._addLight(light);
+    this._buildShabby();
+  }
+
+  /**
+   * r12-growth: 평판이 낮은 첫 며칠의 허름함 — 벽 모서리 거미줄과 벽 밑 먼지 뭉치(Graphics, 표시 전용).
+   * 평판 1단계(renown.1)가 "shabby"를 감춘다(_placeGrowth의 hides).
+   */
+  _buildShabby() {
+    const graphics = new PIXI.Graphics();
+    graphics.label = "shabby";
+    const web = 0xd8d2c8;
+    for (const corner of SHABBY.cobwebs) {
+      const sign = corner.flip ? -1 : 1;
+      const px = (dx, dy, w = 1, h = 1, alpha = 0.55) => graphics.rect(corner.x + (sign > 0 ? dx : -dx - w), corner.y + dy, w, h).fill({ color: web, alpha });
+      // 모서리에서 퍼지는 실 세 가닥과, 그 사이를 잇는 둥근 고리 두 줄.
+      for (let i = 0; i < 15; i += 1) {
+        px(i, i, 1, 1, 0.6);
+        if (i < 13) px(i, 0, 1, 1, 0.45);
+        if (i < 13) px(0, i, 1, 1, 0.45);
+        if (i < 10) px(Math.round(i * 1.6), Math.round(i * 0.6), 1, 1, 0.5);
+        if (i < 10) px(Math.round(i * 0.6), Math.round(i * 1.6), 1, 1, 0.5);
+      }
+      for (const radius of [6, 11]) {
+        for (let a = 0; a <= 12; a += 1) {
+          const angle = (a / 12) * (Math.PI / 2);
+          const sag = Math.sin(angle * 4) * 0.8;
+          px(Math.round(Math.cos(angle) * (radius - sag)), Math.round(Math.sin(angle) * (radius - sag)), 1, 1, 0.42);
+        }
+      }
+      // 거미줄 끝에 매달린 실 한 가닥.
+      for (let i = 0; i < 7; i += 1) px(9, 9 + i, 1, 1, 0.35);
+    }
+    for (const spot of SHABBY.dust) {
+      const x = Math.round(spot.x * TILE_SIZE);
+      const y = Math.round(spot.y * TILE_SIZE);
+      graphics.ellipse(x, y, 5, 2.5).fill({ color: 0x8c8070, alpha: 0.42 });
+      graphics.ellipse(x - 2, y - 1, 3, 2).fill({ color: 0xb4a894, alpha: 0.5 });
+      graphics.rect(x + 2, y - 2, 1, 1).fill({ color: 0xd8cfc0, alpha: 0.6 });
+      graphics.rect(x - 5, y, 1, 1).fill({ color: 0xd8cfc0, alpha: 0.5 });
+    }
+    this._containers.tileBelow.addChild(graphics);
+    this._propSprites.push(graphics);
+    this._hideableProps.set("shabby", graphics);
   }
 
   /**
@@ -1488,8 +1611,10 @@ export class PixiWorldRenderer {
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null, playerPose);
     this._motionFx.end();
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
-    if (snapshot.growth) this._syncGrowth(snapshot.growth, { panelOpen: Boolean(snapshot.panelOpen) });
+    if (snapshot.growth) this._syncGrowth(snapshot.growth, { panelOpen: Boolean(snapshot.panelOpen), names: snapshot.growthNames ?? null, quiet: Boolean(snapshot.growthQuiet) });
     this._updateGrowthReveals();
+    this._updateRevealLabels();
+    this._updateRevealLook();
     this._sortEntitiesByFootY();
     this._syncDaylight(snapshot.daylight);
     this._flickerLights();
@@ -2792,9 +2917,12 @@ export class PixiWorldRenderer {
    * 산 시설·장식 목록(정렬된 ID)을 방에 맞춘다. 목록이 바뀔 때만 다시 놓는다. 처음 맞출 때(불러오기)는
    * 조용히 놓고, 그 뒤 새로 생긴 것은 창이 닫혀 있을 때 반짝이며 튀어나온다.
    */
-  _syncGrowth(ids, { panelOpen = false } = {}) {
+  _syncGrowth(ids, { panelOpen = false, names = null, quiet = false } = {}) {
+    if (names) this._growthNames = names;
     const key = ids.join("|");
     if (key !== this._growthKey) {
+      // quiet(스토어 쇼케이스의 미리 보기): 새로 생긴 것도 연출 없이 조용히 놓는다.
+      if (quiet) this._growthKnown = null;
       // 창이 열린 채 여러 개를 사도, 아직 안 보여 준 것은 모두 창을 닫을 때 나타난다.
       const waiting = new Set(this._growthPending.map((pending) => pending.id));
       const fresh = this._growthKnown ? ids.filter((id) => !this._growthKnown.has(id) || waiting.has(id)) : [];
@@ -2819,9 +2947,37 @@ export class PixiWorldRenderer {
       }
     }
     if (!panelOpen && this._growthPending.length > 0) {
-      for (const pending of this._growthPending) this._startReveal(pending);
+      // 한꺼번에 들어온 것은 차례로 하나씩 나타난다(r12).
+      this._growthPending.forEach((pending, index) => this._startReveal(pending, this._calm ? 0 : index * REVEAL_STAGGER_TICKS));
       this._growthPending = [];
     }
+  }
+
+  /**
+   * r12-growth: 새로 들어온 것을 바라보는 카메라 초점(월드 px)과 세기(0~1). hub가 카메라를 그쪽으로 잠깐
+   * 끌어당긴다. 나타남 연출이 없으면 세기 0. 표시 전용(게임 상태와 무관).
+   */
+  revealCameraFocus() {
+    return this._look.weight > 0.002 ? { x: this._look.x, y: this._look.y, weight: this._look.weight } : null;
+  }
+
+  _updateRevealLook() {
+    const tick = this._renderTick;
+    this._revealLooks = this._revealLooks.filter((look) => tick < look.born + REVEAL_LOOK_TICKS);
+    const active = [...this._revealLooks].reverse().find((look) => tick >= look.born);
+    const pending = this._revealLooks.some((look) => tick < look.born);
+    const look = this._look;
+    const target = active ? 1 : pending && look.weight > 0 ? 1 : 0;
+    if (active) {
+      if (look.weight <= 0.002) {
+        look.x = active.x;
+        look.y = active.y;
+      }
+      look.x += (active.x - look.x) * 0.12;
+      look.y += (active.y - look.y) * 0.12;
+    }
+    look.weight += (target - look.weight) * (target > look.weight ? 0.09 : 0.06);
+    if (look.weight < 0.002) look.weight = 0;
   }
 
   _clearGrowth() {
@@ -2839,7 +2995,13 @@ export class PixiWorldRenderer {
       if (texture && !seat.sprite.destroyed) seat.sprite.texture = texture;
       if (seat.seatKey && !seat.sprite.destroyed) this._setSeatTop(seat.seatKey, seat.sprite, seat.art);
     }
-    for (const reveal of this._growthReveals) for (const sprite of reveal.sprites) if (!sprite.destroyed) sprite.visible = true;
+    for (const reveal of this._growthReveals) {
+      for (const sprite of reveal.sprites) {
+        if (sprite.destroyed) continue;
+        sprite.visible = true;
+        sprite.alpha = 1;
+      }
+    }
     this._growthReveals = [];
     this._growthPending = [];
   }
@@ -2879,9 +3041,10 @@ export class PixiWorldRenderer {
       this._buildRug(texture, rug.x * TILE_SIZE, rug.y * TILE_SIZE, rug.width * TILE_SIZE, rug.height * TILE_SIZE);
       // _buildRug은 기본 소품 목록에 넣는다. 성장 목록으로 옮겨 따로 치운다.
       const built = this._propSprites.splice(before);
+      // 바꿔 까는 깔개(hides)는 걷어 낸 깔개 자리에, 새 깔개는 맨 아래에 둔다(의자도 같은 층에 있다).
+      const replaced = (spec.hides ?? []).map((id) => this._hideableProps.get(id)).find((entry) => entry?.parent === this._containers.tileBelow);
       for (const entry of built) {
-        // 의자보다 아래에 깔려야 한다(의자도 같은 층에 있다).
-        this._containers.tileBelow.setChildIndex(entry, 0);
+        this._containers.tileBelow.setChildIndex(entry, replaced ? this._containers.tileBelow.getChildIndex(replaced) : 0);
         this._growthSprites.push(entry);
         placed.push(entry);
       }
@@ -2893,6 +3056,31 @@ export class PixiWorldRenderer {
     for (const item of spec.overlays ?? []) sprite(item.art, this._containers.above, item.x, item.y, 0.5, 1);
     for (const item of spec.solid ?? []) {
       sprite(item.art, this._containers.entity, item.x * TILE_SIZE, item.footY * TILE_SIZE, 0.5, 1, { flipX: item.flipX });
+    }
+    // r12-growth: 탁자 위 소품(꽃병 등), 벽을 가로지르는 깃발·전구 줄, 굴뚝의 금별 현판.
+    for (const extra of spec.items ?? []) {
+      const center = this._tableCenters?.get(extra.table);
+      if (!center) continue;
+      const item = this._addTableItem(extra.item, center.x + extra.dx, center.y + extra.dy, this._containers.above);
+      if (!item) continue;
+      // _addTableItem은 기본 소품 목록에 넣는다. 성장 목록으로 옮겨 따로 치운다.
+      this._propSprites = this._propSprites.filter((entry) => entry !== item);
+      this._addUnderLights(this._containers.above, item);
+      this._growthSprites.push(item);
+      placed.push(item);
+    }
+    for (const garland of spec.garlands ?? []) {
+      const graphics = drawGarland(garland);
+      this._addUnderLights(this._containers.tileBelow, graphics);
+      this._growthSprites.push(graphics);
+      placed.push(graphics);
+    }
+    for (const plaque of spec.plaques ?? []) {
+      const graphics = drawRenownPlaque(plaque);
+      graphics._sortY = 2 * TILE_SIZE + 0.5;
+      this._containers.entity.addChild(graphics);
+      this._growthSprites.push(graphics);
+      placed.push(graphics);
     }
     for (const id of spec.hides ?? []) {
       const hidden = this._hideableProps.get(id);
@@ -2916,9 +3104,12 @@ export class PixiWorldRenderer {
     return placed;
   }
 
-  /** 새로 들여놓은 것: 그림은 튀어 오르며 나타나고, 그 자리에 반짝이가 퍼진다. */
-  _startReveal({ sprites, focus }) {
-    const born = this._renderTick;
+  /**
+   * 새로 들여놓은 것: 그림은 튀어 오르며 나타나고, 그 자리에 반짝이가 퍼진다. r12: 바닥에 놓인 것은
+   * 먼지가 폴싹 일고, 이름표가 떠오르며, 카메라가 잠깐 그쪽을 본다. delay만큼 늦게 시작한다(차례로 나타남).
+   */
+  _startReveal({ id, sprites, focus }, delay = 0) {
+    const born = this._renderTick + delay;
     const reveal = { born, sprites: sprites.map((sprite) => ({ sprite, baseX: sprite.scale.x, baseY: sprite.scale.y })) };
     for (const entry of reveal.sprites) {
       entry.sprite.visible = true;
@@ -2928,8 +3119,93 @@ export class PixiWorldRenderer {
     if (!focus) return;
     const foci = Array.isArray(focus) ? focus : [focus];
     // 앉은 손님들이 새 장식 쪽을 돌아본다(_applySeatedHabit).
-    this._admire = { born, points: foci.map((point) => ({ x: point.x * TILE_SIZE, y: point.y * TILE_SIZE })) };
+    if (!this._admire || delay === 0) this._admire = { born, points: foci.map((point) => ({ x: point.x * TILE_SIZE, y: point.y * TILE_SIZE })) };
     for (const point of foci) this._burstSparkles(point, born, Math.max(6, Math.round(REVEAL_SPARKLE_COUNT / foci.length)));
+    // 바닥에 세운 것은 발밑에서 먼지가 폴싹 인다.
+    for (const entry of reveal.entries) {
+      if (entry.sprite.anchor?.y !== 1 || entry.sprite.destroyed) continue;
+      this._burstPuff(entry.sprite.x, entry.sprite.y, born + 4);
+    }
+    const name = id ? this._growthNames?.[id] : null;
+    const first = foci[0];
+    if (name) this._showRevealLabel(name, String(id).startsWith("renown."), first, born);
+    if (!this._calm) {
+      // 카메라는 여러 자리의 가운데를 본다.
+      const cx = foci.reduce((sum, point) => sum + point.x, 0) / foci.length;
+      const cy = foci.reduce((sum, point) => sum + point.y, 0) / foci.length;
+      this._revealLooks.push({ born, x: cx * TILE_SIZE, y: cy * TILE_SIZE + TILE_SIZE * 2 });
+    }
+  }
+
+  /** r12-growth: 발밑에서 사방으로 퍼지며 옅어지는 먼지 몇 덩이(Graphics). */
+  _burstPuff(x, y, born) {
+    if (this._calm) return;
+    for (let index = 0; index < 7; index += 1) {
+      const puff = new PIXI.Graphics().circle(0, 0, 3).fill({ color: 0xe6d8bc }).circle(-1, -1, 1.6).fill({ color: 0xfff6e0 });
+      const side = index % 2 === 0 ? -1 : 1;
+      const vx = side * (0.5 + (index % 3) * 0.35);
+      puff.visible = false;
+      this._containers.vfx.addChild(puff);
+      this._sparkles.push({ sprite: puff, born, puff: true, x0: x + side * 4, y0: y - 2, vx, vy: -0.18 - (index % 2) * 0.12 });
+    }
+  }
+
+  /** r12-growth: 새로 들인 것의 이름표. 크림색 띠에 금별, 평판 단계는 붉은 띠. 떠오르다 사라진다. */
+  _showRevealLabel(text, renown, point, born) {
+    const container = new PIXI.Container();
+    container.label = "growth-reveal-label";
+    const background = new PIXI.Graphics();
+    const label = new PIXI.Text({
+      text,
+      style: { fontFamily: "Pixelify Sans, monospace", fontSize: 10, fill: renown ? 0xfff2d0 : 0x2a1712, fontWeight: "bold" },
+    });
+    label.anchor.set(0.5, 0.5);
+    label.x = 6;
+    const width = Math.ceil(label.width) + 22;
+    const height = 15;
+    const body = renown ? 0x8c2a1c : 0xfff1d2;
+    background.rect(-width / 2 - 1, -height / 2 - 1, width + 2, height + 2).fill({ color: 0x2a1712 });
+    background.rect(-width / 2, -height / 2, width, height).fill({ color: body });
+    background.rect(-width / 2, height / 2 - 2, width, 2).fill({ color: renown ? 0x5e1a10 : 0xe0c48e });
+    // 띠 양 끝의 접힌 꼬리
+    for (const side of [-1, 1]) {
+      const edge = side * (width / 2 + 1);
+      background.poly([edge, -height / 2 + 2, edge + side * 6, -height / 2 + 2, edge + side * 3, 0, edge + side * 6, height / 2 + 1, edge, height / 2 + 1])
+        .fill({ color: renown ? 0x5e1a10 : 0xc9a46a });
+    }
+    // 금별
+    const sx = -width / 2 + 8;
+    background.poly(starPoints(sx, 0, 5, 2.2)).fill({ color: 0x2a1712 });
+    background.poly(starPoints(sx, 0, 4, 1.7)).fill({ color: 0xffd25e });
+    container.addChild(background, label);
+    container.x = Math.round(point.x * TILE_SIZE);
+    container.y = Math.round(point.y * TILE_SIZE - 10);
+    container.visible = false;
+    this._containers.overlay.addChild(container);
+    this._revealLabels.push({ container, born, y0: container.y });
+  }
+
+  _updateRevealLabels() {
+    if (this._revealLabels.length === 0) return;
+    const alive = [];
+    for (const entry of this._revealLabels) {
+      const age = this._renderTick - entry.born;
+      if (age >= REVEAL_LABEL_TICKS || entry.container.destroyed) {
+        if (!entry.container.destroyed) entry.container.destroy({ children: true });
+        continue;
+      }
+      entry.container.visible = age >= 0;
+      const t = Math.max(0, age);
+      const rise = Math.min(1, t / 18);
+      entry.container.y = Math.round(entry.y0 - 10 * (1 - Math.pow(1 - rise, 3)) - (t > 120 ? (t - 120) * 0.15 : 0));
+      entry.container.alpha = t < 8 ? t / 8 : t > 130 ? Math.max(0, 1 - (t - 130) / 40) : 1;
+      const pop = t < 14 ? 0.7 + 0.3 * easeOutBack(t / 14) : 1;
+      entry.container.scale.set(pop);
+      // 겹치지 않게 맨 위로.
+      if (entry.container.parent && entry.container.parent.children.at(-1) !== entry.container) entry.container.parent.addChild(entry.container);
+      alive.push(entry);
+    }
+    this._revealLabels = alive;
   }
 
   /** 한 자리에서 금빛 고리와 작은 별이 퍼진다. */
@@ -2944,6 +3220,7 @@ export class PixiWorldRenderer {
       ring.y = cy;
       ring.tint = 0xffd27a;
       ring.blendMode = "add";
+      ring.visible = false;
       this._containers.vfx.addChild(ring);
       this._sparkles.push({ sprite: ring, born, ring: true });
     }
@@ -2957,6 +3234,7 @@ export class PixiWorldRenderer {
         .rect(-1, -1, 2, 2).fill(0xffffff);
       const angle = (index / count) * Math.PI * 2 + (index % 2) * 0.26;
       const speed = 1.5 + (index % 3) * 0.55;
+      star.visible = false;
       this._containers.vfx.addChild(star);
       this._sparkles.push({ sprite: star, born: born + (index % 4) * 3, x0: cx, y0: cy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * 0.7 - 0.6 });
     }
@@ -2994,11 +3272,23 @@ export class PixiWorldRenderer {
       const tick = Math.max(0, age);
       const fade = tick < REVEAL_SPARKLE_TICKS * 0.5 ? 1 : 1 - (tick - REVEAL_SPARKLE_TICKS * 0.5) / (REVEAL_SPARKLE_TICKS * 0.5);
       sparkle.sprite.visible = age >= 0;
-      if (sparkle.ring) {
+      if (sparkle.puff) {
+        // r12: 먼지는 옆으로 퍼지며 부풀고 조금 떠오르다 옅어진다.
+        const life = Math.min(1, tick / REVEAL_PUFF_TICKS);
+        if (life >= 1) {
+          sparkle.sprite.destroy();
+          continue;
+        }
+        const spread = 14 * (1 - Math.exp(-tick / 10));
+        sparkle.sprite.x = Math.round(sparkle.x0 + sparkle.vx * spread);
+        sparkle.sprite.y = Math.round(sparkle.y0 + sparkle.vy * tick);
+        sparkle.sprite.scale.set(0.8 + life * 1.1);
+        sparkle.sprite.alpha = 0.75 * (1 - life);
+      } else if (sparkle.ring) {
         const size = TILE_SIZE * (1.2 + tick * 0.06);
         sparkle.sprite.width = size;
         sparkle.sprite.height = size;
-        sparkle.sprite.alpha = 0.75 * fade;
+        sparkle.sprite.alpha = 0.5 * fade * Math.min(1, tick / 6);
       } else {
         // 처음엔 빠르게 퍼지고 곧 느려진다(끌림). 끝에 살짝 가라앉는다.
         const spread = 22 * (1 - Math.exp(-tick / 22));
@@ -3011,6 +3301,33 @@ export class PixiWorldRenderer {
       alive.push(sparkle);
     }
     this._sparkles = alive;
+  }
+
+  /**
+   * r12-growth: 방 전체를 한 장의 그림(PNG data URL)으로 뜬다. 판 결과 화면의 "이번 판의 식당"에 쓴다.
+   * 카메라를 잠시 (0,0)에 두고 화면 고정 층(가장자리 어둡게·안내 화살표)은 빼고 그린 뒤 그대로 돌려놓는다.
+   */
+  captureRoomImage() {
+    if (!this._ready || !this._app?.renderer?.extract || !this._worldSize) return null;
+    const names = ["tileGround", "tileBelow", "shadow", "entity", "above", "overlay", "vfx"];
+    const saved = names.map((name) => [name, this._containers[name].x, this._containers[name].y]);
+    const hud = this._containers.worldHud;
+    const hudVisible = hud?.visible ?? true;
+    try {
+      for (const name of names) this._containers[name].position.set(0, 0);
+      if (hud) hud.visible = false;
+      const canvas = this._app.renderer.extract.canvas({
+        target: this._app.stage,
+        frame: new PIXI.Rectangle(0, 0, this._worldSize.width, this._worldSize.height),
+        resolution: 1,
+      });
+      return typeof canvas?.toDataURL === "function" ? canvas.toDataURL("image/png") : null;
+    } catch {
+      return null;
+    } finally {
+      for (const [name, x, y] of saved) this._containers[name].position.set(x, y);
+      if (hud) hud.visible = hudVisible;
+    }
   }
 
   /** design 11.1 §3.7 — map 교체·campaign restart·bootstrap failure·페이지 종료에서 호출한다. */
@@ -3026,6 +3343,9 @@ export class PixiWorldRenderer {
     this._clearGrowth();
     for (const sparkle of this._sparkles) if (!sparkle.sprite.destroyed) sparkle.sprite.destroy();
     this._sparkles = [];
+    for (const entry of this._revealLabels) if (!entry.container.destroyed) entry.container.destroy({ children: true });
+    this._revealLabels = [];
+    this._revealLooks = [];
     this._growthKnown = null;
     this._carriedDishSprite?.destroy();
     this._carriedDishSprite = null;
