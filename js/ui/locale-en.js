@@ -96,7 +96,6 @@ export const EN_STRINGS = Object.freeze({
   "품절": "Sold out",
   "시간 초과": "Waited too long",
   "곧 퇴장": "Leaving",
-  "Day {0}/{1} · 도전 {2}": "Day {0}/{1} · Level {2}",
   "현금 {0}G": "Cash {0}G",
   "부채 {0}G": "Debt {0}G",
   "평판 {0}/100": "Reputation {0}/100",
@@ -540,7 +539,7 @@ export const EN_STRINGS = Object.freeze({
   "소금물 통": "Brine Barrel",
   "짠 재료(소금 수정·서리 멧돼지 고기)가 든 요리 품질 +10, 그 재료 시장값 -15%.": "Dishes with a salty ingredient (salt crystal, frost boar meat): quality +10; those ingredients cost 15% less.",
   "짠 요리": "Salty dishes",
-  "짠 재료": "Salty ingredients",
+  "짠 재료": "Salty stock", // r13-ui: "Salty ingredients: Ingredients -15%" wrapped on the treasure card
   "발효 항아리": "Ferment Jar",
   "신맛·쓴맛 재료(산성 열매·해독초)가 든 요리 값 +3%, 질린 뒤에도 값 +10%p.": "Dishes with a sour or bitter ingredient (sour berry, antidote herb) sell for +3%, and +10%p more once repeated.",
   "신맛·쓴맛 요리": "Sour & bitter dishes",
@@ -804,7 +803,7 @@ export const EN_STRINGS = Object.freeze({
   "이 길로 간다": "Go this way",
   "한 번 더 누르면 이 칸을 고를 수 있어요.": "Press once more to pick this spot.",
   "오늘은 갈 수 없는 칸이에요.": "You can't go here today.",
-  "테두리 색 = 위험(초록 안전 → 빨강 매우 위험) · ✦ = 보상 · 숫자 = 그 칸에서 켜지는 내 카드 · 칸에 올리면 그 칸까지 갈 길이 빛나요": "Ring colour = risk (green safe → red very risky) · ✦ = reward · number = your cards that switch on there · hover a stop to light the road to it",
+  "테두리 색 = 위험(초록 안전 → 빨강 매우 위험) · ✦ = 보상 · 숫자 = 그 칸에서 켜지는 내 카드 · 칸에 올리면 갈 길이 빛나고, 누르면 고정돼요": "Ring colour = risk (green safe → red very risky) · ✦ = reward · number = your cards that switch on there · hover a stop to light the road, click to pin it",
   "오늘의 길: {0} — {1}": "Today's road: {0} — {1}",
   "재고 {0} · 개당 {1}G (원래 {2}G)": "Stock {0} · {1}G each (was {2}G)",
   "개업": "Opening day",
@@ -852,7 +851,6 @@ export const EN_STRINGS = Object.freeze({
   "시장가 -{0}%": "Market -{0}%",
   "총 {0}G": "{0}G total",
   "선금 {0}G": "{0}G deposit",
-  "Day {0} 도착": "Arrives day {0}",
   "수락한 의뢰": "Accepted",
   "시장 구매 한도 +{0}": "Market limit +{0}",
   "평판 {0}/{1}": "Reputation {0}/{1}",
@@ -1055,7 +1053,6 @@ export const EN_STRINGS = Object.freeze({
   "이번 판에는 아무것도 들이지 않았어요": "Nothing added this run",
   // ── r12-growth end ──
   // ── r12-content: seasons, next-day follow-ups, market-day deal ──
-  "이번 철: {0} — {1}": "This season: {0} — {1}",
   "이번 철: {0}": "This season: {0}",
   "이번 철 재료": "In season",
   "장날 특가": "Market-day deal",
@@ -1102,4 +1099,16 @@ export const EN_STRINGS = Object.freeze({
   "서리 멧돼지 사냥철": "Frost Boar Hunt",
   "서리 멧돼지 고기 값 -30%, 그 밖의 재료값 +4%.": "Frost boar meat -30%, other ingredients +4%.",
   // ── r12-content end ──
+  // ── r13-ui: HUD 날짜, 결산표 날짜 줄, 길 고정, 빨리 감기, 쪽지 ──
+  "{0}/{1}일차": "Day {0}/{1}",
+  "{0}/{1}일차 · 도전 {2}": "Day {0}/{1} · Level {2}",
+  "일차": "Day",
+  "{0}일차 도착": "Arrives day {0}",
+  "고정한 길": "Pinned road",
+  "고정한 길 — 닫아도 남아요": "Pinned — stays after you close the map",
+  "누르면 이 칸까지 갈 길을 고정해요": "Click to pin the road to this stop",
+  "고정 풀기": "Unpin",
+  "+{0}건 더": "+{0} more",
+  "이번 철 · {0}": "This season · {0}",
+  // ── r13-ui end ──
 });

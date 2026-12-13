@@ -210,13 +210,38 @@ function updateOrderTickets(root, snapshot, guestCatalog) {
     if (nameEl.textContent !== ticket.name) nameEl.textContent = ticket.name;
     if (detailEl.textContent !== ticket.detail) detailEl.textContent = ticket.detail;
     if (statusEl.textContent !== ticket.status) statusEl.textContent = ticket.status;
+    // r13-ui: 낮은 창에서는 쪽지 글이 한 줄로 잘리므로 전체 문장을 툴팁으로 남긴다.
+    const fullText = `${ticket.name} — ${ticket.detail}`;
+    if (item.title !== fullText) item.title = fullText;
     item.classList.toggle("hud-order-failure", ticket.className === "hud-order-failure");
     if (item !== cursor) list.insertBefore(item, cursor);
     else cursor = cursor.nextElementSibling;
   }
   for (const stale of existing.values()) stale.remove();
   list.dataset.ticketsReady = "true";
+  // ── r13-ui: 쪽지는 처음 몇 장만 펼치고 나머지는 "+N건 더" 한 줄로 접는다. 쪽지가 패널을 다 차지하면
+  // 장부와 "오늘 적용 중"이 화면 밖으로 밀렸다(1366x768에서는 쪽지 네 장이면 끝). 실패 반응 쪽지는 늘 보인다. ──
+  const folded = [];
+  let shown = 0;
+  for (const item of list.children) {
+    const fold = !item.classList.contains("hud-order-failure") && shown >= ORDER_TICKETS_SHOWN && wanted.length > ORDER_TICKETS_SHOWN + 1;
+    if (!fold) shown += 1;
+    item.classList.toggle("is-folded", fold);
+    if (fold) folded.push(item.title);
+  }
+  const moreText = folded.length > 0 ? t("+{0}건 더", folded.length) : "";
+  if ((list.dataset.more ?? "") !== moreText) {
+    if (moreText) list.dataset.more = moreText;
+    else delete list.dataset.more;
+  }
+  const moreTitle = folded.join("\n");
+  if ((list.title ?? "") !== moreTitle) list.title = moreTitle;
+  // ── r13-ui end ──
 }
+
+const ORDER_TICKETS_SHOWN = 4; // r13-ui
+/** r13-ui: 문서마다 날이 넘어가기 전 마지막 HUD 스냅샷(결산 창이 열린 동안 HUD가 그날을 보여 주게). */
+const lastSnapshotOfDay = new WeakMap();
 
 // 현금·부채·평판이 바뀌면 숫자를 굴려 올리고 좋아졌는지 나빠졌는지 색으로 튀게 한다(규칙은 건드리지
 // 않는 연출, juice.js). 판매 동전이 날아오는 중이면 닿을 때까지 예전 값을 보여 준다.
@@ -241,7 +266,22 @@ export function updateCampaignHud(root, {
   const debtEl = root.querySelector("#hud-debt");
   const reputationEl = root.querySelector("#hud-reputation");
   const pauseButton = root.querySelector("#btn-pause");
-  if (dayEl) dayEl.textContent = challengeLevel > 0 ? t("Day {0}/{1} · 도전 {2}", day, totalDays, challengeLevel) : `Day ${day}/${totalDays}`;
+  // ── r13-ui: 결산 창이 열려 있는 동안은 아직 다음 날이 아니다. 결산하는 날과 "정산" 단계를 보여 주고,
+  // 한국어에서도 "Day"가 영어로 남지 않게 "{0}/{1}일차"로 쓴다. ──
+  // 장부·주문·"오늘 적용 중"은 날이 넘어가기 직전의 상태(그날 마지막으로 본 스냅샷)로 붙잡아 둔다.
+  const settlingDay = Number(root.documentElement?.dataset?.settlingDay ?? 0);
+  if (snapshot && Number.isSafeInteger(settlingDay) && settlingDay > 0 && settlingDay < day) {
+    day = settlingDay;
+    const held = lastSnapshotOfDay.get(root);
+    const base = held?.campaign?.day === settlingDay ? held : snapshot;
+    snapshot = { ...base, runtimePhase: "SETTLEMENT", campaign: { ...base.campaign, day: settlingDay } };
+    serviceFlow = null;
+    fastForward = false;
+  } else if (snapshot && root && typeof root === "object") {
+    lastSnapshotOfDay.set(root, snapshot);
+  }
+  if (dayEl) dayEl.textContent = challengeLevel > 0 ? t("{0}/{1}일차 · 도전 {2}", day, totalDays, challengeLevel) : t("{0}/{1}일차", day, totalDays);
+  // ── r13-ui end ──
   setStatCounter(cashEl, cashG, (value) => t("현금 {0}G", value));
   setStatCounter(debtEl, debtG, (value) => t("부채 {0}G", value), { better: debtBetter });
   setStatCounter(reputationEl, reputation, (value) => t("평판 {0}/100", value));
@@ -266,7 +306,8 @@ export function updateCampaignHud(root, {
   ).length;
   const phaseEl = root.querySelector("#hud-phase");
   if (phaseEl) {
-    phaseEl.textContent = phaseBadgeText(phase, serviceClock);
+    // r13-ui: 빨리 감는 동안은 영업 배지 앞에 "▶▶"를 붙인다(정지 화면에서도 읽힌다).
+    phaseEl.textContent = `${fastForward && phase === "SERVICE" ? "▶▶ " : ""}${phaseBadgeText(phase, serviceClock)}`;
     phaseEl.dataset.phase = phase;
     phaseEl.dataset.rush = serviceClock && isRushTime(serviceClock.durationMs - serviceClock.remainingMs,
       serviceClock.durationMs) ? "true" : "false";
@@ -323,8 +364,15 @@ function updateStageFastBadge(root, fastForward) {
     }
     const scale = root.createElement("b");
     scale.textContent = `×${FAST_FORWARD_TIME_SCALE}`;
-    badge.append(arrows, scale);
-    frame.append(badge);
+    // r13-ui: 느린 렌더러에서는 세상이 빨라지는 게 잘 안 보인다. 글자 이름표와 틀 위쪽의 흐르는 띠를 더한다.
+    const label = root.createElement("span");
+    label.className = "stage-fast-label";
+    label.textContent = t("빨리 감기");
+    badge.append(arrows, label, scale);
+    const stripe = root.createElement("div");
+    stripe.className = "stage-fast-stripe";
+    stripe.setAttribute("aria-hidden", "true");
+    frame.append(stripe, badge);
   }
   if (badge && fastForward) restartClass(badge, "is-on");
   else badge?.classList.remove("is-on");
@@ -635,7 +683,14 @@ export function updateRunPresentation(root, snapshot) {
   const today = snapshot.campaign?.day ?? null;
   // ── r12: 이번 철(판 내내)과 어제 갈림길의 뒤끝(오늘 하루) ──
   const season = safeRunSeason(snapshot.extensions);
-  if (season) notes.push({ icon: seasonIconPath(season), text: t("이번 철: {0} — {1}", t(season.displayName), t(season.description)) });
+  // r13-ui: 철 설명은 한 문장(세 줄짜리 글 벽)이었다. 이름 한 줄 + 효과를 "·"로 끊은 작은 줄로 나눈다.
+  if (season) {
+    notes.push({
+      icon: seasonIconPath(season),
+      text: t("이번 철 · {0}", t(season.displayName)),
+      detail: t(season.description).replace(/[.。]\s*$/, "").split(/,\s*(?![^()]*\))/).join(" · "),
+    });
+  }
   for (const followUp of safeFollowUps(snapshot.extensions, today)) {
     if (!followUp.incident) continue;
     notes.push({
@@ -656,6 +711,12 @@ export function updateRunPresentation(root, snapshot) {
     if (note.icon) li.append(iconImage(root, note.icon, { className: "operations-run-icon" }));
     const text = root.createElement("span");
     text.textContent = note.text;
+    if (note.detail) { // r13-ui
+      text.className = "operations-run-note-body";
+      text.textContent = "";
+      text.append(Object.assign(root.createElement("b"), { textContent: note.text }),
+        Object.assign(root.createElement("small"), { textContent: note.detail }));
+    }
     li.append(text);
     notesEl.append(li);
   }
@@ -760,7 +821,7 @@ export class SettlementOverlay {
       rows.push({ dt, dd, text, net: field === "netCashChangeG" });
     }
     const dt = this.root.createElement("dt");
-    dt.textContent = "Day";
+    dt.textContent = t("일차"); // r13-ui: 한국어 결산표에 "Day"가 영어로 남아 있었다.
     const dd = this.root.createElement("dd");
     dd.textContent = `${result.day}/${totalDays}`;
     this.body.prepend(dd);
@@ -768,6 +829,8 @@ export class SettlementOverlay {
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
+    // r13-ui: HUD는 결산 창이 닫힐 때까지 결산하는 날을 보여 준다(updateCampaignHud).
+    if (Number.isSafeInteger(result.day)) this.root.documentElement.dataset.settlingDay = String(result.day);
     this.isOpen = true;
     this.#publishModalContextChange(true);
     this.focusManager.activate({ initialFocus: this.closeButton });
@@ -862,6 +925,7 @@ export class SettlementOverlay {
     this._tally?.finish();
     this._tally = null;
     this.isOpen = false;
+    delete this.root.documentElement.dataset.settlingDay; // r13-ui
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
     this.root.documentElement.dataset.modalOpen = "closed";

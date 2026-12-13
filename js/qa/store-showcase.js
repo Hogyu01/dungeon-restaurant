@@ -1179,9 +1179,36 @@ async function showRogueliteScene({ root, app, scene }) {
     const projection = walkouts > 0 ? showcaseCatchUpProjection(snapshot) : showcaseRouteProjection(snapshot);
     // ?walkouts=N: 어제 손님 N명을 놓친 아침의 지도(동네 인심 안내, 표시 전용).
     const opened = app.routeMapOverlay.open(projection, { walkoutsYesterday: walkouts, owned: [...SHOWCASE_MAP_OWNED] });
+    // ── r13-ui: &pin=<day>: click (pin) the farthest-reaching stop that day before any hover, so the pinned road shows. ──
+    const pinDay = Number(searchParam(root, "pin") ?? 0);
+    let pinHovered = null;
+    if (opened && pinDay > (projection?.day ?? 0)) {
+      const starts = projection.reachableNodeIds ?? [];
+      const target = (projection.days[pinDay - 1]?.nodes ?? [])
+        .map((node) => ({ node, plan: planRoutePath(projection, starts, node.nodeId) }))
+        .filter((entry) => entry.plan)
+        .sort((a, b) => b.plan.length - a.plan.length || b.node.slot - a.node.slot)[0];
+      if (target) {
+        await wait(root, 200);
+        root.querySelector(`#route-map-board [data-node-id="${target.node.nodeId}"]`)?.click();
+        await wait(root, 200);
+        // Then hold the pointer on a stop off the pinned road, to show both roads at once.
+        const onPin = new Set(target.plan.map((node) => node.nodeId));
+        const other = projection.days.slice(projection.day).flatMap((entry) => entry.nodes)
+          .filter((node) => node.day >= projection.day + 3 && node.day < pinDay + 2 && !onPin.has(node.nodeId) &&
+            planRoutePath(projection, starts, node.nodeId))
+          .sort((a, b) => a.slot - b.slot || b.day - a.day)[0];
+        if (other) {
+          root.querySelector(`#route-map-board [data-node-id="${other.nodeId}"]`)?.focus({ preventScroll: true });
+          pinHovered = other.nodeId;
+          await wait(root, 200);
+        }
+      }
+    }
+    // ── r13-ui end ──
     // &hover=<day>: hold the pointer (keyboard focus) on a stop that day, so the planned road to it lights up.
     const hoverDay = Number(searchParam(root, "hover") ?? 0);
-    let hovered = null;
+    let hovered = pinHovered; // r13-ui
     if (opened && hoverDay > (projection?.day ?? 0)) {
       const starts = projection.reachableNodeIds ?? [];
       const candidates = (projection.days[hoverDay - 1]?.nodes ?? [])

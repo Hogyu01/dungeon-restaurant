@@ -62,6 +62,9 @@ export class RouteMapOverlay {
     this.mode = "view";
     this.projection = null;
     this.selectedNodeId = null;
+    // r13-ui: 눌러서 고정한 앞날 칸. 지도를 닫았다 열어도(다음 날에도) 그 칸까지 갈 길이 남는다.
+    this.pinnedNodeId = null;
+    this.pinnedRouteKey = null;
     this.focusManager = new FocusManager({
       root,
       container: overlay,
@@ -95,11 +98,15 @@ export class RouteMapOverlay {
     }
     this.closeButton.classList.toggle("hidden", this.mode === "pick");
     this.overlay.dataset.mode = this.mode;
-    const firstChoice = this.mode === "pick" ? projection.reachableNodeIds[0] : projection.currentNodeId;
+    // r13-ui: 고정한 길이 아직 갈 수 있으면 고르기 창은 그 길의 오늘 칸에서 시작한다.
+    this.#refreshPin();
+    const pinnedStart = this.mode === "pick" && this.pinnedNodeId ? this.#planFor(this.pinnedNodeId)?.[0]?.nodeId : null;
+    const firstChoice = this.mode === "pick" ? pinnedStart ?? projection.reachableNodeIds[0] : projection.currentNodeId;
     this.selectedNodeId = firstChoice ?? null;
     this.#renderBoard();
     this.#renderDetail();
     this.#highlightPlan(this.selectedNodeId);
+    this.#highlightPin();
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
@@ -214,6 +221,7 @@ export class RouteMapOverlay {
           badge.textContent = good > 0 ? String(good) : "!";
           button.append(badge);
         }
+        if (node.nodeId === this.pinnedNodeId) button.append(this.#pinMarker());
         if (node.nodeId === currentNodeId) {
           const here = doc.createElement("span");
           here.className = "route-node-here";
@@ -274,6 +282,8 @@ export class RouteMapOverlay {
 
   #select(nodeId) {
     if (this.busy) return;
+    // r13-ui: 앞날 칸을 누르면 그 칸까지 갈 길을 고정한다(한 번 더 누르면 푼다). 오늘 칸은 예전처럼 고르기만.
+    if (this.#isPinnable(nodeId)) this.#setPin(this.pinnedNodeId === nodeId && this.selectedNodeId === nodeId ? null : nodeId);
     this.selectedNodeId = nodeId;
     this.previewNodeId = nodeId;
     for (const button of this.board.querySelectorAll(".route-node")) {
@@ -282,6 +292,85 @@ export class RouteMapOverlay {
     this.#renderDetail();
     this.#highlightPlan(nodeId);
   }
+
+  // ── r13-ui: 길 고정 ──────────────────────────────────────────────────────────────
+  /** 고정할 수 있는 칸: 오늘보다 뒤이고, 오늘 출발점에서 이어지는 칸(출발점 자신은 아니다). */
+  #isPinnable(nodeId) {
+    const node = this.#nodeById(nodeId);
+    if (!node || node.day <= (this.projection?.day ?? 1)) return false;
+    if (this.#startNodeIds().includes(nodeId)) return false;
+    return Boolean(this.#planFor(nodeId));
+  }
+
+  /** 다른 판이거나, 고정한 칸으로 가는 길이 끊겼거나, 그날이 지났으면 고정을 푼다. */
+  #refreshPin() {
+    const days = this.projection?.days ?? [];
+    const key = days.map((entry) => entry.nodes.map((node) => `${node.nodeId}:${node.type}`).join(",")).join("|");
+    if (this.pinnedRouteKey !== key) {
+      this.pinnedRouteKey = key;
+      this.pinnedNodeId = null;
+    }
+    if (this.pinnedNodeId && !this.#isPinnable(this.pinnedNodeId)) this.pinnedNodeId = null;
+  }
+
+  #setPin(nodeId) {
+    this.pinnedNodeId = nodeId;
+    for (const marker of this.board.querySelectorAll(".route-node-pin")) marker.remove();
+    if (nodeId) this.board.querySelector(`[data-node-id="${nodeId}"]`)?.append(this.#pinMarker());
+    this.#highlightPin();
+  }
+
+  #pinMarker() {
+    const marker = this.root.createElement("span");
+    marker.className = "route-node-pin";
+    marker.setAttribute("aria-hidden", "true");
+    return marker;
+  }
+
+  /** 고정한 길은 마우스를 다른 칸에 올려도 점선으로 남는다(미리 보는 길은 금빛 실선). */
+  #highlightPin() {
+    const plan = this.pinnedNodeId ? this.#planFor(this.pinnedNodeId) ?? [] : [];
+    const pinned = new Set(plan.map((node) => node.nodeId));
+    const edges = new Set();
+    for (let index = 1; index < plan.length; index += 1) edges.add(`${plan[index - 1].nodeId}>${plan[index].nodeId}`);
+    const from = this.mode === "pick" ? this.projection?.takenNodeIds?.at(-1) : this.projection?.currentNodeId;
+    if (from && plan[0] && plan[0].nodeId !== from) edges.add(`${from}>${plan[0].nodeId}`);
+    for (const button of this.board.querySelectorAll(".route-node")) {
+      button.classList.toggle("is-pinned", pinned.has(button.dataset.nodeId));
+      const label = button.getAttribute("aria-label")?.replace(` · ${t("고정한 길")}`, "") ?? "";
+      button.setAttribute("aria-label", button.dataset.nodeId === this.pinnedNodeId ? `${label} · ${t("고정한 길")}` : label);
+    }
+    for (const line of this.board.querySelectorAll(".route-line")) {
+      line.classList.toggle("is-pinned", edges.has(`${line.getAttribute("data-from")}>${line.getAttribute("data-to")}`));
+    }
+    this.board.dataset.pinned = plan.length > 0 ? "true" : "false";
+  }
+
+  /** 칸 설명 맨 위: 고정했는지, 누르면 고정된다는 안내. */
+  #renderPinRow(node) {
+    if (!this.#isPinnable(node.nodeId)) return;
+    const doc = this.root;
+    const isPinned = this.pinnedNodeId === node.nodeId;
+    const row = doc.createElement("div");
+    row.className = `route-detail-pin${isPinned ? " is-pinned" : ""}`;
+    row.append(Object.assign(doc.createElement("span"), {
+      className: "route-detail-pin-text",
+      textContent: isPinned ? t("고정한 길 — 닫아도 남아요") : t("누르면 이 칸까지 갈 길을 고정해요"),
+    }));
+    if (isPinned) {
+      const unpin = doc.createElement("button");
+      unpin.type = "button";
+      unpin.className = "btn-secondary route-detail-unpin";
+      unpin.textContent = t("고정 풀기");
+      unpin.addEventListener("click", () => {
+        this.#setPin(null);
+        this.#renderDetail();
+      });
+      row.append(unpin);
+    }
+    this.detail.append(row);
+  }
+  // ── r13-ui end ──
 
   /** 오늘 붙는 효과 칩, 이 칸에서 이어지는 다음 날 칸, 다음 보물 상자 날. 표시 전용. */
   #renderDetailExtras(node, type) {
@@ -501,6 +590,7 @@ export class RouteMapOverlay {
     );
     meters.append(risk, reward);
     this.detail.append(head, description, meters);
+    this.#renderPinRow(node); // r13-ui
     const pickable = this.mode === "pick" && this.projection.reachableNodeIds.includes(node.nodeId);
     const showGo = pickable && node.nodeId === this.selectedNodeId;
     // 고르기 안내는 칸 설명 바로 아래(작은 화면에서도 스크롤 없이 보인다). "이 길로 간다"는 맨 아래에 붙는다.
@@ -555,7 +645,7 @@ export class RouteMapOverlay {
     }
     const key = doc.createElement("li");
     key.className = "route-legend-key";
-    key.textContent = t("테두리 색 = 위험(초록 안전 → 빨강 매우 위험) · ✦ = 보상 · 숫자 = 그 칸에서 켜지는 내 카드 · 칸에 올리면 그 칸까지 갈 길이 빛나요");
+    key.textContent = t("테두리 색 = 위험(초록 안전 → 빨강 매우 위험) · ✦ = 보상 · 숫자 = 그 칸에서 켜지는 내 카드 · 칸에 올리면 갈 길이 빛나고, 누르면 고정돼요");
     this.legend.append(key);
   }
 
