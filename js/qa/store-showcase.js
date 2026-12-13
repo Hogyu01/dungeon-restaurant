@@ -492,7 +492,8 @@ async function setUpScene({ root, app, scene }) {
     const renderer = app.hub.scene?._renderer ?? app.hub.scene;
     // The capture renderer draws only a few frames a second, so a natural habit cycle rarely lands in the shot:
     // hold the special guests' habits at their clearest moment (&habits=show holds every seated guest's).
-    if (renderer) renderer.qaShowHabits = habits === "show" ? "all" : "kinds";
+    // r12-chars: &habits=eat holds every seated guest mid-bite (spoon to mouth, chewing) to check the eating gesture.
+    if (renderer) renderer.qaShowHabits = habits === "show" ? "all" : habits === "eat" ? "eat" : "kinds";
     if (searchParam(root, "cookAt") === "regular") standByRegular(app);
     livelyRoom = { ...(await holdLivelyRoom(root, app)), afterFillMs, afterOrdersMs };
   }

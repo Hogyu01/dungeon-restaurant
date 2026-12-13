@@ -1,20 +1,21 @@
 import * as PIXI from "../libs/pixijs/pixi.min.js";
 import { AssetLoader } from "../infrastructure/asset-loader.js";
 import { PixiResourceOwner } from "./pixi-resource-owner.js";
-import { WALK_FRAME_CADENCE_MS, resolveDirectionRow, resolveSpriteFrameRect } from "./sprite-animator.js";
+import { resolveDirectionRow } from "./sprite-animator.js";
 import { RECIPE_TEXTURE_PATH, resolveCarriedDishTexturePath } from "./carried-overlay.js";
 import { GUEST_BADGE_PIXEL, GUEST_BADGE_SIZE, guestBadgeFor, guestTintFor } from "./guest-badges.js";
 import { StationFx } from "./station-fx.js";
 import { RoomAmbience } from "./ambience.js";
 import { DAYLIGHT, sampleDaylight } from "./daylight.js";
 import {
-  CharacterMotionFx, LOOK_AROUND_TICKS, PLAYER_STRIDE_PX, WALK_FRAMES, WAVE_TICKS,
+  CharacterMotionFx, GUEST_STRIDE_PX, LOOK_AROUND_TICKS, OUTLINE_ALPHA, OUTLINE_OFFSETS, PLAYER_STRIDE_PX,
+  SEAT_TOP_TEXEL, SIT_HIP_TEXEL, SIT_HIP_TEXEL_BY_ARCHETYPE, SIT_TICKS, SPRITE_FOOT_TEXEL, WALK_FRAMES, WAVE_TICKS,
   directionToward, directionVector, hopPose, impatience, kitchenGlanceDirection, lookAroundDirection,
-  settlePose, shakeOffset, turnSquash, walkStepPose,
+  seatedPosture, seatedSitPose, settlePose, shakeOffset, standUpPose, strideWalkIndex, turnSquash, walkStepPose,
 } from "./character-motion.js";
 import {
   GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, GuestPropsFx, HABIT_SHOWCASE_AGE, HABIT_TIMING, TOAST_CLINK_AGE,
-  catWelcomes, habitPhase, propSide, seatedHabitFor, sideGlance, sipRaise, toastRaise,
+  catWelcomes, eatBite, habitPhase, propSide, seatedHabitFor, sideGlance, sipRaise, toastRaise,
 } from "./guest-habits.js";
 import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_CLUTTER, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, SURFACE_TINT, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
@@ -212,6 +213,11 @@ export class PixiWorldRenderer {
     this._containers = {};
     this._textures = new Map();
     this._entitySprites = new Map();
+    // r12: 캐릭터(주인장·손님) 뒤에 까는 어두운 1px 윤곽. key → 같은 그림을 검게 칠한 스프라이트 넷.
+    this._outlineSprites = new Map();
+    // r12: 앉는 자리(타일 "x,y") → 의자 앉는 면 높이(px). 앉은 손님을 의자 높이에 맞춰 그린다.
+    this._seatTops = new Map();
+    this._guestViews = [];
     this._vfxSprites = new Map();
     this._coins = [];
     this._carriedDishSprite = null;
@@ -451,6 +457,7 @@ export class PixiWorldRenderer {
     this._zoneMarkerSprites = [];
     this._clearGrowth();
     this._seatSprites = [];
+    this._seatTops.clear();
     this._hideableProps = new Map();
     this._containers.tileGround.removeChildren();
     this._containers.above.removeChildren();
@@ -944,7 +951,9 @@ export class PixiWorldRenderer {
       chair.y = seat.tileY * TILE_SIZE + TILE_SIZE + (art === "stool" ? -2 : 2);
       this._containers.tileBelow.addChild(chair);
       this._propSprites.push(chair);
-      this._seatSprites.push({ sprite: chair, art });
+      const seatKey = `${seat.tileX},${seat.tileY}`;
+      this._seatSprites.push({ sprite: chair, art, seatKey });
+      this._setSeatTop(seatKey, chair, art);
     }
     const place = (container, art, x, y, anchorX, anchorY) => {
       const texture = this._textures.get(ART_PATH[art]);
@@ -1290,9 +1299,102 @@ export class PixiWorldRenderer {
   _removeEntitySprite(key) {
     const sprite = this._entitySprites.get(key);
     if (!sprite) return;
+    for (const outline of this._outlineSprites.get(key) ?? []) outline.destroy();
+    this._outlineSprites.delete(key);
     sprite.texture?.destroy(false);
     sprite.destroy();
     this._entitySprites.delete(key);
+  }
+
+  /*
+   * r12 캐릭터 가독성: 주인장과 손님 둘레에 어두운 1px 윤곽을 둘러 나무 바닥·러그·탁자와 떨어져 보이게 한다.
+   * 같은 그림(같은 Texture라 걷기 칸이 바뀌면 같이 바뀐다)을 검게 칠해 네 방향으로 1px씩 밀어 캐릭터 바로 뒤에
+   * 깐다. 그림 파일은 그대로이고, 매 프레임 새로 만드는 것 없이 위치·크기·기울기만 따라간다.
+   */
+  _syncCharacterOutline(key, sprite) {
+    let outlines = this._outlineSprites.get(key);
+    if (!outlines) {
+      outlines = OUTLINE_OFFSETS.map(() => {
+        const outline = new PIXI.Sprite(sprite.texture);
+        outline.label = `${key}:outline`;
+        outline.tint = 0x000000;
+        this._containers.entity.addChild(outline);
+        return outline;
+      });
+      this._outlineSprites.set(key, outlines);
+    }
+    const sortY = (sprite._sortY ?? sprite.y) - 0.01;
+    for (let index = 0; index < outlines.length; index += 1) {
+      const outline = outlines[index];
+      const [dx, dy] = OUTLINE_OFFSETS[index];
+      if (outline.texture !== sprite.texture) outline.texture = sprite.texture;
+      outline.anchor.copyFrom(sprite.anchor);
+      outline.scale.copyFrom(sprite.scale);
+      outline.skew.copyFrom(sprite.skew);
+      outline.x = sprite.x + dx;
+      outline.y = sprite.y + dy;
+      outline.alpha = sprite.alpha * OUTLINE_ALPHA;
+      outline.visible = sprite.visible;
+      outline._sortY = sortY;
+    }
+  }
+
+  /** 의자 앉는 면 높이(px): 의자 그림 아래 끝(anchor 1)에서 그림 높이만큼 올라가 SEAT_TOP_TEXEL 줄을 더한다. */
+  _setSeatTop(seatKey, chair, art) {
+    const texel = SEAT_TOP_TEXEL[art];
+    if (texel === undefined) {
+      this._seatTops.delete(seatKey);
+      return;
+    }
+    const height = chair.texture?.orig?.height ?? TILE_SIZE;
+    this._seatTops.set(seatKey, chair.y - height + texel);
+  }
+
+  /**
+   * 앉은 손님의 의자 자세(r12): 앉는 순간 SIT_TICKS 동안 의자 높이까지 내려앉고, 다리는 의자 앞에서 감춘다.
+   * 돌려주는 sink만큼 그림·머리 위 표시·소품을 내리고, cropRow는 그림을 그린 뒤 _applySeatCrop이 쓴다.
+   * 의자 그림을 모르는 자리(맵 밖 QA 등)는 서 있는 그대로 둔다.
+   */
+  _seatSit(guest, life) {
+    if (!guest.seated || guest.moving) {
+      if (life.sitStart !== undefined) life.standTick = this._renderTick;
+      life.sitStart = undefined;
+      life.sit = null;
+      return 0;
+    }
+    const key = `${Math.floor(guest.x / TILE_SIZE)},${Math.floor(guest.y / TILE_SIZE)}`;
+    const seatY = this._seatTops.get(key);
+    if (seatY === undefined) {
+      life.sit = null;
+      return 0;
+    }
+    if (life.sitStart === undefined) life.sitStart = life.everMoved ? this._renderTick : this._renderTick - SIT_TICKS;
+    const progress = this._calm ? 1 : (this._renderTick - life.sitStart) / SIT_TICKS;
+    const hipTexel = SIT_HIP_TEXEL_BY_ARCHETYPE[guest.archetypeId] ?? SIT_HIP_TEXEL;
+    const scale = GUEST_VISUAL_HEIGHT_PX / GUEST_SHEET.frameHeight;
+    const pose = seatedSitPose(guest.y, seatY, scale, { progress, hipTexel });
+    life.sit = { seatY, hipTexel, progress, sink: pose.sink };
+    return pose.sink;
+  }
+
+  /** 앉은 손님 그림의 아래쪽(다리)을 감춘다: 그림 칸 높이를 줄이고 발 기준점(anchor)을 그만큼 옮긴다. */
+  _applySeatCrop(sprite, guest, life, pose) {
+    const frameHeight = GUEST_SHEET.frameHeight;
+    let rows = frameHeight;
+    if (life.sit) {
+      const scale = GUEST_VISUAL_HEIGHT_PX / frameHeight;
+      rows = seatedSitPose(guest.y, life.sit.seatY, scale, {
+        progress: life.sit.progress, lift: pose.lift, squashY: pose.squashY, hipTexel: life.sit.hipTexel,
+      }).cropRow;
+    }
+    const texture = sprite.texture;
+    if (rows < frameHeight && texture?.frame) {
+      const frame = texture.frame;
+      frame.height = rows;
+      texture.orig.height = rows;
+      texture.update();
+    }
+    sprite.anchor.y = SPRITE_FOOT_TEXEL / rows;
   }
 
   /**
@@ -1331,32 +1433,42 @@ export class PixiWorldRenderer {
       if (!tablemates.has(guest.tableId)) tablemates.set(guest.tableId, []);
       tablemates.get(guest.tableId).push(guest);
     }
-    for (const guest of snapshot.guests ?? []) {
-      const key = `guest:${guest.guestId}`;
+    this._guestViews.length = 0;
+    for (const raw of snapshot.guests ?? []) {
+      const key = `guest:${raw.guestId}`;
       seenGuestKeys.add(key);
-      const texturePath = GUEST_ARCHETYPE_TEXTURE[guest.archetypeId];
-      if (!texturePath) throw new Error(`등록되지 않은 guest archetype texture입니다: ${guest.archetypeId}`);
+      const texturePath = GUEST_ARCHETYPE_TEXTURE[raw.archetypeId];
+      if (!texturePath) throw new Error(`등록되지 않은 guest archetype texture입니다: ${raw.archetypeId}`);
       const sprite = this._entitySprite(key, texturePath);
-      const life = this._guestLifeFor(guest);
-      const pose = this._guestPose(guest, life, guest.tableId ? tablemates.get(guest.tableId) : null, snapshot.player ?? null);
+      const life = this._guestLifeFor(raw);
+      // 앉은 손님은 의자 높이까지 내려 그린다(r12). 머리 위 표시·소품·몸짓은 내려앉은 자리(guest.y + sink)를 쓰고,
+      // 앞뒤 정렬만 원래 발 위치로 한다.
+      const sink = this._seatSit(raw, life);
+      const guest = sink ? { ...raw, y: raw.y + sink } : raw;
+      this._guestViews.push(guest);
+      const pose = this._guestPose(guest, life, raw.tableId ? tablemates.get(raw.tableId) : null, snapshot.player ?? null);
       sprite.x = Math.round(guest.x) + pose.dx;
       sprite.y = Math.round(guest.y);
       // 정렬은 발 위치로 하고, 숨쉬기·깡충은 그림만 올린다.
-      sprite._sortY = sprite.y;
+      sprite._sortY = Math.round(raw.y);
       sprite.y -= pose.lift;
-      const frame = resolveSpriteFrameRect(GUEST_SHEET, {
-        direction: pose.direction ?? guest.direction,
-        moving: guest.moving,
-        animationElapsedMs: guest.animationElapsedMs ?? 0,
+      const row = resolveDirectionRow(GUEST_SHEET.directionRowOrder, pose.direction ?? guest.direction);
+      const column = guest.moving ? GUEST_SHEET.idleColumn + 1 + pose.walkIndex : GUEST_SHEET.idleColumn;
+      this._applyFrame(sprite, {
+        x: column * GUEST_SHEET.frameWidth,
+        y: row * GUEST_SHEET.frameHeight,
+        width: GUEST_SHEET.frameWidth,
+        height: GUEST_SHEET.frameHeight,
       });
-      this._applyFrame(sprite, frame);
+      this._applySeatCrop(sprite, raw, life, pose);
       const base = GUEST_VISUAL_HEIGHT_PX / GUEST_SHEET.frameHeight;
       sprite.scale.set(base * pose.scaleX, base * pose.squashY);
       sprite.skew.x = pose.skew;
       sprite.alpha = pose.alpha;
       this._applyGuestSquash(sprite, guest, life);
       sprite.tint = guestTintFor(guest.guestId);
-      this._motionFx.shadow(guest.x + pose.dx, guest.y, { lift: pose.lift, width: guest.seated ? 8 : 9 });
+      this._syncCharacterOutline(key, sprite);
+      this._motionFx.shadow(guest.x + pose.dx, guest.y, { lift: Math.max(0, pose.lift), width: guest.seated ? 8 : 9 });
       this._syncGuestEmote(guest, life);
       this._syncGuestBadge(guest, life, pose);
       this._syncGuestSpeech(guest, life);
@@ -1369,7 +1481,7 @@ export class PixiWorldRenderer {
       this._destroyGuestLife(life);
       this._guestLife.delete(guestId);
     }
-    this._syncOrderMarkers(snapshot.guests ?? []);
+    this._syncOrderMarkers(this._guestViews);
     this._updateCatVisit(snapshot.guests ?? []);
 
     this._stationFx?.sync(snapshot.stations ?? null, this._renderTick, this._calm);
@@ -1522,6 +1634,7 @@ export class PixiWorldRenderer {
     sprite.y = sprite._sortY - lift;
     sprite.scale.set(base * scaleX, base * squashY);
     sprite.skew.x = m.lean + sway;
+    this._syncCharacterOutline("player", sprite);
     this._motionFx.shadow(player.x, player.y, { lift, width: 10 });
     const headHeight = PLAYER_VISUAL_HEIGHT_PX * 0.85;
     return {
@@ -1542,7 +1655,7 @@ export class PixiWorldRenderer {
     const tick = this._renderTick;
     const calm = this._calm;
     const fx = this._motionFx;
-    const pose = { lift: 0, dx: 0, direction: null, squashY: 1, scaleX: 1, alpha: 1 };
+    const pose = { lift: 0, dx: 0, direction: null, squashY: 1, scaleX: 1, alpha: 1, walkIndex: 0 };
     const headY = guest.y - GUEST_VISUAL_HEIGHT_PX;
     if (life.bornTick === undefined) life.bornTick = tick;
     const leaving = guest.guestState === "MOVING_TO_EXIT";
@@ -1571,10 +1684,19 @@ export class PixiWorldRenderer {
     if (guest.moving) {
       life.everMoved = true;
       const stomp = leaving && life.exitMood === "angry";
-      const walkIndex = Math.floor(Math.max(0, guest.animationElapsedMs ?? 0) / WALK_FRAME_CADENCE_MS) % WALK_FRAMES;
+      // 걷기 칸은 걸은 거리로 넘긴다(주인장과 같은 방식, r12): 발이 바닥에서 덜 미끄러지고 멈추면 바로 선다.
+      // 쿵쿵 걷는 손님은 보폭을 줄여 더 자주 발을 구른다.
+      const travelled = life.walkX === undefined ? 0 : Math.hypot(guest.x - life.walkX, guest.y - life.walkY);
+      life.walkX = guest.x;
+      life.walkY = guest.y;
+      if (travelled < 12) life.walkDistance = (life.walkDistance ?? 0) + travelled;
+      const walkIndex = strideWalkIndex(life.walkDistance ?? 0, stomp ? GUEST_STRIDE_PX * 0.8 : GUEST_STRIDE_PX);
+      pose.walkIndex = walkIndex;
       const step = walkStepPose(walkIndex, { stomp });
       pose.lift = step.lift;
       pose.squashY = step.squashY;
+      // 의자에서 막 일어났으면 눌렸다 늘어나며 일어선다.
+      pose.squashY *= standUpPose(tick - (life.standTick ?? -99)).squashY;
       const vec = directionVector(guest.direction);
       // 손님 먼지는 두 걸음에 한 번(쿵쿵 걸음은 매 걸음)만 일으켜 홀이 뿌옇지 않게 한다.
       if (step.contact && walkIndex !== life.lastWalkIndex && (stomp || walkIndex === 0)) {
@@ -1598,7 +1720,11 @@ export class PixiWorldRenderer {
       }
     } else {
       life.lastWalkIndex = -1;
-      life.lean = (life.lean ?? 0) * 0.75;
+      life.walkX = undefined;
+      // 앉아 있으면 손님 종류마다 자세가 다르다(급한 손님은 탁자 쪽으로 몸을 내밀고, 단골은 기대 앉고, 평론가는 꼿꼿이).
+      const posture = guest.seated ? seatedPosture(guest.guestKind, propSide(life.facing ?? guest.direction)) : null;
+      life.lean = (life.lean ?? 0) + ((posture?.skew ?? 0) - (life.lean ?? 0)) * 0.25;
+      if (posture && !(guest.reactionKind && guest.reactionKind !== "SUCCESS")) pose.squashY *= posture.squashY;
     }
 
     if (guest.seated && !guest.moving) {
@@ -1727,10 +1853,12 @@ export class PixiWorldRenderer {
    */
   _applySeatedHabit(guest, life, pose, { tablemates, talking, reacting, seatAge }) {
     const tick = this._renderTick;
-    const eating = guest.reactionKind === "SUCCESS";
+    // QA(&habits=eat): 앉은 손님 모두 한 입 먹는 순간에 멈춰 먹기 몸짓을 사진에 담는다.
+    const qaEat = this.qaShowHabits === "eat";
+    const eating = guest.reactionKind === "SUCCESS" || qaEat;
     const kind = guest.guestKind ?? "normal";
     const pinned = this.qaShowHabits === "all" || (this.qaShowHabits === "kinds" && kind !== "normal");
-    if ((reacting && !eating) || (seatAge <= LOOK_AROUND_TICKS && !pinned)) return null;
+    if ((reacting && !eating) || (seatAge <= LOOK_AROUND_TICKS && !pinned && !qaEat)) return null;
     // 방금 새 장식을 들였으면 가까운 손님이 그쪽을 보며 감탄한다(조금씩 엇갈려 반짝).
     const admire = this._admire && tick - this._admire.born < 150 ? this._admire.points
       .filter((point) => Math.hypot(point.x - guest.x, point.y - guest.y) < TILE_SIZE * 10)
@@ -1754,7 +1882,7 @@ export class PixiWorldRenderer {
       return "cat";
     }
     const reactAge = tick - (life.reactTick ?? -999);
-    if (eating && reactAge < 60) return null;
+    if (eating && reactAge < 60 && !qaEat) return null;
     const mate = tablemates?.find((other) => other.guestId !== guest.guestId) ?? null;
     const partner = mate && !(mate.reactionKind && mate.reactionKind !== "SUCCESS") ? mate : null;
     const decor = this._nearestDecorFocus(guest);
@@ -1771,10 +1899,23 @@ export class PixiWorldRenderer {
       phase = { habit, age: reactAge - 60, length: HABIT_TIMING[GUEST_HABIT.NOTES].active };
     }
     if (pinned) phase = { habit, age: HABIT_SHOWCASE_AGE[habit], length: HABIT_TIMING[habit].active };
-    if (!phase) return null;
     const props = this._guestProps;
     const facing = life.facing ?? guest.direction;
     const side = propSide(facing);
+    // 먹기(r12): 요리를 받은 손님은 버릇 대신 숟가락으로 한 입씩 떠먹고 오물오물 씹는다.
+    // 평론가가 수첩에 적는 동안과 일행이 건배하는 순간은 그쪽을 먼저 보인다.
+    const criticNotes = kind === "critic" && phase?.habit === GUEST_HABIT.NOTES;
+    const toasting = habit === GUEST_HABIT.TOAST && phase;
+    if (eating && !criticNotes && !toasting) {
+      const bite = eatBite(qaEat ? (life.offset % 2 ? 14 : 26) : tick + life.offset);
+      pose.direction = facing;
+      if (bite.chew && !this._calm) pose.lift = Math.floor((tick + life.offset) / 5) % 2;
+      else if (bite.scoop && !this._calm) pose.lift = 0;
+      props.spoon(guest.x, guest.y - pose.lift, side, this._calm ? 0.5 : bite.raise, { loaded: bite.loaded });
+      life.habit = "eat";
+      return "eat";
+    }
+    if (!phase) return null;
     const age = phase.age;
     // 소품은 그림이 들썩인 만큼 같이 올라간다.
     const footY = guest.y - pose.lift;
@@ -1859,9 +2000,8 @@ export class PixiWorldRenderer {
     if (guest.moving || !guest.seated) return { lift: 0, direction: null };
     const t = this._renderTick + life.offset;
     const eating = guest.reactionKind === "SUCCESS";
-    const lift = eating
-      ? (Math.floor(t / 6) % 2)
-      : (Math.sin(t * 0.06 + life.phase) > 0.55 ? 1 : 0);
+    // 먹는 동안의 들썩임은 숟가락 몸짓(_applySeatedHabit의 먹기)이 씹을 때만 준다.
+    const lift = eating ? 0 : (Math.sin(t * 0.06 + life.phase) > 0.55 ? 1 : 0);
     const lookAround = !eating && (t % 420) < 50;
     return { lift, direction: lookAround ? "DOWN" : null };
   }
@@ -2697,6 +2837,7 @@ export class PixiWorldRenderer {
     for (const seat of this._seatSprites) {
       const texture = this._textures.get(ART_PATH[seat.art]);
       if (texture && !seat.sprite.destroyed) seat.sprite.texture = texture;
+      if (seat.seatKey && !seat.sprite.destroyed) this._setSeatTop(seat.seatKey, seat.sprite, seat.art);
     }
     for (const reveal of this._growthReveals) for (const sprite of reveal.sprites) if (!sprite.destroyed) sprite.visible = true;
     this._growthReveals = [];
@@ -2762,6 +2903,7 @@ export class PixiWorldRenderer {
         const art = spec.seatArt[seat.art];
         const texture = art ? this._textures.get(ART_PATH[art]) : null;
         if (texture && !seat.sprite.destroyed) seat.sprite.texture = texture;
+        if (texture && seat.seatKey && !seat.sprite.destroyed) this._setSeatTop(seat.seatKey, seat.sprite, art);
       }
     }
     for (const light of spec.lights ?? []) {

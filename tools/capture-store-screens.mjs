@@ -65,6 +65,8 @@ const shots = [
   { name: "qa-life-favorite", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=favorite&lifeTicks=22", waitMs: 120000, qaOnly: true },
   { name: "qa-life-leave", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=leave&lifeTicks=24", waitMs: 120000, qaOnly: true },
   { name: "qa-life-walk", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=walk&lifeTicks=8", waitMs: 120000, qaOnly: true },
+  // r12: every seated guest held mid-bite (spoon to mouth, chewing).
+  { name: "qa-guest-eat", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&habits=eat", waitMs: 150000, qaOnly: true },
   { name: "qa-life-angry", query: "newGame=1&qa=store-showcase&scene=hearth&cookResult=perfect&life=angry&lifeTicks=20", waitMs: 120000, qaOnly: true },
   // Order-failure evidence: the timeout presentation over a waiting guest, held early (cloud and X popping in,
   // red puff, plate shards) and late (fading out, where the old sheet showed a blurred grey frame).

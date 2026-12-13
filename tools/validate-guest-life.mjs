@@ -33,10 +33,12 @@ import { GUEST_BADGE, GUEST_TINT_VARIANTS, guestBadgeFor, guestTintFor } from ".
 import {
   hopPose, impatience, kitchenGlanceDirection, LOOK_AROUND_TICKS, lookAroundDirection, settlePose, SETTLE_TICKS,
   shakeOffset, SHAKE_TICKS, turnSquash, TURN_TICKS, walkStepPose,
+  GUEST_STRIDE_PX, OUTLINE_OFFSETS, SEAT_TOP_TEXEL, SIT_HIP_TEXEL, seatedPosture, seatedSitPose, standUpPose, STAND_TICKS,
+  strideWalkIndex,
 } from "../js/render/character-motion.js";
 import {
   GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, HABIT_SHOWCASE_AGE, HABIT_TIMING, habitPhase, propSide,
-  catWelcomes, seatedHabitFor, sideGlance, sipRaise, TOAST_CLINK_AGE, toastRaise,
+  catWelcomes, eatBite, EAT_BITE_TICKS, seatedHabitFor, sideGlance, sipRaise, TOAST_CLINK_AGE, toastRaise,
 } from "../js/render/guest-habits.js";
 import {
   fitViewportToHost, GUEST_SHEET, GUEST_VISUAL_HEIGHT_PX, PLAYER_SHEET, PLAYER_VISUAL_HEIGHT_PX,
@@ -415,6 +417,37 @@ check("characters-read-at-6-to-7-percent-of-1080p", () => {
   const renderer = readFileSync(resolve(ROOT, "js/render/pixi-world-renderer.js"), "utf8");
   assert(/defaultOptions\.scaleMode = "nearest"/.test(renderer) && /scaleMode: "nearest"/.test(renderer), "캐릭터 그림이 nearest로 늘어나지 않습니다.");
   return `chef ${(player * 100).toFixed(1)}%, guests ${(guest * 100).toFixed(1)}% at zoom ${fit.zoom}`;
+});
+
+// r12: 앉은 자세(의자 높이까지 내려앉고 다리 감추기), 일어날 때 몸짓, 종류별 자세, 걸은 거리로 넘기는 걷기, 먹기, 윤곽.
+check("guests-sit-on-chairs-eat-and-stand-off-the-floor", () => {
+  const scale = GUEST_VISUAL_HEIGHT_PX / GUEST_SHEET.frameHeight;
+  // 의자(앉는 면이 발보다 2px 아래): 몸을 내리고 엉덩이 아래를 감춘다. 감춘 선은 앉는 면에 놓인다.
+  const seated = seatedSitPose(16, 18, scale);
+  assert(seated.sink >= 10 && seated.sink <= 14, `의자에 앉을 때 내려앉는 높이가 이상합니다: ${seated.sink}px`);
+  assert(seated.cropRow >= SIT_HIP_TEXEL && seated.cropRow <= SIT_HIP_TEXEL + 1, `앉은 손님의 다리를 감추는 줄이 이상합니다: ${seated.cropRow}`);
+  const cut = 16 + seated.sink - (57.6 - seated.cropRow) * scale;
+  assert(Math.abs(cut - 19) <= 1, `감춘 선이 의자 앉는 면에 있지 않습니다: ${cut.toFixed(1)}`);
+  // 앉기 시작할 때는 서 있는 그대로, 들썩이면 다리가 그만큼 드러난다.
+  const start = seatedSitPose(16, 18, scale, { progress: 0 });
+  assert(start.sink === 0 && start.cropRow >= 60, "앉기 시작할 때부터 다리가 잘려 있습니다.");
+  assert(seatedSitPose(16, 18, scale, { lift: 4 }).cropRow > seated.cropRow, "깡충 뛸 때 감춘 선이 의자에서 떠오릅니다.");
+  assert(seatedSitPose(16, 11, scale).sink < seated.sink, "의자보다 높은 둥근 의자에서 덜 내려앉아야 합니다.");
+  assert(Object.keys(SEAT_TOP_TEXEL).length === 5, "의자 그림마다 앉는 면 높이가 있어야 합니다.");
+  assert(standUpPose(1).squashY < 1 && standUpPose(6).squashY > 1 && standUpPose(STAND_TICKS).squashY === 1, "일어날 때 눌렸다 늘어나야 합니다.");
+  // 종류별 자세: 급한 손님은 탁자 쪽으로(오른쪽을 보면 skew 음수), 단골은 뒤로 기댄다.
+  assert(seatedPosture("hurried", 1).skew < 0 && seatedPosture("hurried", -1).skew > 0, "급한 손님이 탁자 쪽으로 몸을 내밀지 않습니다.");
+  assert(seatedPosture("regular", 1).skew > 0 && seatedPosture("critic", 1).squashY > 1 && seatedPosture("normal", 1).skew === 0, "단골·평론가 자세가 다릅니다.");
+  // 걷기: 같은 거리면 같은 칸, 한 바퀴 8칸.
+  assert(strideWalkIndex(0, GUEST_STRIDE_PX) === 0 && strideWalkIndex(GUEST_STRIDE_PX * 3, GUEST_STRIDE_PX) === 3 && strideWalkIndex(GUEST_STRIDE_PX * 9, GUEST_STRIDE_PX) === 1, "걷기 칸이 걸은 거리를 따르지 않습니다.");
+  // 먹기: 뜨고 → 입으로 → 씹고 → 내린다.
+  const bites = Array.from({ length: EAT_BITE_TICKS }, (_unused, t) => eatBite(t));
+  assert(bites.some((b) => b.scoop) && bites.some((b) => b.chew && b.raise > 0.5) && bites.some((b) => b.loaded && b.raise > 0), "한 입 먹는 순서가 빠졌습니다.");
+  assert(eatBite(0).raise === 0 && eatBite(EAT_BITE_TICKS).raise === 0, "한 입이 끝나면 숟가락을 내려야 합니다.");
+  assert(OUTLINE_OFFSETS.length === 4, "캐릭터 윤곽은 네 방향으로 깐다.");
+  const renderer = readFileSync(resolve(ROOT, "js/render/pixi-world-renderer.js"), "utf8");
+  assert(/_syncCharacterOutline\("player"/.test(renderer) && /_syncCharacterOutline\(key, sprite\)/.test(renderer), "주인장·손님에 윤곽을 두르지 않습니다.");
+  return `sit sink ${seated.sink}px, legs hidden below row ${seated.cropRow}, stride ${GUEST_STRIDE_PX}px`;
 });
 
 check("toast-raises-clinks-and-lowers", () => {

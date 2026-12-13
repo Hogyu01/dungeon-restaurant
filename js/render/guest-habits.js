@@ -101,6 +101,21 @@ export function sipRaise(age) {
 }
 
 /**
+ * 먹기(r12): 요리를 받은 손님이 숟가락으로 한 입씩 떠먹는다. 접시에서 뜨고(scoop) → 입으로 올리고 →
+ * 오물오물 씹고(chew) → 내린다. raise 0~1은 숟가락 높이(접시~입), loaded는 숟가락에 음식이 있는지.
+ */
+export const EAT_BITE_TICKS = 58;
+export function eatBite(t) {
+  const age = ((Math.floor(t) % EAT_BITE_TICKS) + EAT_BITE_TICKS) % EAT_BITE_TICKS;
+  if (age < 10) return { raise: 0, loaded: age >= 5, chew: false, scoop: age < 5 };
+  if (age < 18) return { raise: (age - 10) / 8, loaded: true, chew: false, scoop: false };
+  if (age < 22) return { raise: 1, loaded: false, chew: false, scoop: false };
+  if (age < 38) return { raise: 1 - ((age - 22) / 16) * 0.35, loaded: false, chew: true, scoop: false };
+  if (age < 46) return { raise: 0.65 * (1 - (age - 38) / 8), loaded: false, chew: false, scoop: false };
+  return { raise: 0, loaded: false, chew: false, scoop: false };
+}
+
+/**
  * 구경(벽난로·새 장식) 때 돌아보는 방향. 뒤통수(UP)는 등짐만 보여 무엇을 하는지 읽히지 않으므로
  * 옆으로만 돌아본다. 볼거리가 거의 바로 위아래(가로 차이 minDx 미만)면 앉은 방향 그대로 둔다.
  */
@@ -139,6 +154,10 @@ const WOOD = 0xe8c48a;
 const MUG_LIGHT = 0xe8a24a;
 const WATCH_HAND = 0x2a1712;
 const HEART = 0xe0485a;
+const SPOON = 0xd7dce4;
+const SPOON_LIGHT = 0xffffff;
+const FOOD_BITE = 0xd98a3a;
+const FOOD_BITE_LIGHT = 0xf2c27a;
 
 /**
  * 손님 소품(수첩·잔·회중시계·쨍 반짝임·고양이를 쓰다듬는 손)을 그리는 층. 매 프레임 begin() → 그리기 요청 →
@@ -243,6 +262,34 @@ export class GuestPropsFx {
       g.rect(cx + dx * diagonal, cy + dy * diagonal, 1, 1).fill({ color: CREAM, alpha });
     }
     this.drawn.push("clink");
+  }
+
+  /**
+   * 숟가락(r12 먹기): 접시 높이에서 입 높이까지 든다. (x, y)는 손님 발 위치, side는 탁자 쪽, raise 0~1.
+   * 손잡이를 쥔 손(살색 2px)과 은빛 숟가락, loaded면 숟가락 위에 음식 한 점.
+   */
+  spoon(x, y, side, raise, { loaded = false } = {}) {
+    const g = this.graphics;
+    const r = Math.max(0, Math.min(1, raise));
+    const bowlX = Math.round(x + side * (11 - r * 4));
+    const bowlY = Math.round(y - 14 - r * 11);
+    // 손잡이: 숟가락 머리에서 몸 쪽 아래로.
+    const handleX = bowlX - side * 2;
+    g.rect(handleX - 1, bowlY + 1, 3, 7).fill({ color: OUTLINE });
+    g.rect(handleX, bowlY + 2, 1, 5).fill({ color: SPOON });
+    // 숟가락 머리(윤곽 6x4, 은빛 4x2와 밝은 점). 전체 화면에서도 한눈에 숟가락으로 읽히는 크기.
+    g.rect(bowlX - 3, bowlY - 2, 6, 4).fill({ color: OUTLINE });
+    g.rect(bowlX - 2, bowlY - 1, 4, 2).fill({ color: SPOON });
+    g.rect(bowlX - 2, bowlY - 1, 1, 1).fill({ color: SPOON_LIGHT });
+    if (loaded) {
+      g.rect(bowlX - 2, bowlY - 3, 4, 2).fill({ color: OUTLINE });
+      g.rect(bowlX - 1, bowlY - 2, 2, 1).fill({ color: FOOD_BITE });
+      g.rect(side > 0 ? bowlX : bowlX - 1, bowlY - 3, 1, 1).fill({ color: FOOD_BITE_LIGHT });
+    }
+    // 손잡이를 쥔 손.
+    g.rect(handleX - 2, bowlY + 4, 4, 4).fill({ color: OUTLINE });
+    g.rect(handleX - 1, bowlY + 5, 2, 2).fill({ color: HAND });
+    this.drawn.push("spoon");
   }
 
   /** 회중시계: 금빛 동그라미와 시곗바늘, 꼭지, 몸으로 이어지는 줄. 분침이 째깍째깍 돈다. */

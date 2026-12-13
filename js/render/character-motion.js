@@ -16,6 +16,8 @@ import * as PIXI from "../libs/pixijs/pixi.min.js";
 export const WALK_FRAMES = 8;
 /** 주인장 걷기 그림은 걸은 거리로 넘긴다(발이 바닥에서 미끄러지지 않게). 걷기 한 바퀴 = 8칸 × 이 값. */
 export const PLAYER_STRIDE_PX = 9;
+/** 손님 그림은 주인장보다 작아(44px 대 48px) 한 칸 걸음도 그만큼 짧다. */
+export const GUEST_STRIDE_PX = 8;
 export const TURN_TICKS = 7;
 export const SETTLE_TICKS = 16;
 export const HOP_TICKS = 12;
@@ -47,6 +49,63 @@ export function walkStepPose(walkIndex, { stomp = false } = {}) {
     return { contact, lift: contact ? 0 : between ? 3 : 2, squashY: contact ? 0.86 : between ? 1.05 : 1 };
   }
   return { contact, lift: contact ? 0 : 1, squashY: contact ? 0.95 : between ? 1.02 : 1 };
+}
+
+/**
+ * 앉은 자세(r12). 서 있는 그림을 그대로 쓰되, 앉는 순간 몸을 의자 높이까지 내리고 엉덩이 아래 줄(다리)을
+ * 감춰 의자에 앉은 것처럼 보이게 한다. 의자 그림(32px)마다 앉는 면이 위에서 몇 번째 줄인지 적어 둔다.
+ */
+export const SEAT_TOP_TEXEL = Object.freeze({ chair: 16, chairCushion: 12, stool: 12, stoolCushion: 11, armchair: 12 });
+/** 캐릭터 그림(64px)에서 발이 닿는 줄(anchor 0.9)과 앉을 때 남기는 마지막 줄(엉덩이·허벅지 위). */
+export const SPRITE_FOOT_TEXEL = 57.6;
+export const SIT_HIP_TEXEL = 45;
+/** 다리가 없는 손님(슬라임)은 몸 끝까지 남기고 조금만 내린다. */
+export const SIT_HIP_TEXEL_BY_ARCHETYPE = Object.freeze({ "guest.slime_gourmand": 55 });
+export const SIT_TICKS = 7;
+export const STAND_TICKS = 10;
+/** 캐릭터 둘레의 어두운 윤곽(1px): 같은 그림을 검게 칠해 네 방향으로 한 칸씩 밀어 뒤에 깐다. */
+export const OUTLINE_OFFSETS = Object.freeze([
+  Object.freeze([1, 0]), Object.freeze([-1, 0]), Object.freeze([0, 1]), Object.freeze([0, -1]),
+]);
+export const OUTLINE_ALPHA = 0.8;
+
+/**
+ * 의자에 앉을 때 그림을 얼마나 내리고(sink, px) 몇 번째 줄 아래를 감출지(cropRow, 그림 줄)를 정한다.
+ * footY는 손님 발 위치, seatY는 의자 앉는 면, scale은 그림 1줄이 몇 px인지, progress(0~1)는 앉는 동작의
+ * 진행이다. 감추는 선은 늘 앉는 면에 맞춘다: 몸이 들썩이면(lift) 그만큼 다리가 조금 드러난다.
+ */
+export function seatedSitPose(footY, seatY, scale, { progress = 1, lift = 0, squashY = 1, hipTexel = SIT_HIP_TEXEL, frameHeight = 64 } = {}) {
+  const s = Math.max(0.01, scale);
+  const fullSink = Math.max(0, seatY + 1 + (SPRITE_FOOT_TEXEL - hipTexel) * s - footY);
+  const sink = Math.round(fullSink * clamp01(progress));
+  const shown = SPRITE_FOOT_TEXEL - (footY + sink - lift - seatY - 1) / (s * Math.max(0.5, squashY));
+  const cropRow = Math.max(Math.min(hipTexel, frameHeight), Math.min(frameHeight, Math.ceil(shown)));
+  return { sink, cropRow };
+}
+
+/** 의자에서 일어나 걷기 시작할 때: 살짝 눌렸다가(준비) 위로 늘어나며(일어남) 돌아온다. */
+export function standUpPose(age) {
+  if (!(age >= 0) || age >= STAND_TICKS) return { squashY: 1 };
+  const t = age / STAND_TICKS;
+  return { squashY: t < 0.3 ? 1 - 0.1 * Math.sin((t / 0.3) * Math.PI) : 1 + 0.07 * Math.sin(((t - 0.3) / 0.7) * Math.PI) };
+}
+
+/**
+ * 손님 종류마다 앉은 자세(기울기, 키): 급한 손님은 탁자 쪽으로 몸을 내밀고, 단골은 등을 기대 편히 앉고,
+ * 평론가는 꼿꼿하게 앉는다. side는 탁자 쪽(오른쪽 1, 왼쪽 -1). skew는 PIXI skew.x 값이다.
+ */
+export function seatedPosture(kind, side) {
+  switch (kind) {
+    case "hurried": return { skew: -0.07 * side, squashY: 0.98 };
+    case "regular": return { skew: 0.05 * side, squashY: 1 };
+    case "critic": return { skew: 0.015 * side, squashY: 1.035 };
+    default: return { skew: 0, squashY: 1 };
+  }
+}
+
+/** 걸은 거리로 걷기 칸(0~7)을 정한다(발이 바닥에서 덜 미끄러지게). stride는 한 칸에 걷는 px. */
+export function strideWalkIndex(distance, stride) {
+  return Math.floor(Math.max(0, distance) / Math.max(1, stride)) % WALK_FRAMES;
 }
 
 /** 방향을 바꾼 직후 몸이 좁아졌다가(뒤집히는 느낌) 돌아오는 정도. 1이면 원래 폭이다. */
