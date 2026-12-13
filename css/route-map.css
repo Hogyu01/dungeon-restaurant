@@ -559,19 +559,16 @@
 }
 
 .route-detail-plan li {
-  display: grid;
-  grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
+  display: flex;
   align-items: center;
-  column-gap: 4px;
-  padding: 3px 7px 3px 3px;
+  gap: 5px;
+  padding: 2px 8px 2px 3px;
   background: rgba(10, 7, 6, 0.45);
   border: 1px solid rgba(201, 154, 62, 0.35);
 }
 
 .route-detail-plan .route-detail-icon {
-  --route-icon: 1.7rem;
-  grid-row: 1 / span 2;
+  --route-icon: 1.6rem;
 }
 
 .route-detail-plan b {
@@ -583,7 +580,7 @@
 
 .route-detail-plan small {
   color: var(--color-text-muted);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.1;
 }
 
@@ -633,4 +630,13 @@
   .route-node-here {
     animation: none;
   }
+}
+
+/* 고르기 안내: 칸 설명 바로 아래의 짧은 알림(앞날 칸이면 오늘 어느 칸으로 가야 하는지). */
+.route-map-detail > .route-detail-hint {
+  margin-top: 0;
+  padding: 5px 8px;
+  border-left: 3px solid #c99a3e;
+  background: rgba(201, 154, 62, 0.12);
+  color: #ecd9b0;
 }

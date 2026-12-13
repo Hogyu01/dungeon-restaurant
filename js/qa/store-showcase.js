@@ -23,6 +23,7 @@ import { isCalmRouteType } from "../domain/catch-up.js";
 import { navigationPointToWorld } from "../world/map-schema.js";
 import { INGREDIENT_ICON_PATH, servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
 import { getRunUpgradeCard, projectRunUpgrades, RUN_UPGRADE_NAMESPACE } from "../domain/run-upgrades.js";
+import { runBuildFromSnapshot } from "../ui/management-ui.js";
 import {
   computeRunScore,
   emptyLegacyProgress,
@@ -698,6 +699,11 @@ const SHOWCASE_MAP_OWNED = Object.freeze([
 const SHOWCASE_MID_RUN_PICKS = Object.freeze([
   "card.warm_tea", "card.quiet_corner", "relic.neighbor_pot", "card.seasoned_pan", "card.rope_line", "card.prep_board",
 ]);
+// The deck a winning calm-day, hall-leaning run ends with (result screen): picks on days 2-14 and a start relic.
+const SHOWCASE_RESULT_PICKS = Object.freeze([
+  "card.warm_tea", "card.quiet_corner", "relic.neighbor_pot", "card.seasoned_pan", "card.greeter", "card.rope_line",
+  "relic.trophy_wall", "relic.haggler_scales", "card.lantern_row", "card.prep_board", "relic.golden_ladle", "card.greeter", "card.warm_tea",
+]);
 const SHOWCASE_MID_RUN_START_RELICS = Object.freeze(["relic.hall_crest"]);
 const SHOWCASE_MID_RUN_DAY = 7;
 
@@ -829,6 +835,11 @@ async function showRogueliteScene({ root, app, scene }) {
     newlyReached: newlyReachedSteps(renownTotal - scoreResult.renown, renownTotal),
     nextStep: next ? { title: next.title, remaining: next.renown - renownTotal } : null,
     seedText: formatSeed(snapshot.campaign.masterSeed),
+    build: runBuildFromSnapshot({ ...snapshot, extensions: {
+      ...snapshot.extensions,
+      [ROGUELITE_NAMESPACE]: { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), startRelicIds: [...SHOWCASE_MID_RUN_START_RELICS] },
+      [RUN_UPGRADE_NAMESPACE]: { picks: SHOWCASE_RESULT_PICKS.map((cardId, index) => ({ day: index + 2, cardId })) },
+    } }),
   });
   // The rows tally in one by one; the store shot shows the finished screen (&tally=live does not wait).
   if (new URL(root.defaultView.location.href).searchParams.get("tally") !== "live") await app.campaignResultOverlay.settled;

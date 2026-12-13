@@ -1001,4 +1001,9 @@ export const EN_STRINGS = Object.freeze({
   "홀 점수": "Hall points",
   "주방 점수": "Kitchen points",
   "장부 점수": "Ledger points",
+  "{0} · 함께: {1}": "{0} · works with {1}",
+  "이번 판의 덱": "This run's deck",
+  "{0} 세트 {1}단계": "{0} set, tier {1}",
+  "서로 맞물린 카드는 없었어요.": "No cards worked together this run.",
+  "{0}일 뒤의 칸이에요. 오늘 {1} 칸으로 가면 이 길로 이어져요.": "{0} days ahead. Pick {1} today to head down this road.",
 });

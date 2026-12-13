@@ -3390,3 +3390,218 @@ body[data-store-showcase] .upgrade-card[data-kind="relic"]:hover {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ 최종 결과: 두 칸(장부 | 점수·덱) */
+
+#campaign-result-overlay .credits-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-content: start;
+  column-gap: 28px;
+  width: min(1060px, 96vw);
+}
+
+#campaign-result-overlay .credits-panel > h2,
+#campaign-result-summary,
+#campaign-result-challenge,
+#campaign-result-overlay .campaign-result-actions {
+  grid-column: 1 / -1;
+}
+
+#campaign-result-body {
+  grid-column: 1;
+  align-self: start;
+}
+
+#campaign-result-run {
+  grid-column: 2;
+  align-self: start;
+}
+
+#campaign-result-run > .settlement-body {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  #campaign-result-overlay .credits-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #campaign-result-body,
+  #campaign-result-run {
+    grid-column: 1;
+  }
+}
+
+/* 이번 판의 덱: 가진 유물·카드, 켜진 세트, 서로 맞물린 묶음 */
+.result-build {
+  margin: 10px 0 2px;
+  padding: 8px 10px 10px;
+  border: 2px solid rgba(122, 90, 51, 0.55);
+  background: rgba(90, 56, 28, 0.1);
+  text-align: left;
+}
+
+.result-build-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.result-build-title {
+  color: #5a2a10;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.result-build-count {
+  margin-right: auto;
+  color: #6b4c2e;
+  font-size: 0.9rem;
+}
+
+.result-build-set {
+  font-size: 0.875rem;
+}
+
+.result-build-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.result-build-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: #2a1b12;
+  border: 2px solid #8a6a44;
+  box-shadow: 0 2px 0 rgba(60, 36, 18, 0.45);
+}
+
+.result-build-card[data-rarity="rare"] { border-color: #4f86cc; }
+.result-build-card[data-rarity="legendary"] { border-color: #f0b44a; box-shadow: 0 0 8px rgba(240, 180, 74, 0.55); }
+
+.result-build-icon {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+
+.result-build-stacks {
+  position: absolute;
+  right: -4px;
+  bottom: -5px;
+  padding: 0 2px;
+  background: #1a120d;
+  color: #ffe08a;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.result-build-more {
+  align-self: center;
+  color: #6b4c2e;
+  font-size: 0.9rem;
+}
+
+.result-build-combos {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px dashed rgba(122, 90, 51, 0.5);
+  list-style: none;
+}
+
+.result-build-combo {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.result-build-theme {
+  flex: 0 0 auto;
+  margin-right: 5px;
+  padding: 1px 7px;
+  background: #3f6a2a;
+  color: #eaf7da;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.result-build-combo-icon {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 1px;
+  background: #2a1b12;
+  image-rendering: pixelated;
+}
+
+.result-build-names {
+  min-width: 0;
+  margin-left: 5px;
+  overflow: hidden;
+  color: #3e2715;
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-build-empty {
+  color: #6b4c2e;
+  font-size: 0.9rem;
+}
+
+/* 유물 막대 툴팁: 가진 카드와 맞물림 */
+.hud-relic-tip-combo {
+  padding-left: 8px;
+  border-left: 3px solid #6aa84f;
+  color: #cfe8b8;
+  font-size: 0.875rem;
+}
+
+/* HUD 맞물림 줄: 가진 카드끼리 같은 날 켜지거나 서로 돕는 묶음 */
+.operations-run-combo {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgba(10, 7, 6, 0.5);
+  border-left: 3px solid #6aa84f;
+  font-size: 0.875rem;
+}
+
+.operations-run-combo-theme {
+  padding: 0 6px;
+  background: #3f6a2a;
+  color: #eaf7da;
+  white-space: nowrap;
+}
+
+.operations-run-combo-icons {
+  display: flex;
+  gap: 2px;
+}
+
+.operations-run-combo-icon {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+.operations-run-combo-names {
+  min-width: 0;
+  overflow: hidden;
+  color: #cfe8b8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

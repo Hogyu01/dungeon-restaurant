@@ -100,6 +100,7 @@ import { CreditsShell } from "../ui/credits-shell.js";
 import { ErrorScreen } from "../ui/error-screen.js";
 import {
   CampaignResultOverlay,
+  runBuildFromSnapshot,
   SettingsOverlay,
   SettlementOverlay,
   UpgradeCardOverlay,
@@ -1841,7 +1842,7 @@ export class AppBootstrap {
       if (this.store.runtimePhase !== RUNTIME_PHASE.TERMINAL) return false;
       const terminalResult = this.store.getSnapshot().campaign.terminalResult;
       if (!terminalResult || this.settlementOverlay?.isOpen) return false;
-      const runSummary = this.recordRunLegacy(terminalResult);
+      const runSummary = { ...this.recordRunLegacy(terminalResult), build: runBuildFromSnapshot(this.store.getSnapshot()) };
       if (this.challengeStorage && this.challengeProgress) {
         const recorded = recordChallengeResult(this.challengeProgress, terminalResult);
         if (recorded.recorded) {

@@ -14,6 +14,7 @@ import {
 import {
   cardSynergyProfile,
   getSynergyTheme,
+  ownedSynergyGroups,
   planRoutePath,
   routeAheadMax,
   routeAheadMaxFrom,
@@ -78,7 +79,44 @@ await check("known-combos-are-found", () => {
   assert(!themeOf(synergiesForPick("relic.paid_stamp", ["relic.moneylender_seal"]), "debtHigh") &&
     !themeOf(synergiesForPick("relic.paid_stamp", ["relic.moneylender_seal"]), "debtPaid"), "완납 도장과 사채업자 도장은 반대 방향");
   assert(themeOf(synergiesForPick("relic.debtors_gambit", ["relic.moneylender_seal"]), "debtHigh"), "빚쟁이의 배짱 ↔ 사채업자 도장");
-  return "7 combos";
+  // 같은 "조용한 날"이라도 켜지는 칸이 겹치지 않으면 맞지 않는다(장날 저울 ↔ 정비·소문 날 차양).
+  assert(!themeOf(synergiesForPick("relic.haggler_scales", ["relic.wide_awning"]), "calm"), "장날 저울과 정비·소문 차양은 같은 날 켜지지 않음");
+  assert(themeOf(synergiesForPick("relic.haggler_scales", ["card.lantern_row"]), "calm"), "장날 저울 ↔ 등불줄(둘 다 장날)");
+  assert(themeOf(synergiesForPick("relic.wide_awning", ["card.quiet_corner"]), "calm"), "정비 차양 ↔ 구석자리(정비하는 날은 위험 0)");
+  return "10 combos";
+});
+
+await check("owned-synergy-groups", () => {
+  const owned = ["card.quiet_corner", "relic.neighbor_pot", "card.rope_line", "relic.trophy_wall", "card.signboard", "relic.hall_crest", "card.greeter"];
+  const groups = ownedSynergyGroups([...owned, "card.quiet_corner", "card.unknown"]);
+  const calm = themeOf(groups, "calm");
+  assert(calm && calm.cardIds.join() === "card.quiet_corner,relic.neighbor_pot", `조용한 날 묶음 ${JSON.stringify(groups)}`);
+  assert(themeOf(groups, "busy")?.cardIds.join() === "card.rope_line,relic.trophy_wall", "북적이는 날 묶음");
+  assert(themeOf(groups, "family.hall")?.cardIds.includes("relic.hall_crest"), "홀 문장 묶음");
+  for (const group of groups) {
+    assert(group.cardIds.length >= 2, "혼자인 묶음");
+    assert(group.cardIds.every((id) => owned.includes(id)), "가진 카드만");
+    // 묶음 안 카드는 모두 묶음의 다른 카드 하나 이상과 그 주제로 맞는다.
+    for (const id of group.cardIds) {
+      const partners = themeOf(synergiesForPick(id, group.cardIds), group.themeId)?.cardIds ?? [];
+      assert(partners.length > 0, `${group.themeId}: ${id}에 짝이 없음`);
+    }
+  }
+  const family = (group) => (group.themeId.startsWith("family.") ? 1 : 0);
+  for (let index = 1; index < groups.length; index += 1) {
+    const [before, after] = [groups[index - 1], groups[index]];
+    assert(family(before) < family(after) || (family(before) === family(after) && before.cardIds.length >= after.cardIds.length),
+      "계열 묶음은 뒤, 그 안에서 큰 묶음 먼저");
+  }
+  for (let index = 1; index < groups.length; index += 1) {
+    assert(!groups.slice(0, index).some((earlier) => groups[index].cardIds.every((id) => earlier.cardIds.includes(id))),
+      `${groups[index].themeId}: 앞 묶음에 다 들어 있음`);
+  }
+  // 장날 저울·등불줄은 조용한 날 묶음 안에 있으니 장날 묶음은 따로 나오지 않는다.
+  const calmMarket = ownedSynergyGroups(["card.lantern_row", "relic.haggler_scales", "card.quiet_corner"]);
+  assert(calmMarket.length === 1 && calmMarket[0].themeId === "calm", `장날 묶음 중복 ${JSON.stringify(calmMarket)}`);
+  assert(ownedSynergyGroups(["card.signboard"]).length === 0 && ownedSynergyGroups([]).length === 0, "한 장이면 묶음 없음");
+  return `${groups.length} groups`;
 });
 
 await check("synergy-results-are-owned-only-and-stable", () => {

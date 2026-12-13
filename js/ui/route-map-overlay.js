@@ -437,6 +437,18 @@ export class RouteMapOverlay {
     this.detail.append(section);
   }
 
+  /** 고르기 창 안내: 오늘 칸이면 한 번 더 누르기, 앞날 칸이면 오늘 어느 칸으로 가야 이어지는지(빛나는 길의 첫 칸). */
+  #pickHint(node, pickable) {
+    if (pickable) return t("한 번 더 누르면 이 칸을 고를 수 있어요.");
+    const today = this.projection?.day ?? 1;
+    if (node.day <= today) return t("오늘은 갈 수 없는 칸이에요.");
+    // 갈 수 없는 앞날 칸은 아래 길 요약이 "이미 지났어요"라고 말한다.
+    const first = this.#planFor(node.nodeId)?.[0];
+    if (!first) return null;
+    return t("{0}일 뒤의 칸이에요. 오늘 {1} 칸으로 가면 이 길로 이어져요.", node.day - today,
+      t(getRouteNodeType(first.type)?.displayName ?? first.type));
+  }
+
   #renderDetail() {
     const doc = this.root;
     const nodeId = this.previewNodeId ?? this.selectedNodeId;
@@ -477,23 +489,22 @@ export class RouteMapOverlay {
     );
     meters.append(risk, reward);
     this.detail.append(head, description, meters);
-    this.#renderDetailExtras(node, type);
     const pickable = this.mode === "pick" && this.projection.reachableNodeIds.includes(node.nodeId);
-    if (this.mode === "pick") {
-      if (pickable && node.nodeId === this.selectedNodeId) {
-        const go = doc.createElement("button");
-        go.type = "button";
-        go.className = "btn-primary route-detail-go";
-        go.dataset.routeAction = "pick";
-        go.textContent = t("이 길로 간다");
-        go.addEventListener("click", () => this.#pick(node.nodeId, go));
-        this.detail.append(go);
-      } else {
-        this.detail.append(Object.assign(doc.createElement("p"), {
-          className: "route-detail-hint",
-          textContent: pickable ? t("한 번 더 누르면 이 칸을 고를 수 있어요.") : t("오늘은 갈 수 없는 칸이에요."),
-        }));
-      }
+    const showGo = pickable && node.nodeId === this.selectedNodeId;
+    // 고르기 안내는 칸 설명 바로 아래(작은 화면에서도 스크롤 없이 보인다). "이 길로 간다"는 맨 아래에 붙는다.
+    if (this.mode === "pick" && !showGo) {
+      const hint = this.#pickHint(node, pickable);
+      if (hint) this.detail.append(Object.assign(doc.createElement("p"), { className: "route-detail-hint", textContent: hint }));
+    }
+    this.#renderDetailExtras(node, type);
+    if (showGo) {
+      const go = doc.createElement("button");
+      go.type = "button";
+      go.className = "btn-primary route-detail-go";
+      go.dataset.routeAction = "pick";
+      go.textContent = t("이 길로 간다");
+      go.addEventListener("click", () => this.#pick(node.nodeId, go));
+      this.detail.append(go);
     }
   }
 
