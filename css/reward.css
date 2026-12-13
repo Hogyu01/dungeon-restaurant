@@ -1,0 +1,420 @@
+/* 보상 연출: 보물 상자·연회 전리품 열기, 카드 착지 빛, 고른 순간, 결과 창 해금 칸.
+ * 그림은 모두 기존 것(map-icons.png 상자·연회 칸, 카드·유물 아이콘)을 다시 쓰고, 빛과 움직임은 CSS로 그린다.
+ * 시간 값은 management-ui.js의 REVEAL_LEAD_MS(1.05초)·PICK_HOLD_MS·UNLOCK_STAGGER_MS와 맞춘다. */
+
+/* ------------------------------------------------------------------ 카드 창: 출처 아이콘과 제목 */
+
+#upgrade-overlay h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#upgrade-overlay[data-source="treasure"] h2::before,
+#upgrade-overlay[data-source="elite"] h2::before {
+  content: "";
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  background: url("../assets/ui-art/map-icons.png") 0 0 / 576px 48px no-repeat;
+  background-position: -432px 0;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.6)) drop-shadow(0 0 10px rgba(255, 196, 80, 0.55));
+}
+
+#upgrade-overlay[data-source="elite"] h2::before {
+  background-position: -384px 0;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.6)) drop-shadow(0 0 10px rgba(240, 96, 64, 0.6));
+}
+
+#upgrade-overlay[data-source="elite"] .credits-panel h2 {
+  color: #ffc09a;
+  text-shadow: 0 2px 0 #000, 0 0 18px rgba(240, 96, 64, 0.7);
+}
+
+/* 카드가 다 놓이기 전에는 고를 수 없다: 들리지도, 손가락 커서도 없다. */
+#upgrade-overlay[data-dealing="true"] .upgrade-card {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* 상자 빛살, 카드가 뒤집혀 들어오는 첫 자리, 물러나는 카드가 창에 스크롤 막대를 만들지 않게 카드 자리 밖 24px에서 자른다. */
+#upgrade-overlay .upgrade-cards {
+  position: relative;
+  overflow: clip;
+  overflow-clip-margin: 24px;
+}
+
+/* 첫 카드는 --deal-lead 뒤에 나온다(보물 상자 날 1.05초, 평소 0.08초). */
+#upgrade-overlay .upgrade-card {
+  animation-delay: calc(var(--deal-index, 0) * 0.14s + var(--deal-lead, 0.08s));
+}
+
+/* 고르기·물러나기 연출은 바로 시작한다(위의 deal 지연을 이어받지 않게). */
+#upgrade-overlay .upgrade-card.is-picked,
+#upgrade-overlay .upgrade-card.is-dismissed {
+  animation-delay: 0s;
+}
+
+/* ------------------------------------------------------------------ 상자 열기 */
+
+.reward-reveal {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  z-index: 4;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.reward-reveal > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+
+.reward-reveal-icon.route-detail-icon {
+  --route-icon: 128px;
+  animation: reward-chest 1.05s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.55));
+}
+
+/* 떨어져 튀고(0~22%), 세 번 흔들리고(22~70%), 부풀며 빛나다(70~86%) 사라진다. */
+@keyframes reward-chest {
+  0% { opacity: 0; transform: translate(-50%, -160%) scale(0.5); }
+  14% { opacity: 1; transform: translate(-50%, -44%) scale(1.08, 0.9); }
+  22% { transform: translate(-50%, -50%) scale(1); }
+  30% { transform: translate(-50%, -50%) rotate(-9deg); }
+  38% { transform: translate(-50%, -50%) rotate(8deg); }
+  46% { transform: translate(-50%, -50%) rotate(-7deg); }
+  54% { transform: translate(-50%, -50%) rotate(6deg); }
+  62% { transform: translate(-50%, -50%) rotate(-3deg) scale(1.04); filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.55)) brightness(1.1); }
+  78% { opacity: 1; transform: translate(-50%, -54%) scale(1.22); filter: drop-shadow(0 0 24px rgba(255, 220, 130, 1)) brightness(1.9); }
+  100% { opacity: 0; transform: translate(-50%, -58%) scale(1.5); filter: drop-shadow(0 0 30px rgba(255, 220, 130, 1)) brightness(2.6); }
+}
+
+/* 상자 뒤로 도는 빛살 */
+.reward-reveal-rays {
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 120, 0.42) 0deg 7deg, rgba(255, 214, 120, 0) 7deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, rgba(0, 0, 0, 0.55) 34%, transparent 66%);
+  mask: radial-gradient(circle, #000 8%, rgba(0, 0, 0, 0.55) 34%, transparent 66%);
+  animation: reward-rays 1.6s ease-out both;
+}
+
+#upgrade-overlay[data-source="elite"] .reward-reveal-rays {
+  background: repeating-conic-gradient(from 0deg, rgba(255, 140, 90, 0.42) 0deg 7deg, rgba(255, 140, 90, 0) 7deg 22deg);
+}
+
+@keyframes reward-rays {
+  0%, 30% { opacity: 0; transform: translate(-50%, -50%) rotate(0deg) scale(0.4); }
+  60% { opacity: 0.7; }
+  72% { opacity: 1; transform: translate(-50%, -50%) rotate(40deg) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(80deg) scale(1.35); }
+}
+
+.reward-reveal-glow {
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 220, 140, 0.55), rgba(255, 180, 80, 0) 68%);
+  animation: reward-glow 1.4s ease-out both;
+}
+
+@keyframes reward-glow {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+  40% { opacity: 0.6; }
+  70% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+}
+
+/* 상자가 열리는 순간의 흰 섬광 */
+.reward-reveal-flash {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 252, 235, 0.95), rgba(255, 236, 180, 0.5) 40%, rgba(255, 220, 140, 0) 70%);
+  animation: reward-flash 1.3s ease-out both;
+}
+
+@keyframes reward-flash {
+  0%, 70% { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+  80% { opacity: 1; transform: translate(-50%, -50%) scale(1.4); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(3.4); }
+}
+
+/* ------------------------------------------------------------------ 카드 착지: 희귀도 빛 */
+
+.upgrade-card-art {
+  position: relative;
+}
+
+/* 카드가 놓이는 순간 그림 둘레로 희귀도 색 고리가 퍼진다(일반 = 구리, 희귀 = 파랑, 전설 = 금). */
+.upgrade-card-art::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 4px solid var(--rarity, #d49a52);
+  opacity: 0;
+  pointer-events: none;
+  animation: rarity-land 0.75s ease-out both;
+  animation-delay: calc(var(--deal-index, 0) * 0.14s + var(--deal-lead, 0.08s) + 0.26s);
+}
+
+@keyframes rarity-land {
+  0% { opacity: 0; transform: scale(0.55); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.75); }
+}
+
+/* 희귀·전설: 그림 뒤로 천천히 도는 빛살 */
+.upgrade-card[data-kind="relic"] .upgrade-card-art::before {
+  content: "";
+  position: absolute;
+  inset: -30px;
+  z-index: -1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, var(--rarity-glow) 0deg 8deg, transparent 8deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%);
+  mask: radial-gradient(circle, #000 30%, transparent 70%);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: rarity-rays 14s linear infinite;
+}
+
+.upgrade-card[data-rarity="legendary"] .upgrade-card-art::before {
+  opacity: 0.9;
+  animation-duration: 9s;
+}
+
+.upgrade-card[data-kind="relic"] .upgrade-card-art {
+  isolation: isolate;
+}
+
+@keyframes rarity-rays {
+  to { transform: rotate(360deg); }
+}
+
+/* ------------------------------------------------------------------ 고른 순간 */
+
+/* 위쪽(설명 글) 대신 아래로 커지게 위 가장자리를 기준으로 키운다. */
+.upgrade-card.is-picked {
+  z-index: 2;
+  transform-origin: 50% 0;
+  animation: card-picked 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes card-picked {
+  0% { transform: translateY(0) scale(1); }
+  55% { transform: translateY(-6px) scale(1.05); }
+  100% { transform: translateY(-4px) scale(1.035); }
+}
+
+.upgrade-card.is-picked .upgrade-card-ribbon {
+  background: linear-gradient(90deg, #d8962e, #fff2b8 50%, #d8962e);
+  border-color: #140c0a;
+  color: #2a1606;
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: 0 0 16px rgba(255, 214, 120, 0.9);
+  animation: picked-ribbon 0.36s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes picked-ribbon {
+  0% { transform: scale(0.6) rotate(-6deg); }
+  100% { transform: scale(1.12) rotate(0); }
+}
+
+/* 고른 카드의 그림 둘레로 큰 빛 고리가 두 번 퍼진다. */
+.upgrade-card.is-picked .upgrade-card-art::after {
+  border-color: #ffe08a;
+  animation: picked-burst 0.7s ease-out both;
+  animation-delay: 0s;
+}
+
+@keyframes picked-burst {
+  0% { opacity: 1; transform: scale(0.7); box-shadow: 0 0 0 0 rgba(255, 224, 138, 0.8); }
+  100% { opacity: 0; transform: scale(2.1); box-shadow: 0 0 0 18px rgba(255, 224, 138, 0); }
+}
+
+.upgrade-card.is-picked .upgrade-card-art::before {
+  opacity: 1;
+  animation-duration: 3s;
+}
+
+.upgrade-card.is-picked:not([data-kind="relic"]) {
+  filter: drop-shadow(0 0 22px rgba(255, 214, 120, 0.95)) drop-shadow(0 6px 0 rgba(0, 0, 0, 0.4));
+}
+
+/* 고르지 않은 카드는 어둡게 가라앉으며 물러난다. */
+.upgrade-card.is-dismissed {
+  animation: card-dismissed 0.45s ease-in both;
+}
+
+@keyframes card-dismissed {
+  0% { opacity: 1; transform: none; filter: none; }
+  100% { opacity: 0.22; transform: translateY(10px) scale(0.92); filter: grayscale(0.7) brightness(0.6); }
+}
+
+.upgrade-card.is-dismissed:nth-child(odd) {
+  animation-name: card-dismissed-left;
+}
+
+@keyframes card-dismissed-left {
+  0% { opacity: 1; transform: none; filter: none; }
+  100% { opacity: 0.22; transform: translateY(10px) rotate(-3deg) scale(0.92); filter: grayscale(0.7) brightness(0.6); }
+}
+
+/* ------------------------------------------------------------------ 결과 창: 새로 열린 것 */
+
+.unlock-reveal {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.unlock-reveal-title {
+  color: #8a4a12;
+  font-family: var(--font-pixel);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.unlock-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 8px;
+}
+
+.unlock-tile {
+  --rarity: #4f86cc;
+  --rarity-glow: rgba(79, 134, 204, 0.5);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 8px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 18% 50%, var(--rarity-glow), rgba(0, 0, 0, 0) 60%),
+    linear-gradient(180deg, #2b1d14, #160f0b);
+  border: 2px solid var(--rarity);
+  box-shadow: 0 0 0 2px #140c0a, 0 3px 0 rgba(60, 36, 18, 0.45);
+  color: #ffe2a4;
+}
+
+.unlock-tile[data-rarity="legendary"] {
+  --rarity: #f0b44a;
+  --rarity-glow: rgba(255, 176, 64, 0.55);
+}
+
+.unlock-tile[data-rarity="perk"] {
+  --rarity: #6aa84f;
+  --rarity-glow: rgba(120, 200, 100, 0.45);
+}
+
+.unlock-tile-icons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.unlock-tile-icon {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55));
+}
+
+.unlock-tile-more {
+  padding-left: 2px;
+  color: #ffe08a;
+  font-family: var(--font-pixel);
+  font-size: 0.875rem;
+}
+
+.unlock-tile-name {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-shadow: 0 1px 0 #000;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* 집계가 끝나기 전에는 자리만 잡아 두고, 끝나면 한 칸씩 튀어나와 빛이 훑고 지나간다. */
+.unlock-reveal:not(.is-revealed) .unlock-tile {
+  opacity: 0;
+}
+
+.unlock-reveal.is-revealed .unlock-tile {
+  animation: unlock-pop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: calc(var(--unlock-index, 0) * 0.18s);
+}
+
+@keyframes unlock-pop {
+  0% { opacity: 0; transform: translateY(14px) scale(0.6); filter: brightness(2.2); }
+  60% { opacity: 1; transform: translateY(-3px) scale(1.06); filter: brightness(1.4); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+
+.unlock-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, rgba(255, 240, 200, 0) 35%, rgba(255, 244, 210, 0.45) 50%, rgba(255, 240, 200, 0) 65%) no-repeat;
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.unlock-reveal.is-revealed .unlock-tile::after {
+  animation: unlock-sheen 0.9s ease-out both;
+  animation-delay: calc(var(--unlock-index, 0) * 0.18s + 0.25s);
+}
+
+.unlock-reveal.is-revealed .unlock-tile[data-rarity="legendary"]::after {
+  animation: unlock-sheen 0.9s ease-out calc(var(--unlock-index, 0) * 0.18s + 0.25s) both,
+    unlock-sheen 3.6s ease-in-out 2.4s infinite;
+}
+
+@keyframes unlock-sheen {
+  0% { background-position: 130% 0; }
+  100% { background-position: -30% 0; }
+}
+
+/* 방금 열린 도전 단계 */
+.campaign-result-challenge.is-new-level {
+  justify-self: center;
+  padding: 6px 14px;
+  background: #3a2414;
+  border: 2px solid #f0b44a;
+  box-shadow: 0 0 0 2px #140c0a, 0 0 14px rgba(255, 196, 80, 0.45);
+  color: #ffe08a;
+  font-weight: 700;
+  animation: unlock-pop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 0.4s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reward-reveal {
+    display: none;
+  }
+
+  .unlock-reveal .unlock-tile,
+  .unlock-reveal:not(.is-revealed) .unlock-tile {
+    opacity: 1;
+  }
+}

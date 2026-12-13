@@ -11,6 +11,9 @@
 // flying into the storage row); delivery closes a sample adventurer haul so its ingredients fly to the storage.
 // &freezeFx=<ms> holds the gather/cook effects (pot drops, result pop, flying icons) that far in, for QA shots.
 // incident and treasure take an optional &pick=<incidentId> or &pick=<cardId>,<cardId>,<cardId> to show other content.
+// treasure also takes &source=elite (the banquet-spoils relic pick), &revealAt=<ms> (hold the chest opening and the
+// card deal that far in) and &chosen=<index> (show the picked moment on that card, held &pickedAt=<ms> in, default 260;
+// nothing is really picked).
 // &hints=1 keeps the first-day hints (world pointers, first-time tips) on; otherwise they are off.
 // &daylight=<0..1|morning|afternoon|evening|night> holds the room's time-of-day light there (presentation only,
 // the service clock runs as usual); without it the light follows the clock (planning is morning).
@@ -612,6 +615,24 @@ async function cookAndServeOne({ root, app }) {
   return { ok: served, orderId: order.orderId };
 }
 
+function nextFrame(root) {
+  const win = root.defaultView;
+  return new Promise((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+}
+
+/** Pauses the CSS animations under container whose target passes keep, atMs into each (QA shots only). */
+function holdAnimations(container, keep, atMs) {
+  let held = 0;
+  for (const animation of container?.getAnimations?.({ subtree: true }) ?? []) {
+    const target = animation.effect?.target;
+    if (!target || !keep(target)) continue;
+    animation.pause();
+    animation.currentTime = atMs;
+    held += 1;
+  }
+  return held;
+}
+
 // &freezeFx=<ms>: hold the gather/cook effects that far in so a capture lands mid-effect (QA only).
 const FREEZABLE_FX = ".cook-pot-scene, .cook-result, .craft-fx-layer, .stock-chip";
 
@@ -1068,9 +1089,28 @@ async function showRogueliteScene({ root, app, scene }) {
       ? chosen.map((card) => ({ ...card, effect: card.effect ?? card.effects?.[0] ?? null, stacks: 0 }))
       : projection.offers;
     const routeAhead = routeAheadToday(snapshot.campaign.campaignId, [], 8);
-    const opened = app.upgradeCardOverlay.open({ ...projection, offers, routeAhead, treasureDay: offers.some((card) => card.rarity !== "common") });
+    const treasureDay = offers.some((card) => card.rarity !== "common");
+    const rewardSource = !treasureDay ? "daily" : (searchParam(root, "source") === "elite" ? "elite" : "treasure");
+    const opened = app.upgradeCardOverlay.open({ ...projection, offers, routeAhead, treasureDay, rewardSource });
+    const overlay = root.querySelector("#upgrade-overlay");
+    const revealAt = searchParam(root, "revealAt");
+    if (revealAt !== null) {
+      // Hold the chest opening / card deal that far in (QA shot of the moment before the cards land).
+      await nextFrame(root);
+      holdAnimations(overlay, () => true, Math.max(0, Number(revealAt) || 0));
+      return { scene, opened, revealAt: Number(revealAt) };
+    }
     // The cards deal in one by one; the store shot shows them all on the table.
     await app.upgradeCardOverlay.settled;
+    const chosenIndex = searchParam(root, "chosen");
+    if (chosenIndex !== null) {
+      const button = overlay?.querySelectorAll(".upgrade-card")[Number(chosenIndex) || 0];
+      const chosen = app.upgradeCardOverlay.previewPicked(button?.dataset.cardId ?? null);
+      await nextFrame(root);
+      const atMs = Math.max(0, Number(searchParam(root, "pickedAt") ?? 260) || 0);
+      holdAnimations(overlay, (target) => Boolean(target.closest?.(".is-picked, .is-dismissed")), atMs);
+      return { scene, opened, chosen };
+    }
     return { scene, opened };
   }
   const terminalResult = { type: "VICTORY", days: 14, debtG: 0, reputation: 74, cashG: 412, arrearsG: 0, revenueG: 6120, terminalOperatingProfitG: 3212 };

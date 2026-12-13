@@ -1255,6 +1255,10 @@ export function projectRunUpgrades(snapshot) {
   return freezeDeep({
     pendingPick: offerIds.length > 0,
     treasureDay: offerIds.some((cardId) => RELIC_ID_SET.has(cardId)),
+    // 유물이 어디서 왔는지(화면 연출용): 보물 상자 날, 어제 연회(엘리트) 칸의 전리품, 평소 카드.
+    rewardSource: !offerIds.some((cardId) => RELIC_ID_SET.has(cardId))
+      ? "daily"
+      : (isTreasureDay(campaign?.day) ? "treasure" : "elite"),
     offers: offerIds.map((cardId) => ({ ...presentCard(CARD_BY_ID.get(cardId)), stacks: stacks[cardId] })),
     owned: RUN_UPGRADE_CATALOG
       .filter((card) => stacks[card.cardId] > 0)

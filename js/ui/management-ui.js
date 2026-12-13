@@ -9,13 +9,15 @@ import {
 } from "../domain/run-upgrades.js";
 import { ownedSynergyGroups, routeCategoriesWanted, synergiesForPick } from "../domain/run-synergy.js";
 import { catchUpForCampaign } from "../domain/catch-up.js";
-import { lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
+import { getPerk, lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
 import { t } from "./i18n.js";
 import { guestTicketName } from "./guest-chatter.js";
 import { flyToHud, prefersReducedMotion, restartClass, setStatCounter, tallyRows } from "./juice.js";
 import {
   CARD_ICON_PATH,
   EFFECT_ICON_PATH,
+  GOLD_ICON_PATH,
+  REPUTATION_ICON_PATH,
   INCIDENT_ICON_PATH,
   RARITY_LABEL,
   TAG_ICON_PATH,
@@ -704,11 +706,46 @@ export function upgradeCardMeta(offer) {
   return kind ? `${kind} — ${stack}` : stack;
 }
 
-const PICK_FLOURISH_MS = 240;
+// 고른 카드: "획득!" 띠와 빛이 잠깐 머문 뒤(PICK_HOLD_MS) 그림이 HUD로 날아가고, PICK_CLOSE_MS에 창이 닫힌다.
+const PICK_HOLD_MS = 420;
+const PICK_CLOSE_MS = 820;
 // style.css의 card-deal과 같은 값: 카드 한 장 0.5초, 장마다 0.14초 늦게, 첫 장은 0.08초 뒤.
 const DEAL_MS = 500;
 const DEAL_STAGGER_MS = 140;
 const DEAL_LEAD_MS = 80;
+// 보물 상자·연회 전리품: 상자가 떨어져 흔들리다 빛과 함께 열린 뒤(reward.css의 reward-reveal) 카드가 나온다.
+const REVEAL_LEAD_MS = 1050;
+// 카드가 다 놓인 뒤 잠깐 숨을 고른 다음에야 고를 수 있다(급히 누른 클릭이 첫 카드로 가지 않게).
+const PICK_READY_HOLD_MS = 250;
+
+/** 카드 창의 출처별 제목·설명·연출 아이콘(map-icons.png 칸 번호, null이면 상자 연출 없음). */
+const REWARD_SOURCE_VIEW = Object.freeze({
+  daily: { icon: null, title: t("오늘의 업그레이드"), subtitle: t("한 장을 골라요. 고른 카드는 남은 날 동안 계속 쌓여요.") },
+  treasure: {
+    icon: 9,
+    title: t("보물 상자"),
+    subtitle: t("유물을 하나 고를 수 있어요. 같은 계열(홀·주방·장부)을 모으면 세트 보너스가 붙어요."),
+  },
+  elite: {
+    icon: 8,
+    title: t("연회 전리품"),
+    subtitle: t("어제 원정대 연회를 치러 낸 보답이에요. 유물을 하나 고를 수 있어요."),
+  },
+});
+
+function waitMs(win, ms) {
+  return new Promise((resolve) => (win ? win.setTimeout(resolve, ms) : setTimeout(resolve, ms)));
+}
+
+/** 보물 상자(연회 깃발)가 떨어져 흔들리다 빛을 내며 열리는 연출. 표시 전용(클릭을 막지 않는다). */
+export function buildRewardReveal(doc, icon) {
+  const wrap = span(doc, "reward-reveal");
+  wrap.setAttribute("aria-hidden", "true");
+  const sprite = span(doc, "reward-reveal-icon route-detail-icon");
+  sprite.style.setProperty("--icon", String(icon));
+  wrap.append(span(doc, "reward-reveal-rays"), span(doc, "reward-reveal-glow"), sprite, span(doc, "reward-reveal-flash"));
+  return wrap;
+}
 
 /** 카드 아래 한 줄: 몇 장 가졌는지, 몇 장까지인지. 유물은 한 판에 1장. */
 export function upgradeCardStackText(offer) {
@@ -914,11 +951,11 @@ export function buildUpgradeCard(doc, offer, synergyContext = null) {
  * 카드는 한 장씩 뒤집히며 들어온다(CSS card-deal). 마지막 카드가 다 들어오면 resolve된다.
  * 동작 줄이기를 켰거나 애니메이션 이벤트가 오지 않아도 정해진 시간 뒤에는 끝난다.
  */
-export function watchCardDeal(root, buttons) {
+export function watchCardDeal(root, buttons, leadMs = DEAL_LEAD_MS) {
   const win = root?.defaultView;
   const last = buttons.at(-1);
   if (!last || !win || prefersReducedMotion(win)) return Promise.resolve();
-  const limitMs = DEAL_STAGGER_MS * (buttons.length - 1) + DEAL_LEAD_MS + DEAL_MS + 200;
+  const limitMs = DEAL_STAGGER_MS * (buttons.length - 1) + leadMs + DEAL_MS + 200;
   return new Promise((resolve) => {
     const timer = win.setTimeout(resolve, limitMs);
     last.addEventListener("animationend", (event) => {
@@ -945,6 +982,8 @@ export class UpgradeCardOverlay {
     this.subtitle = subtitle;
     this.isOpen = false;
     this.busy = false;
+    this.dealing = false;
+    this._openToken = 0;
     // Escape로는 닫히지 않는다. 카드를 골라야 다음으로 넘어간다.
     this.focusManager = new FocusManager({ root, container: overlay, onEscape: () => undefined });
     this.overlay.setAttribute("aria-hidden", "true");
@@ -954,13 +993,19 @@ export class UpgradeCardOverlay {
     if (!projection?.pendingPick || projection.offers.length === 0) return false;
     this.cards.textContent = "";
     this.status.textContent = "";
-    if (this.title) this.title.textContent = projection.treasureDay ? t("보물 상자") : t("오늘의 업그레이드");
-    if (this.subtitle) {
-      this.subtitle.textContent = projection.treasureDay
-        ? t("유물을 하나 고를 수 있어요. 같은 계열(홀·주방·장부)을 모으면 세트 보너스가 붙어요.")
-        : t("한 장을 골라요. 고른 카드는 남은 날 동안 계속 쌓여요.");
-    }
-    this.overlay.dataset.treasure = projection.treasureDay ? "true" : "false";
+    const source = REWARD_SOURCE_VIEW[projection.rewardSource]
+      ? projection.rewardSource
+      : (projection.treasureDay ? "treasure" : "daily");
+    const view = REWARD_SOURCE_VIEW[source];
+    if (this.title) this.title.textContent = view.title;
+    if (this.subtitle) this.subtitle.textContent = view.subtitle;
+    // data-treasure는 유물 날 전부(보물 상자·연회 전리품): 첫 유물 안내와 금빛 제목이 이것을 본다.
+    this.overlay.dataset.treasure = source === "daily" ? "false" : "true";
+    this.overlay.dataset.source = source;
+    const win = this.root.defaultView;
+    const reveal = view.icon !== null && !prefersReducedMotion(win);
+    const leadMs = reveal ? REVEAL_LEAD_MS : DEAL_LEAD_MS;
+    this.overlay.style.setProperty("--deal-lead", `${leadMs / 1000}s`);
     const synergyContext = { tagPoints: projection.tagPoints ?? {}, owned: projection.owned ?? [], routeAhead: projection.routeAhead ?? null };
     const buttons = projection.offers.map((offer, index) => {
       const button = buildUpgradeCard(this.root, offer, synergyContext);
@@ -969,7 +1014,19 @@ export class UpgradeCardOverlay {
       return button;
     });
     this.cards.append(...buttons);
-    this._dealt = watchCardDeal(this.root, buttons);
+    if (reveal) this.cards.append(buildRewardReveal(this.root, view.icon));
+    // 카드가 다 놓이고 잠깐 숨을 고를 때까지는 고르지 못한다(Slay the Spire 보상 화면처럼).
+    const token = ++this._openToken;
+    const reduced = prefersReducedMotion(win);
+    this.dealing = !reduced;
+    if (this.dealing) this.overlay.dataset.dealing = "true";
+    this._dealt = watchCardDeal(this.root, buttons, leadMs)
+      .then(() => (reduced ? undefined : waitMs(win, PICK_READY_HOLD_MS)))
+      .then(() => {
+        if (token !== this._openToken) return;
+        this.dealing = false;
+        delete this.overlay.dataset.dealing;
+      });
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");
     this.root.documentElement.dataset.modalOpen = "open";
@@ -1017,14 +1074,44 @@ export class UpgradeCardOverlay {
     else launch();
   }
 
-  async #pick(cardId, buttons, chosen = null) {
-    if (this.busy) return;
-    this.busy = true;
+  /** 고른 카드는 띠가 "획득!"으로 바뀌고 빛나며, 나머지는 물러난다. */
+  #markPicked(buttons, chosen) {
     for (const button of buttons) {
       button.disabled = true;
       button.classList.toggle("is-picked", button === chosen);
       button.classList.toggle("is-dismissed", Boolean(chosen) && button !== chosen);
     }
+    const ribbon = chosen?.querySelector(".upgrade-card-ribbon");
+    if (ribbon && ribbon.dataset.label === undefined) {
+      ribbon.dataset.label = ribbon.textContent;
+      ribbon.textContent = t("획득!");
+    }
+  }
+
+  #unmarkPicked(buttons) {
+    for (const button of buttons) {
+      button.disabled = false;
+      button.classList.remove("is-picked", "is-dismissed");
+      const ribbon = button.querySelector(".upgrade-card-ribbon");
+      if (ribbon?.dataset.label !== undefined) {
+        ribbon.textContent = ribbon.dataset.label;
+        delete ribbon.dataset.label;
+      }
+    }
+  }
+
+  /** 스토어 캡처 전용: 카드를 실제로 고르지 않고 "고른 순간" 모습만 보여 준다(저장은 그대로). */
+  previewPicked(cardId) {
+    const buttons = [...this.cards.querySelectorAll(".upgrade-card")];
+    const chosen = buttons.find((button) => button.dataset.cardId === cardId) ?? buttons[0];
+    if (chosen) this.#markPicked(buttons, chosen);
+    return chosen?.dataset.cardId ?? null;
+  }
+
+  async #pick(cardId, buttons, chosen = null) {
+    if (this.busy || this.dealing) return;
+    this.busy = true;
+    this.#markPicked(buttons, chosen);
     let result;
     try {
       result = await this.onPick(cardId);
@@ -1032,19 +1119,18 @@ export class UpgradeCardOverlay {
       result = { ok: false, code: error?.code ?? "UNKNOWN" };
     }
     if (result?.ok) {
-      this.#flyChosenToHud(cardId, chosen);
-      // 고른 카드가 잠깐 빛나고 나머지가 물러나는 것을 보여 준 뒤 닫는다(규칙과 무관한 연출).
+      // 고른 카드가 "획득!" 띠와 함께 잠깐 빛나고 나머지가 물러난 뒤, 그림이 HUD로 날아가고 창이 닫힌다(규칙과 무관한 연출).
       const win = this.root.defaultView;
-      await new Promise((resolve) => (win ? win.setTimeout(resolve, PICK_FLOURISH_MS) : setTimeout(resolve, PICK_FLOURISH_MS)));
+      const reduced = prefersReducedMotion(win);
+      if (!reduced) await waitMs(win, PICK_HOLD_MS);
+      this.#flyChosenToHud(cardId, chosen);
+      if (!reduced) await waitMs(win, PICK_CLOSE_MS - PICK_HOLD_MS);
       this.busy = false;
       this.close();
       return;
     }
     this.busy = false;
-    for (const button of buttons) {
-      button.disabled = false;
-      button.classList.remove("is-picked", "is-dismissed");
-    }
+    this.#unmarkPicked(buttons);
     const message = result?.diagnostics?.find((entry) => typeof entry?.details?.message === "string")?.details?.message;
     this.status.textContent = message ?? t("카드를 고르지 못했어요. ({0})", result?.code ?? "UNKNOWN");
   }
@@ -1052,6 +1138,9 @@ export class UpgradeCardOverlay {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._openToken += 1;
+    this.dealing = false;
+    delete this.overlay.dataset.dealing;
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
     this.root.documentElement.dataset.modalOpen = "closed";
@@ -1479,6 +1568,53 @@ export function buildRunBuildBlock(doc, build) {
   return block;
 }
 
+// 시작 특전은 자기 그림이 없어 가까운 그림을 빌린다(비상금 = 금화, 단골 명부 = 평판 별, 향신료 선반 = 그 유물).
+const PERK_ICON_PATH = Object.freeze({
+  "perk.nest_egg": GOLD_ICON_PATH,
+  "perk.regulars": REPUTATION_ICON_PATH,
+  "perk.heirloom_spices": CARD_ICON_PATH["relic.spice_rack"],
+});
+const UNLOCK_ICONS_SHOWN = 3;
+const UNLOCK_STAGGER_MS = 180;
+const UNLOCK_POP_MS = 650;
+
+/**
+ * 결과 창 "새로 열렸어요": 이번 판으로 열린 명성 단계마다 한 칸. 유물 그림(최대 3개)과 희귀도 테두리,
+ * 특전은 특전 그림. 줄 집계가 끝나면(.is-revealed) 한 칸씩 튀어나오며 빛난다(Slay the Spire의 해금 화면처럼).
+ */
+export function buildUnlockReveal(doc, steps) {
+  if (!steps?.length) return null;
+  const block = doc.createElement("section");
+  block.className = "unlock-reveal";
+  block.append(span(doc, "unlock-reveal-title", t("새로 열렸어요")));
+  const list = span(doc, "unlock-tiles");
+  list.setAttribute("role", "list");
+  steps.forEach((step, index) => {
+    const relics = (step.relicIds ?? []).map((cardId) => getRunUpgradeCard(cardId)).filter(Boolean);
+    const perk = step.perkId ? getPerk(step.perkId) : null;
+    const tile = span(doc, "unlock-tile");
+    tile.setAttribute("role", "listitem");
+    tile.style.setProperty("--unlock-index", String(index));
+    tile.dataset.rarity = relics.some((card) => card.rarity === "legendary") ? "legendary" : relics.length > 0 ? "rare" : "perk";
+    const icons = span(doc, "unlock-tile-icons");
+    for (const card of relics.slice(0, UNLOCK_ICONS_SHOWN)) {
+      const path = CARD_ICON_PATH[card.cardId];
+      if (path) icons.append(iconImage(doc, path, { className: "unlock-tile-icon", alt: "" }));
+    }
+    if (relics.length > UNLOCK_ICONS_SHOWN) icons.append(span(doc, "unlock-tile-more", `+${relics.length - UNLOCK_ICONS_SHOWN}`));
+    if (relics.length === 0 && perk && PERK_ICON_PATH[perk.perkId]) {
+      icons.append(iconImage(doc, PERK_ICON_PATH[perk.perkId], { className: "unlock-tile-icon", alt: "" }));
+    }
+    tile.title = relics.length > 0
+      ? relics.map((card) => t(card.displayName)).join(", ")
+      : (perk ? `${t(perk.displayName)} — ${t(perk.description)}` : t(step.title));
+    tile.append(icons, span(doc, "unlock-tile-name", t(step.title)));
+    list.append(tile);
+  });
+  block.append(list);
+  return block;
+}
+
 export function runSummaryNotes(summary) {
   if (!summary) return [];
   const notes = [];
@@ -1550,6 +1686,7 @@ export class CampaignResultOverlay {
       }
       this.body.append(dt, dd);
     }
+    let unlocks = null;
     if (this.runSummary) {
       this.runSummary.textContent = "";
       const rows = runSummaryRows(runSummary);
@@ -1582,10 +1719,13 @@ export class CampaignResultOverlay {
       }
       const build = buildRunBuildBlock(this.root, runSummary?.build);
       if (build) this.runSummary.append(build);
+      // 새로 열린 단계는 그림 칸으로, 나머지(다음 해금·시드)는 글 한 줄씩.
       const unlockCount = runSummary?.newlyReached?.length ?? 0;
-      runSummaryNotes(runSummary).forEach((text, index) => {
+      unlocks = buildUnlockReveal(this.root, runSummary?.newlyReached);
+      if (unlocks) this.runSummary.append(unlocks);
+      runSummaryNotes(runSummary).slice(unlockCount).forEach((text) => {
         const line = this.root.createElement("p");
-        line.className = index < unlockCount ? "campaign-result-challenge is-unlock" : "campaign-result-challenge";
+        line.className = "campaign-result-challenge";
         line.textContent = text;
         this.runSummary.append(line);
       });
@@ -1595,6 +1735,9 @@ export class CampaignResultOverlay {
     if (this.challengeNote) {
       this.challengeNote.textContent = note ?? "";
       this.challengeNote.classList.toggle("hidden", !note);
+      // 방금 열린 도전 단계는 금빛 띠로 튀어나온다.
+      this.challengeNote.classList.toggle("is-new-level", Boolean(note) && challenge?.newlyUnlocked === challenge?.nextLevel &&
+        challenge?.nextLevel !== null && challenge?.nextLevel !== undefined);
     }
     const hasNext = challenge?.nextLevel !== null && challenge?.nextLevel !== undefined;
     if (this.nextLevelButton) {
@@ -1608,17 +1751,28 @@ export class CampaignResultOverlay {
     this.isOpen = true;
     this.focusManager.activate({ initialFocus: hasNext ? this.nextLevelButton : this.newGameButton });
     this._tally = tallyRows(this.overlay.querySelector(".credits-panel") ?? this.body, tally);
+    // 해금 칸은 점수까지 다 집계된 뒤에 나온다. 그 연출이 끝날 때까지 settled가 기다린다.
+    const win = this.root.defaultView;
+    const tallyDone = this._tally.done;
+    this._settled = tallyDone.then(() => {
+      if (!unlocks) return undefined;
+      unlocks.classList.add("is-revealed");
+      if (prefersReducedMotion(win)) return undefined;
+      const count = unlocks.querySelectorAll(".unlock-tile").length;
+      return waitMs(win, UNLOCK_STAGGER_MS * Math.max(0, count - 1) + UNLOCK_POP_MS);
+    });
   }
 
-  /** 줄 집계 연출이 끝나면 resolve된다(연출이 없으면 바로). */
+  /** 줄 집계와 해금 칸 연출이 끝나면 resolve된다(연출이 없으면 바로). */
   get settled() {
-    return this._tally?.done ?? Promise.resolve();
+    return this._settled ?? this._tally?.done ?? Promise.resolve();
   }
 
   close() {
     if (!this.isOpen) return;
     this._tally?.finish();
     this._tally = null;
+    this._settled = null;
     this.isOpen = false;
     this.overlay.classList.add("hidden");
     this.overlay.setAttribute("aria-hidden", "true");
