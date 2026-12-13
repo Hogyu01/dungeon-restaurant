@@ -133,7 +133,8 @@ export const INCIDENT_CATALOG = freezeDeep([
     description: "던전 입구에서 몬스터가 올라온다는 소문이 돕니다.",
     options: [
       { optionId: "close_early", label: "문을 일찍 닫는다", description: "손님 -3", reputationDelta: 0, effects: { guestCountBonus: -3 } },
-      { optionId: "mercenaries", label: "용병을 부른다", description: "평판 -3 (용병들이 소란을 피움)", reputationDelta: -3, effects: {} },
+      { optionId: "mercenaries", label: "용병을 부른다", description: "평판 -3, 내일 손님 +1 (용병들이 동료를 데려와요)", reputationDelta: -3, effects: {},
+        nextDayEffects: { guestCountBonus: 1 } },
     ],
   },
   {
@@ -150,7 +151,7 @@ export const INCIDENT_CATALOG = freezeDeep([
     displayName: "재료 품귀",
     description: "보급로가 막혀 좋은 재료가 귀합니다.",
     options: [
-      { optionId: "short_menu", label: "메뉴를 줄인다", description: "같은 요리 제값 한도 +1, 손님 -2", reputationDelta: 0, effects: { varietyLimitBonus: 1, guestCountBonus: -2 } },
+      { optionId: "short_menu", label: "메뉴를 줄인다", description: "같은 요리 제값 한도 +1, 손님 -1", reputationDelta: 0, effects: { varietyLimitBonus: 1, guestCountBonus: -1 } },
       { optionId: "make_do", label: "있는 재료로 낸다", description: "오늘 요리 품질 -15", reputationDelta: 0, effects: { dishQualityBonus: -15 } },
     ],
   },
@@ -168,7 +169,8 @@ export const INCIDENT_CATALOG = freezeDeep([
     displayName: "길드 미식가",
     description: "이름난 미식가가 오늘 저녁 들른다는 전갈이 왔습니다.",
     options: [
-      { optionId: "tasting", label: "특선 코스를 낸다", description: "완벽 조리 요리 값 +12%, 손님 -1", reputationDelta: 0, effects: { perfectCookPriceBonusBp: 1_200, guestCountBonus: -1 } },
+      { optionId: "tasting", label: "특선 코스를 낸다", description: "완벽 조리 요리 값 +12%, 손님 -1, 내일 판매가 +2% (미식가의 평이 돌아요)", reputationDelta: 0,
+        effects: { perfectCookPriceBonusBp: 1_200, guestCountBonus: -1 }, nextDayEffects: { salePriceBonusBp: 200 } },
       { optionId: "usual", label: "평소대로 대접한다", description: "평판 +1", reputationDelta: 1, effects: {} },
     ],
   },
@@ -178,7 +180,8 @@ export const INCIDENT_CATALOG = freezeDeep([
     description: "아침부터 장대비가 쏟아집니다.",
     options: [
       { optionId: "awning", label: "처마를 넓힌다", description: "손님 -2, 인내심 +4초", reputationDelta: 0, effects: { guestCountBonus: -2, patienceBonusMs: 4_000 } },
-      { optionId: "open_anyway", label: "그냥 연다", description: "손님 -1, 인내심 -3초 (젖은 손님은 급해요)", reputationDelta: 0, effects: { guestCountBonus: -1, patienceBonusMs: -3_000 } },
+      { optionId: "open_anyway", label: "그냥 연다", description: "손님 -1, 인내심 -3초, 내일 손님 +1 (비 오는 날도 연 가게라고 소문나요)", reputationDelta: 0,
+        effects: { guestCountBonus: -1, patienceBonusMs: -3_000 }, nextDayEffects: { guestCountBonus: 1 } },
     ],
   },
   {
@@ -186,7 +189,8 @@ export const INCIDENT_CATALOG = freezeDeep([
     displayName: "견습 요리사",
     description: "견습 요리사가 하루만 일을 배우게 해 달라고 합니다.",
     options: [
-      { optionId: "hire", label: "하루 맡긴다", description: "타이밍 구간 +0.1초, 판매가 -3%", reputationDelta: 0, effects: { timingWindowBonusMs: 100, salePriceBonusBp: -300 } },
+      { optionId: "hire", label: "하루 맡긴다", description: "타이밍 구간 +0.1초, 판매가 -3%, 내일 타이밍 구간 +0.05초 (한 번 더 와서 거들어요)", reputationDelta: 0,
+        effects: { timingWindowBonusMs: 100, salePriceBonusBp: -300 }, nextDayEffects: { timingWindowBonusMs: 50 } },
       { optionId: "decline", label: "사양한다", description: "변화 없음", reputationDelta: 0, effects: {} },
     ],
   },
@@ -195,8 +199,10 @@ export const INCIDENT_CATALOG = freezeDeep([
     displayName: "경쟁 식당 개업",
     description: "길 건너에 새 식당이 문을 열었습니다.",
     options: [
-      { optionId: "discount", label: "가격을 깎는다", description: "판매가 -6%, 손님 +1", reputationDelta: 0, effects: { salePriceBonusBp: -600, guestCountBonus: 1 } },
-      { optionId: "hold", label: "손님을 믿고 버틴다", description: "손님 -2", reputationDelta: 0, effects: { guestCountBonus: -2 } },
+      { optionId: "discount", label: "가격을 깎는다", description: "판매가 -6%, 손님 +1, 내일 손님 +1·판매가 -3% (깎은 값이 남아요)", reputationDelta: 0,
+        effects: { salePriceBonusBp: -600, guestCountBonus: 1 }, nextDayEffects: { guestCountBonus: 1, salePriceBonusBp: -300 } },
+      { optionId: "hold", label: "손님을 믿고 버틴다", description: "손님 -2, 내일 손님 +1 (떠났던 손님이 돌아와요)", reputationDelta: 0,
+        effects: { guestCountBonus: -2 }, nextDayEffects: { guestCountBonus: 1 } },
     ],
   },
   // --- 사건 2차(2026-12-12). lastingEffects는 고른 날부터 판 끝까지 남는다(지금 대가를 치르고 앞으로 받는 거래).
@@ -216,7 +222,8 @@ export const INCIDENT_CATALOG = freezeDeep([
     description: "배고픈 견습 모험가가 던전에서 길을 잃고 찾아왔습니다.",
     options: [
       { optionId: "feed", label: "밥을 먹여 보낸다", description: "평판 +2, 오늘 판매가 -5%", reputationDelta: 2, effects: { salePriceBonusBp: -500 } },
-      { optionId: "escort", label: "길드까지 데려다준다", description: "평판 +1, 오늘 손님 -2", reputationDelta: 1, effects: { guestCountBonus: -2 } },
+      { optionId: "escort", label: "길드까지 데려다준다", description: "평판 +1, 오늘 손님 -2, 내일 손님 +1 (길드 동료들이 고맙다고 와요)", reputationDelta: 1,
+        effects: { guestCountBonus: -2 }, nextDayEffects: { guestCountBonus: 1 } },
       { optionId: "ignore", label: "모른 척한다", description: "평판 -1", reputationDelta: -1, effects: {} },
     ],
   },
@@ -226,7 +233,8 @@ export const INCIDENT_CATALOG = freezeDeep([
     description: "밤새 지하수가 차올라 창고 바닥이 잠겼습니다.",
     options: [
       { optionId: "bail", label: "물을 퍼낸다", description: "오늘 인내심 -5초 (일손이 모자람)", reputationDelta: 0, effects: { patienceBonusMs: -5_000 } },
-      { optionId: "salvage", label: "젖은 재료도 쓴다", description: "오늘 요리 품질 -12", reputationDelta: 0, effects: { dishQualityBonus: -12 } },
+      { optionId: "salvage", label: "젖은 재료도 쓴다", description: "오늘 요리 품질 -8, 내일도 -6 (젖은 재료가 남아요)", reputationDelta: 0,
+        effects: { dishQualityBonus: -8 }, nextDayEffects: { dishQualityBonus: -6 } },
       { optionId: "close", label: "반나절 문을 닫는다", description: "오늘 손님 -3, 인내심 +3초", reputationDelta: 0,
         effects: { guestCountBonus: -3, patienceBonusMs: 3_000 } },
     ],
@@ -290,7 +298,8 @@ export const INCIDENT_CATALOG = freezeDeep([
       { optionId: "seat", label: "자리를 내어 준다", description: "오늘 손님 -2, 인내심 +5초 (조용해진 홀)", reputationDelta: 0,
         effects: { guestCountBonus: -2, patienceBonusMs: 5_000 } },
       { optionId: "exorcist", label: "퇴마사를 부른다", description: "오늘 판매가 -4%", reputationDelta: 0, effects: { salePriceBonusBp: -400 } },
-      { optionId: "rumor", label: "유령 식당으로 소문낸다", description: "평판 -2, 오늘 손님 +2", reputationDelta: -2, effects: { guestCountBonus: 2 } },
+      { optionId: "rumor", label: "유령 식당으로 소문낸다", description: "평판 -2, 오늘 손님 +2, 내일 손님 +1·인내심 -3초 (구경꾼이 또 와요)", reputationDelta: -2,
+        effects: { guestCountBonus: 2 }, nextDayEffects: { guestCountBonus: 1, patienceBonusMs: -3_000 } },
     ],
   },
   {
@@ -334,8 +343,8 @@ export const INCIDENT_CATALOG = freezeDeep([
     options: [
       { optionId: "stall", label: "노점을 낸다", description: "오늘 손님 +2, 인내심 -7초", reputationDelta: 0,
         effects: { guestCountBonus: 2, patienceBonusMs: -7_000 } },
-      { optionId: "bargains", label: "재료를 싸게 사 온다", description: "오늘 시장값 -10%, 손님 -1", reputationDelta: 0,
-        effects: { marketPriceBonusBp: -1_000, guestCountBonus: -1 } },
+      { optionId: "bargains", label: "재료를 싸게 사 온다", description: "오늘 시장값 -10%, 손님 -1, 내일 손님 +1 (야시장 손님이 다음 날 찾아와요)", reputationDelta: 0,
+        effects: { marketPriceBonusBp: -1_000, guestCountBonus: -1 }, nextDayEffects: { guestCountBonus: 1 } },
       { optionId: "stay", label: "가게만 지킨다", description: "오늘 손님 -1 (다들 야시장에 감)", reputationDelta: 0, effects: { guestCountBonus: -1 } },
     ],
   },
@@ -452,6 +461,127 @@ export function incidentOfferedToday({ campaignId, day, extensions }) {
   return node?.type === "event" ? offerIncident({ campaignId, day }) : null;
 }
 
+// --- 이번 철 (r12) -----------------------------------------------------------
+/**
+ * 판을 시작할 때 시드로 정해지는 "이번 철". 철마다 재료 하나가 주인공이라(그 재료의 그림을 쓴다) 그 재료값과
+ * 그 재료가 든 요리 값이 바뀌고, 몇몇 철은 손님·인내심 규칙도 바꾼다. 그래서 판마다 잘 팔리는 요리 짝과
+ * 지도에서 고를 길이 달라진다. 효과 모양은 카드와 같다(effects는 늘, hooks는 조건이 맞을 때, run-upgrades.js가 더한다).
+ * 슬롯의 첫 판과 QA 경로(고정 시드)는 철이 없다. 예전 저장은 seasonId가 없어서 철이 없는 판으로 본다.
+ */
+const SEASON_EFFECT = Object.freeze({
+  MARKET: "MARKET_PRICE_BONUS_BP",
+  PRICE: "SALE_PRICE_BONUS_BP",
+  GUESTS: "GUEST_COUNT_BONUS",
+  PATIENCE: "PATIENCE_BONUS_MS",
+  VARIETY: "VARIETY_LIMIT_BONUS",
+  PERFECT_PRICE: "PERFECT_COOK_PRICE_BONUS_BP",
+});
+const seasonMarket = (ingredientId, value) => ({ label: "제철 재료", when: { marketIngredients: [ingredientId] },
+  effects: [{ type: SEASON_EFFECT.MARKET, value }] });
+const SEASON_DISH = { label: "제철 요리" };
+const seasonDish = (ingredientIds, effects, { label } = SEASON_DISH) => ({ label, when: { dishIngredients: ingredientIds }, effects });
+
+export const SEASON_CATALOG = freezeDeep([
+  {
+    seasonId: "season.slime_swarm", ingredientId: "ingredient.slime_gel", ingredientName: "슬라임 젤리", displayName: "슬라임 대발생",
+    description: "슬라임 젤리 값 -50%, 젤리 요리 제값 한도 +1, 그 밖의 재료값 +4% (짐마차가 슬라임에 막혀요).",
+    effects: [{ type: SEASON_EFFECT.MARKET, value: 400 }],
+    hooks: [seasonMarket("ingredient.slime_gel", -5_400), seasonDish(["ingredient.slime_gel"], [{ type: SEASON_EFFECT.VARIETY, value: 1 }])],
+  },
+  {
+    seasonId: "season.mushroom_bloom", ingredientId: "ingredient.cave_mushroom", ingredientName: "동굴 버섯", displayName: "버섯 풍년",
+    description: "동굴 버섯 값 -45%, 버섯 요리 값 +10%, 그 밖의 재료값 +6%.",
+    effects: [{ type: SEASON_EFFECT.MARKET, value: 600 }],
+    hooks: [seasonMarket("ingredient.cave_mushroom", -5_100), seasonDish(["ingredient.cave_mushroom"], [{ type: SEASON_EFFECT.PRICE, value: 1_000 }])],
+  },
+  {
+    seasonId: "season.starherb_bloom", ingredientId: "ingredient.glow_herb", ingredientName: "별빛 허브", displayName: "별빛 허브 꽃철",
+    description: "별빛 허브 값 -40%, 허브 요리 값 +5%, 그 밖의 재료값 +3%.",
+    effects: [{ type: SEASON_EFFECT.MARKET, value: 300 }],
+    hooks: [seasonMarket("ingredient.glow_herb", -4_300), seasonDish(["ingredient.glow_herb"], [{ type: SEASON_EFFECT.PRICE, value: 500 }])],
+  },
+  {
+    seasonId: "season.onion_harvest", ingredientId: "ingredient.ember_pepper", ingredientName: "늪지 양파", displayName: "늪지 양파 철",
+    description: "늪지 양파 값 -40%, 양파 요리 값 +15%, 그 밖의 재료값 +3% (눈이 매운 철).",
+    effects: [{ type: SEASON_EFFECT.MARKET, value: 300 }],
+    hooks: [seasonMarket("ingredient.ember_pepper", -4_300), seasonDish(["ingredient.ember_pepper"], [{ type: SEASON_EFFECT.PRICE, value: 1_500 }])],
+  },
+  {
+    seasonId: "season.moonroot_harvest", ingredientId: "ingredient.moonroot", ingredientName: "달빛 당근", displayName: "달빛 당근 수확철",
+    description: "달빛 당근 값 -25%, 그 밖의 재료값 +5%.",
+    effects: [{ type: SEASON_EFFECT.MARKET, value: 500 }],
+    hooks: [seasonMarket("ingredient.moonroot", -3_000)],
+  },
+  {
+    seasonId: "season.salt_vein", ingredientId: "ingredient.crystal_salt", ingredientName: "소금 수정", displayName: "소금 광맥 개발",
+    description: "광부들이 든든한 요리를 찾아요: 소금 요리 값 +22%, 소금 없는 요리 값 -3%, 손님 인내심 +2초 (느긋한 광부들).",
+    effects: [{ type: SEASON_EFFECT.PATIENCE, value: 2_000 }],
+    hooks: [seasonDish(["ingredient.crystal_salt"], [{ type: SEASON_EFFECT.PRICE, value: 2_200 }]),
+      { label: "소금 없는 요리", when: { dishLacksIngredients: ["ingredient.crystal_salt"] }, effects: [{ type: SEASON_EFFECT.PRICE, value: -300 }] }],
+  },
+  {
+    seasonId: "season.antidote_drought", ingredientId: "ingredient.stonegrain", ingredientName: "해독초", displayName: "해독초 가뭄",
+    description: "해독초 값 +50%, 해독초 없는 요리 값 +6%.",
+    effects: [],
+    hooks: [seasonMarket("ingredient.stonegrain", 5_000),
+      { label: "해독초 없는 요리", when: { dishLacksIngredients: ["ingredient.stonegrain"] }, effects: [{ type: SEASON_EFFECT.PRICE, value: 600 }] }],
+  },
+  {
+    seasonId: "season.lizard_run", ingredientId: "ingredient.griffin_egg", ingredientName: "화염 도마뱀 고기", displayName: "화염 도마뱀 이동철",
+    description: "화염 도마뱀 고기 값 -40%, 그 밖의 재료값 +3%.",
+    effects: [{ type: SEASON_EFFECT.MARKET, value: 300 }],
+    hooks: [seasonMarket("ingredient.griffin_egg", -4_300)],
+  },
+  {
+    seasonId: "season.acid_blight", ingredientId: "ingredient.mimic_bean", ingredientName: "산성 열매", displayName: "산성 열매 흉년",
+    description: "산성 열매 값 +50%, 열매 요리 값 -8%, 열매 없는 요리 값 +12%.",
+    effects: [],
+    hooks: [seasonMarket("ingredient.mimic_bean", 5_000),
+      seasonDish(["ingredient.mimic_bean"], [{ type: SEASON_EFFECT.PRICE, value: -800 }], { label: "귀한 열매 요리" }),
+      { label: "열매 없는 요리", when: { dishLacksIngredients: ["ingredient.mimic_bean"] }, effects: [{ type: SEASON_EFFECT.PRICE, value: 1_200 }] }],
+  },
+  {
+    seasonId: "season.boar_hunt", ingredientId: "ingredient.moss_cheese", ingredientName: "서리 멧돼지 고기", displayName: "서리 멧돼지 사냥철",
+    description: "서리 멧돼지 고기 값 -30%, 그 밖의 재료값 +4%.",
+    effects: [{ type: SEASON_EFFECT.MARKET, value: 400 }],
+    hooks: [seasonMarket("ingredient.moss_cheese", -3_400)],
+  },
+]);
+const SEASON_BY_ID = new Map(SEASON_CATALOG.map((season) => [season.seasonId, season]));
+
+export function getSeason(seasonId) {
+  return SEASON_BY_ID.get(seasonId) ?? null;
+}
+
+/** 새 판의 철. 고정 시드(슬롯 첫 판, QA)는 철이 없다. */
+export function seasonIdForSeed(seed) {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffff_ffff || (seed >>> 0) === LEGACY_FIXED_SEED) return null;
+  return SEASON_CATALOG[hash32(`dungeon-restaurant:season:${seed >>> 0}`) % SEASON_CATALOG.length].seasonId;
+}
+
+/** 이번 판의 철(없으면 null). */
+export function readRunSeason(extensions) {
+  return getSeason(readRogueliteState(extensions).seasonId);
+}
+
+/**
+ * r12 장날 특가: 철이 있는 판의 장날(지도 "장날" 칸)에는 재료 하나가 더 싸다. 판 시드와 날짜로 정한다(저장 없음).
+ * 철이 없는 판(첫 판, QA, 예전 저장)은 특가도 없다.
+ */
+export const MARKET_DEAL_RULES = Object.freeze({ discountBp: -2_500 });
+const MARKET_DEAL_POOL = Object.freeze([...new Set(SEASON_CATALOG.map((season) => season.ingredientId))].sort());
+
+/** 재료 id → 이름(데이터의 displayName과 같은 글, validate-content가 확인한다). 이번 철 재료만. */
+export function seasonIngredientName(ingredientId) {
+  return SEASON_CATALOG.find((season) => season.ingredientId === ingredientId)?.ingredientName ?? null;
+}
+
+export function marketDealIngredientId(extensions, day) {
+  const state = readRogueliteState(extensions);
+  if (!getSeason(state.seasonId) || !Number.isInteger(state.seed) || !Number.isSafeInteger(day)) return null;
+  return MARKET_DEAL_POOL[hash32(`dungeon-restaurant:market-deal:${state.seed >>> 0}:${day}`) % MARKET_DEAL_POOL.length];
+}
+
 // --- 판 기록 ----------------------------------------------------------------
 function isPlainRecord(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -473,8 +603,8 @@ export const EMPTY_ROGUELITE_STATE = freezeDeep({
 });
 
 /** 새 판의 기록. 판 도중 해금이 늘어도 이번 판의 풀은 그대로다. */
-export function createRogueliteRecord({ seed = null, perkId = null, relicPool = [], startRelicIds = [] } = {}) {
-  return {
+export function createRogueliteRecord({ seed = null, perkId = null, relicPool = [], startRelicIds = [], seasonId = null } = {}) {
+  const record = {
     version: ROGUELITE_VERSION,
     seed: Number.isInteger(seed) ? seed >>> 0 : null,
     perkId: typeof perkId === "string" ? perkId : null,
@@ -483,6 +613,9 @@ export function createRogueliteRecord({ seed = null, perkId = null, relicPool = 
     incidents: [],
     routePicks: [],
   };
+  // r12: 철이 있는 판만 seasonId를 남긴다(없는 판의 기록 모양은 예전과 같다).
+  if (getSeason(seasonId)) record.seasonId = seasonId;
+  return record;
 }
 
 /** extensions에 기록이 없으면(예전 저장) 빈 기록으로 본다. */
@@ -499,6 +632,7 @@ export function validateRogueliteState(state, { knownRelicIds = null } = {}) {
     return validationFailure("INVALID_ROGUELITE_SEED");
   }
   if (state.perkId !== null && !PERK_BY_ID.has(state.perkId)) return validationFailure("INVALID_ROGUELITE_PERK");
+  if (state.seasonId !== undefined && !SEASON_BY_ID.has(state.seasonId)) return validationFailure("INVALID_ROGUELITE_SEASON");
   for (const field of ID_LIST_FIELDS) {
     const list = state[field];
     if (!Array.isArray(list) || new Set(list).size !== list.length || list.some((id) => !isStableIdentifier(id)) ||
@@ -546,9 +680,19 @@ export function incidentEffectsForDay(extensions, day) {
     const option = pickedIncidentOption(entry);
     if (!option) continue;
     if (entry.day === day) add(option.effects);
+    if (entry.day === day - 1) add(option.nextDayEffects); // r12: 어제 고른 선택의 뒤끝(다음 날 하루만)
     add(option.lastingEffects);
   }
   return total;
+}
+
+/** r12: 어제 고른 갈림길 중 오늘 뒤끝(nextDayEffects)이 붙는 것(UI 표시용). */
+export function followUpIncidentPicks(extensions, day) {
+  const state = readRogueliteState(extensions);
+  if (!Number.isSafeInteger(day) || !Array.isArray(state.incidents)) return [];
+  return state.incidents
+    .filter((entry) => entry?.day === day - 1 && pickedIncidentOption(entry)?.nextDayEffects)
+    .map((entry) => ({ day: entry.day, incident: INCIDENT_BY_ID.get(entry.incidentId), option: pickedIncidentOption(entry) }));
 }
 
 /** 지금까지 고른 선택 중 판 끝까지 남는 것(UI 표시용). */
@@ -888,6 +1032,10 @@ export function projectRoute(snapshot) {
     currentNodeId: pendingPick ? null : current?.nodeId ?? null,
     reachableNodeIds: pendingPick ? reachableRouteNodes(route, picks, day).map((entry) => entry.nodeId) : [],
     pendingPick,
+    // r12: 철이 있는 판의 장날 특가 재료(날짜별). 지도에서 장날 칸을 고를 때 보여 준다.
+    marketDeals: Object.fromEntries(route.days.map((routeDay) => routeDay.day)
+      .map((routeDay) => [routeDay, marketDealIngredientId(snapshot.extensions, routeDay)])
+      .filter(([, ingredientId]) => ingredientId)),
   });
 }
 
@@ -1193,7 +1341,7 @@ export function seedOverrideFor(progress, runId) {
 }
 
 /** 새 판을 만들 때 쓰는 기록: 지금 명성으로 열린 유물 풀과 고른 특전. */
-export function rogueliteRecordForNewRun({ seed, legacy }) {
+export function rogueliteRecordForNewRun({ seed, legacy, seasonId = undefined }) {
   const renown = legacy?.renown ?? 0;
   const perk = legacy?.selectedPerkId ? PERK_BY_ID.get(legacy.selectedPerkId) : null;
   const allowedPerk = perk && unlockedPerkIds(renown).includes(perk.perkId) ? perk : null;
@@ -1203,5 +1351,6 @@ export function rogueliteRecordForNewRun({ seed, legacy }) {
     perkId: allowedPerk?.perkId ?? null,
     relicPool: unlockedRelicIds(renown).filter((id) => !startRelicIds.includes(id)),
     startRelicIds,
+    seasonId: seasonId === undefined ? seasonIdForSeed(seed) : seasonId,
   });
 }

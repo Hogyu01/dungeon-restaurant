@@ -4,7 +4,7 @@
 import { calculateSalePriceG, DIRECT_SERVICE_DEFAULTS } from "../js/domain/direct-service.js";
 import { calculateDailyFixedCostG } from "../js/domain/day-initialization.js";
 import { SERVICE_RUSH } from "../js/domain/demand.js";
-import { LADDER_SEED_COUNT, LADDER_TARGETS, loadContent, runMatrix } from "./balance-sim.mjs";
+import { LADDER_SEED_COUNT, LADDER_TARGETS, loadContent, measureRunVariety, runMatrix } from "./balance-sim.mjs";
 import { challengeSimOverrides, MAX_CHALLENGE_LEVEL } from "../js/domain/challenge.js";
 import { CRAVING_RULES, cravingSaleEffects, todayCravingRecipeId } from "../js/domain/guest-kinds.js";
 
@@ -214,6 +214,21 @@ check("two-menu-styles-stay-competitive", () => {
   assert(styles.size >= 2, `가장 좋은 메뉴가 늘 ${[...styles].join(", ")}입니다.`);
   return `가장 큰 차이 ${Math.round(widest * 100)}%p, 1위 메뉴 ${[...styles].join("/")}`;
 });
+
+// ── r12-content: 판마다 달라야 한다 ──
+// 같은 실력·같은 방식(steady, topTwo)으로 48판을 돌려도 '이번 철'·장날 특가·사건 뒤끝 때문에 주력 메뉴와
+// 고른 카드·사건·길이 판마다 달라야 한다. r12 전에는 48판 모두 주력 메뉴가 같았다(1가지, 100%).
+check("runs-differ-across-seeds", () => {
+  const seeds = Array.from({ length: LADDER_SEED_COUNT }, (_unused, index) => index + 1);
+  const variety = measureRunVariety(content, { seeds, skill: "steady", menuStrategy: "topTwo", cardPriority: "reputation",
+    overrides: challengeSimOverrides(content.balance, 0) });
+  assert(variety.seasons >= 8, `이번 철이 ${variety.seasons}가지만 나왔습니다.`);
+  assert(variety.distinctMainMenus >= 4, `주력 메뉴가 ${variety.distinctMainMenus}가지뿐입니다.`);
+  assert(variety.topShare <= 0.6, `가장 흔한 주력 메뉴가 ${Math.round(variety.topShare * 100)}%입니다.`);
+  assert(variety.distance >= 0.55, `판끼리 거리(카드·사건·길)가 ${variety.distance.toFixed(2)}뿐입니다.`);
+  return `주력 메뉴 ${variety.distinctMainMenus}가지, 최다 ${Math.round(variety.topShare * 100)}%, 철 ${variety.seasons}가지, 판 거리 ${variety.distance.toFixed(2)}`;
+});
+// ── r12-content end ──
 
 const passed = results.filter((result) => result.ok).length;
 console.log(`Balance validation: ${passed === results.length ? "PASS" : "FAIL"} (${passed}/${results.length})`);

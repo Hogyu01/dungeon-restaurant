@@ -45,6 +45,7 @@ import {
   newlyReachedSteps,
   ROGUELITE_NAMESPACE,
   rogueliteRecordForNewRun,
+  SEASON_CATALOG,
 } from "../domain/roguelite.js";
 import { bestRoutePlan, routeFor } from "../domain/route-map.js";
 import { planRoutePath, routeAheadToday } from "../domain/run-synergy.js";
@@ -304,6 +305,7 @@ async function setUpScene({ root, app, scene }) {
   if (daylight !== null && app.hub) app.hub.presentationDaylight = daylight;
   const keepHints = new URLSearchParams(root.defaultView?.location?.search ?? "").get("hints") === "1";
   if (!keepHints) app.onboardingHints?.skipAll();
+  showcaseSeason(root, app);
   if (scene === "title") {
     await wait(root, 600);
     return { scene, hints: keepHints };
@@ -979,7 +981,7 @@ function showcaseCatchUpProjection(snapshot) {
         if (!node) break;
         routePicks.push({ day: pickDay, nodeId: node.nodeId, type: node.type });
       }
-      const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), routePicks };
+      const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed, seasonId: showcaseSeasonId() }), routePicks };
       const projection = projectRoute({
         ...snapshot,
         runtimePhase: "PLANNING",
@@ -1009,7 +1011,7 @@ function showcaseRouteProjection(snapshot) {
         if (!node) break;
         routePicks.push({ day: pickDay, nodeId: node.nodeId, type: node.type });
       }
-      const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), routePicks };
+      const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed, seasonId: showcaseSeasonId() }), routePicks };
       const projection = projectRoute({
         ...snapshot,
         runtimePhase: "PLANNING",
@@ -1061,7 +1063,7 @@ export function midRunShowcaseExtensions(snapshot) {
       if (!node) break;
       routePicks.push({ day: pickDay, nodeId: node.nodeId, type: node.type });
     }
-    const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), routePicks,
+    const record = { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed, seasonId: showcaseSeasonId() }), routePicks,
       startRelicIds: [...SHOWCASE_MID_RUN_START_RELICS] };
     const picks = SHOWCASE_MID_RUN_PICKS.slice(0, day - 1).map((cardId, index) => ({ day: index + 2, cardId }));
     const result = { day, extensions: { ...snapshot.extensions, [ROGUELITE_NAMESPACE]: record, [RUN_UPGRADE_NAMESPACE]: { picks } } };
@@ -1098,6 +1100,34 @@ async function showMidRunHud({ root, app }) {
     route: (view.extensions[ROGUELITE_NAMESPACE]?.routePicks ?? []).map((entry) => entry.type) };
 }
 
+// ── r12-content: &season=<id>[&marketDay=1] — 이번 철이 있는 판처럼 그린다(QA 캡처 전용, 저장은 그대로) ──
+// 첫 판(고정 시드)에는 철이 없으므로, 캡처에서 철 안내·이번 철 재료·장날 특가를 보려면 이 값을 준다.
+let SHOWCASE_SEASON_ID;
+function showcaseSeasonId() {
+  return SHOWCASE_SEASON_ID ?? undefined;
+}
+function showcaseSeason(root, app) {
+  const wanted = searchParam(root, "season");
+  if (!SEASON_CATALOG.some((season) => season.seasonId === wanted)) return;
+  SHOWCASE_SEASON_ID = wanted;
+  const marketDay = searchParam(root, "marketDay") === "1";
+  const getSnapshot = app.store.getSnapshot.bind(app.store);
+  let cachedBase = null;
+  let cachedView = null;
+  app.store.getSnapshot = () => {
+    const base = getSnapshot();
+    if (base === cachedBase) return cachedView;
+    cachedBase = base;
+    const record = base.extensions?.[ROGUELITE_NAMESPACE] ?? rogueliteRecordForNewRun({ seed: base.campaign.masterSeed });
+    const day = marketDay ? Math.max(3, base.campaign.day) : base.campaign.day;
+    const routePicks = marketDay ? [{ day, nodeId: `showcase.market.${day}`, type: "market" }] : record.routePicks ?? [];
+    cachedView = { ...base, campaign: { ...base.campaign, day },
+      extensions: { ...base.extensions, [ROGUELITE_NAMESPACE]: { ...record, seasonId: wanted, routePicks } } };
+    return cachedView;
+  };
+}
+// ── r12-content end ──
+
 /** ?pick=a,b,c — 사건·보물 장면에서 다른 콘텐츠를 보여 줄 때(QA 전용). */
 function pickedIds(root) {
   const value = new URLSearchParams(root.defaultView?.location?.search ?? "").get("pick");
@@ -1127,6 +1157,17 @@ async function showRogueliteScene({ root, app, scene }) {
         await wait(root, 200);
         root.querySelector(`#route-map-board [data-node-id="${pick.node.nodeId}"]`)?.focus({ preventScroll: true });
         hovered = pick.node.nodeId;
+        await wait(root, 200);
+      }
+    }
+    // r12: &season=<id>이면 지도에서 가장 가까운 장날 칸을 골라 그날 특가 재료를 보여 준다.
+    if (opened && showcaseSeasonId() && !hovered) {
+      const market = (projection?.days ?? []).flatMap((entry) => entry.nodes)
+        .find((node) => node.type === "market" && node.day >= (projection?.day ?? 1) && projection?.marketDeals?.[node.day]);
+      if (market) {
+        await wait(root, 200);
+        root.querySelector(`#route-map-board [data-node-id="${market.nodeId}"]`)?.focus({ preventScroll: true });
+        hovered = market.nodeId;
         await wait(root, 200);
       }
     }
@@ -1193,7 +1234,7 @@ async function showRogueliteScene({ root, app, scene }) {
     seedText: formatSeed(snapshot.campaign.masterSeed),
     build: runBuildFromSnapshot({ ...snapshot, extensions: {
       ...snapshot.extensions,
-      [ROGUELITE_NAMESPACE]: { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), startRelicIds: [...SHOWCASE_MID_RUN_START_RELICS] },
+      [ROGUELITE_NAMESPACE]: { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed, seasonId: showcaseSeasonId() }), startRelicIds: [...SHOWCASE_MID_RUN_START_RELICS] },
       [RUN_UPGRADE_NAMESPACE]: { picks: SHOWCASE_RESULT_PICKS.map((cardId, index) => ({ day: index + 2, cardId })) },
     } }),
   });

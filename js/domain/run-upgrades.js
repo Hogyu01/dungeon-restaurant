@@ -5,6 +5,9 @@ import {
   getIncident,
   hash32,
   incidentEffectsForDay,
+  MARKET_DEAL_RULES,
+  marketDealIngredientId,
+  readRunSeason,
   routeEffectsForDayFromExtensions,
   routeRelicOfferDay,
   readRogueliteState,
@@ -900,6 +903,8 @@ export const HOOK_SALE_KEYS = Object.freeze([
   "dishIngredients", "firstOfRecipe", "judgment", "debtAtLeast", "debtCleared", "inArrears", "saleIndexBelow",
   // 3차: 오늘 몇 번째 접시부터, 빚이 얼마 밑인가, 오늘 동네 인심이 붙었나(catch-up.js), 이 접시에 길드 몫이 붙나(challenge.js).
   "saleIndexAtLeast", "debtBelow", "catchUpToday", "guildLevied",
+  // r12: 이 재료가 하나도 안 든 요리(이번 철 "흉년·가뭄").
+  "dishLacksIngredients",
 ]);
 export const HOOK_MARKET_KEYS = Object.freeze(["marketIngredients"]);
 export const HOOK_PER_KEYS = Object.freeze(["tagPoints", "routeTaken", "incidentsTaken", "relicsOwned", "lastingIncidents"]);
@@ -939,8 +944,27 @@ function runContext(extensions, day) {
     routePicks,
     incidents,
     relicsOwned: RELIC_IDS.filter((id) => stacks[id] > 0).length,
-    hooked: HOOKED_CARDS.filter((card) => stacks[card.cardId] > 0).map((card) => ({ card, count: stacks[card.cardId] })),
+    hooked: [
+      ...HOOKED_CARDS.filter((card) => stacks[card.cardId] > 0).map((card) => ({ card, count: stacks[card.cardId] })),
+      ...runRuleHooks(extensions, knownDay ? day : null),
+    ],
   };
+}
+
+/**
+ * r12: 카드가 아닌 판 규칙의 조건부 효과. 이번 철(roguelite.js SEASON_CATALOG)의 hooks와 장날 특가 재료 하나.
+ * 카드 hook과 같은 모양이라 같은 계산(addHookEffects)을 거친다. 보유 카드 목록(ownedCardActivity)에는 끼지 않는다.
+ */
+function runRuleHooks(extensions, day) {
+  const out = [];
+  const season = readRunSeason(extensions);
+  if (season?.hooks?.length) out.push({ card: season, count: 1 });
+  const dealId = day === null ? null : marketDealIngredientId(extensions, day);
+  if (dealId) {
+    out.push({ card: { cardId: "rule.market_deal", hooks: [{ label: "장날 특가", when: { routeTypes: ["market"], marketIngredients: [dealId] },
+      effects: [{ type: E.MARKET_PRICE_BONUS_BP, value: MARKET_DEAL_RULES.discountBp }] }] }, count: 1 });
+  }
+  return out;
 }
 
 function dayConditionHolds(when, ctx) {
@@ -966,6 +990,10 @@ function saleConditionHolds(when, sale) {
   if (when.dishIngredients) {
     const used = (sale.recipe?.ingredientRequirements ?? []).map((requirement) => requirement.ingredientId);
     if (!when.dishIngredients.some((id) => used.includes(id))) return false;
+  }
+  if (when.dishLacksIngredients) {
+    const used = (sale.recipe?.ingredientRequirements ?? []).map((requirement) => requirement.ingredientId);
+    if (used.length === 0 || when.dishLacksIngredients.some((id) => used.includes(id))) return false;
   }
   if (when.firstOfRecipe && sale.priorSameRecipeSalesToday !== 0) return false;
   if (when.judgment && sale.cookJudgment !== when.judgment) return false;
@@ -1025,6 +1053,8 @@ function aggregateWithContext(extensions, day) {
   }
   const ctx = runContext(extensions, day);
   for (const bonus of activeSetBonuses(ctx.stacks, ctx.tagPoints)) bonus.effects.forEach(add);
+  // r12: 이번 철의 늘 붙는 효과(조건부 효과는 위 runRuleHooks로 hook과 함께 더한다).
+  (readRunSeason(extensions)?.effects ?? []).forEach(add);
   addHookEffects(total, ctx, "day");
   if (Number.isSafeInteger(day)) {
     for (const [field, value] of Object.entries(incidentEffectsForDay(extensions, day))) {

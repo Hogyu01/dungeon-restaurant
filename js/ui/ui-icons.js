@@ -129,6 +129,27 @@ export const EFFECT_ICON_PATH = Object.freeze({
   market: `${ICON_DIR}/fx-market.png`,
 });
 
+// ── r12 이번 철: 재료 그림(재료 하나가 주인공인 철은 그 재료의 그림을 쓴다) ──
+/** 재료 그림. 시장·보관고·메뉴 줄과 이번 철 표시가 같은 그림을 쓴다. */
+export const INGREDIENT_ICON_PATH = Object.freeze({
+  "ingredient.slime_gel": "assets/generated/ingredients/slime-gel.png",
+  "ingredient.cave_mushroom": "assets/generated/ingredients/cave-mushroom.png",
+  "ingredient.glow_herb": "assets/generated/ingredients/glow-herb.png",
+  "ingredient.ember_pepper": "assets/generated/ingredients/ember-pepper.png",
+  "ingredient.moonroot": "assets/generated/ingredients/moonroot.png",
+  "ingredient.crystal_salt": "assets/generated/ingredients/crystal-salt.png",
+  "ingredient.stonegrain": "assets/generated/ingredients/stonegrain.png",
+  "ingredient.griffin_egg": "assets/generated/ingredients/fire-lizard-meat.png",
+  "ingredient.mimic_bean": "assets/generated/ingredients/acid-berry.png",
+  "ingredient.moss_cheese": "assets/generated/ingredients/frost-boar-meat.png",
+});
+
+/** 이번 철의 그림: 그 철의 주인공 재료 그림. 철마다 재료가 달라 두 철이 같은 그림을 쓰지 않는다. */
+export function seasonIconPath(season) {
+  return season ? INGREDIENT_ICON_PATH[season.ingredientId] ?? null : null;
+}
+// ── r12 이번 철 끝 ──
+
 export const RARITY_LABEL = Object.freeze({ common: t("일반"), rare: t("희귀"), legendary: t("전설") });
 export const TAG_LABEL = Object.freeze({ hall: t("홀"), kitchen: t("주방"), ledger: t("장부") });
 

@@ -181,7 +181,7 @@ export function chooseIncidentOption(incident, policy, { daysLeft = 7 } = {}) {
   const fieldValue = (effects) => Object.entries(effects ?? {}).reduce((sum, [field, amount]) => sum + amount * (weights[field] ?? 0), 0);
   // 판 끝까지 남는 효과는 남은 날 수만큼 값어치가 있다.
   const value = (option) => option.reputationDelta * weights.reputationDelta + fieldValue(option.effects) +
-    fieldValue(option.lastingEffects) * daysLeft;
+    fieldValue(option.nextDayEffects) + fieldValue(option.lastingEffects) * daysLeft;
   return [...incident.options].sort((a, b) => value(b) - value(a))[0];
 }
 
@@ -282,7 +282,7 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const roguelite = overrides.roguelite !== false;
   const campaignId = `sim-campaign:${seed}`;
   const fullRecord = roguelite
-    ? rogueliteRecordForNewRun({ seed, legacy: overrides.legacy ?? { renown: 0, selectedPerkId: null } })
+    ? rogueliteRecordForNewRun({ seed, legacy: overrides.legacy ?? { renown: 0, selectedPerkId: null }, seasonId: overrides.seasonId })
     : { relicPool: [], startRelicIds: [], perkId: null, incidents: [] };
   // 부분 비교용: relics === false면 유물 풀을 비우고, incidents === false면 갈림길 사건을 건너뛴다.
   const trimmed = overrides.relics === false ? { ...fullRecord, relicPool: [], startRelicIds: [] } : fullRecord;
@@ -385,12 +385,17 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
     const ingredientBp = (ingredientId) => (roguelite
       ? evaluator.market(ingredientId) ?? 0
       : upgradeEffects.marketPriceBonusBp ?? 0);
+    // 게임(market.js effectiveMarketUnitPriceG)처럼 시장값 보정은 ±50%에서 막힌다.
     const unlocked = dishes.filter((dish) => reputation >= dish.threshold).map((dish) => {
-      const bps = dish.requirements.map((requirement) => ingredientBp(requirement.ingredientId));
-      if (bps.every((bp) => bp === 0)) return dish;
-      const costG = dish.requirements.reduce((sum, requirement, index) =>
-        sum + priceOf.get(requirement.ingredientId) * requirement.quantity * (10_000 + bps[index]) / 10_000, 0);
-      return { ...dish, costG: Math.max(1, Math.round(costG)) };
+      const bps = dish.requirements.map((requirement) => Math.max(-5_000, Math.min(5_000, ingredientBp(requirement.ingredientId))));
+      // 요리마다 다른 값 보정(이번 철 요리, 맛 유물)은 메뉴를 고를 때 보이므로 마진 순위에 넣는다(r12).
+      const dishBp = roguelite ? (evaluator.sale({ recipe: { ingredientRequirements: dish.requirements } }).salePriceBonusBp ?? 0) -
+        (upgradeEffects.salePriceBonusBp ?? 0) : 0;
+      const marginG = Math.round(dish.priceG * (10_000 + dishBp) / 10_000);
+      if (bps.every((bp) => bp === 0)) return dishBp === 0 ? dish : { ...dish, marginG: marginG - dish.costG };
+      const costG = Math.max(1, Math.round(dish.requirements.reduce((sum, requirement, index) =>
+        sum + priceOf.get(requirement.ingredientId) * requirement.quantity * (10_000 + bps[index]) / 10_000, 0)));
+      return { ...dish, costG, marginG: marginG - costG };
     });
     // 오늘의 입맛: 열린 요리 중 하나(준비 단계에 보인다). overrides.craving === false면 없다(전후 비교용).
     const cravingId = craving ? todayCravingRecipeId({ campaignId, day, recipeIds: unlocked.map((dish) => dish.recipeId) }) : null;
@@ -554,7 +559,54 @@ export function simulateCampaign({ content, skill, menuStrategy, cardPriority, s
   const soldTotal = log.reduce((sum, entry) => sum + entry.served, 0);
   return {
     victory, bankrupt, debtClearedDay, reputationReachedDay, finalReputation: reputation, finalCashG: cashG, finalDebtG: debtG,
-    days: log.length, soldTotal, catchUpDays, picks, incidents, routePicks, ownedDecor, comfort, log,
+    days: log.length, soldTotal, catchUpDays, picks, incidents, routePicks, ownedDecor, comfort, log, seasonId: record.seasonId ?? null,
+  };
+}
+
+/**
+ * r12: 판마다 얼마나 다른가. 같은 실력·전략으로 여러 시드를 돌려
+ *   - mainMenus: 6일차부터 가장 자주 낸 메뉴 짝(판의 "주력 메뉴")이 몇 가지 나왔나, 가장 흔한 짝의 몫(topShare)
+ *   - seasons: 나온 이번 철 종류 수
+ *   - distance: 두 판의 지문(이번 철, 고른 카드·유물, 고른 갈림길 선택지, 지나간 지도 칸 종류) Jaccard 거리 평균(0 같음 ~ 1 전혀 다름)
+ * 을 잰다. validate-balance의 runs-differ-across-seeds와 balance-ladder --variety가 쓴다.
+ */
+export function measureRunVariety(content, { seeds, skill = "steady", menuStrategy = "topTwo", cardPriority = "reputation", overrides = {} }) {
+  const runs = seeds.map((seed) => simulateCampaign({ content, skill: SKILL_PROFILES[skill], menuStrategy, cardPriority, seed, overrides }));
+  const mainMenus = new Map();
+  for (const run of runs) {
+    const counts = new Map();
+    for (const entry of run.log.filter((item) => item.day >= 6)) {
+      const key = [...entry.menu].sort().join("+");
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const main = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? "-";
+    mainMenus.set(main, (mainMenus.get(main) ?? 0) + 1);
+  }
+  const fingerprint = (run) => new Set([
+    ...(run.seasonId ? [run.seasonId] : []),
+    ...run.picks,
+    ...run.incidents.map((entry) => `${entry.incidentId}:${entry.optionId}`),
+    ...run.routePicks.map((entry) => `route:${entry.type}:${entry.day}`),
+  ]);
+  const prints = runs.map(fingerprint);
+  let distance = 0;
+  let pairs = 0;
+  for (let a = 0; a < prints.length; a += 1) {
+    for (let b = a + 1; b < prints.length; b += 1) {
+      const shared = [...prints[a]].filter((key) => prints[b].has(key)).length;
+      distance += 1 - shared / new Set([...prints[a], ...prints[b]]).size;
+      pairs += 1;
+    }
+  }
+  const sortedMenus = [...mainMenus].sort((a, b) => b[1] - a[1]);
+  return {
+    runs: runs.length,
+    wins: runs.filter((run) => run.victory).length,
+    mainMenus: Object.fromEntries(sortedMenus),
+    distinctMainMenus: mainMenus.size,
+    topShare: sortedMenus.length === 0 ? 0 : sortedMenus[0][1] / runs.length,
+    seasons: new Set(runs.map((run) => run.seasonId).filter(Boolean)).size,
+    distance: pairs === 0 ? 0 : distance / pairs,
   };
 }
 

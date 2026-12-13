@@ -9,6 +9,7 @@ import {
   incidentEffectsForDay,
   INCIDENT_CATALOG,
   RUN_EFFECT_FIELDS,
+  SEASON_CATALOG,
 } from "../js/domain/roguelite.js";
 import { ROUTE_NODE_CATALOG } from "../js/domain/route-map.js";
 import {
@@ -28,7 +29,7 @@ import {
 } from "../js/domain/run-upgrades.js";
 import { COOK_JUDGMENT } from "../js/domain/timing-cook.js";
 import { EN_STRINGS } from "../js/ui/locale-en.js";
-import { CARD_ICON_PATH, INCIDENT_ICON_PATH } from "../js/ui/ui-icons.js";
+import { CARD_ICON_PATH, INCIDENT_ICON_PATH, seasonIconPath } from "../js/ui/ui-icons.js";
 import { loadContent, MENU_STRATEGIES, simulateCampaign, SKILL_PROFILES } from "./balance-sim.mjs";
 
 const results = [];
@@ -126,10 +127,10 @@ await check("incidents-have-both-languages-icons-and-real-choices", () => {
     const signatures = new Set();
     for (const option of incident.options) {
       assert(hasEnglish(option.label) && hasEnglish(option.description), `${id}/${option.optionId} 글에 영어가 없습니다.`);
-      for (const field of [...Object.keys(option.effects ?? {}), ...Object.keys(option.lastingEffects ?? {})]) {
+      for (const field of [...Object.keys(option.effects ?? {}), ...Object.keys(option.lastingEffects ?? {}), ...Object.keys(option.nextDayEffects ?? {})]) {
         assert(RUN_EFFECT_FIELDS.includes(field), `${id}/${option.optionId}의 ${field}는 모르는 효과입니다.`);
       }
-      signatures.add(JSON.stringify([option.reputationDelta, option.effects ?? {}, option.lastingEffects ?? {}]));
+      signatures.add(JSON.stringify([option.reputationDelta, option.effects ?? {}, option.lastingEffects ?? {}, option.nextDayEffects ?? {}]));
     }
     assert(signatures.size === incident.options.length, `${id} 선택지 중 효과가 똑같은 것이 있습니다.`);
     // 고른 선택지가 실제 하루 효과(incidentEffectsForDay)로 이어지는지: 오늘과, 남는 효과라면 다음 날도.
@@ -146,6 +147,12 @@ await check("incidents-have-both-languages-icons-and-real-choices", () => {
       if (!option.lastingEffects) {
         assert(Object.values(later).every((value) => value === 0), `${id}/${option.optionId} 하루 효과가 다음 날까지 남습니다.`);
       }
+      // r12: '내일' 효과(nextDayEffects)는 다음 날 하루만 붙는다.
+      const tomorrow = incidentEffectsForDay(extensions, 4);
+      for (const [field, value] of Object.entries(option.nextDayEffects ?? {})) {
+        assert(Number.isSafeInteger(value) && value !== 0, `${id}/${option.optionId} 내일 효과 ${field} 값이 올바르지 않습니다.`);
+        assert(tomorrow[field] === value + (option.lastingEffects?.[field] ?? 0), `${id}/${option.optionId} 내일 ${field}가 다음 날에 붙지 않습니다.`);
+      }
     }
   }
   return `${INCIDENT_CATALOG.length} incidents`;
@@ -153,7 +160,9 @@ await check("incidents-have-both-languages-icons-and-real-choices", () => {
 
 await check("hooks-are-well-formed", () => {
   let count = 0;
-  for (const card of RUN_UPGRADE_CATALOG) {
+  // r12: 이번 철(시즌) 규칙도 카드와 같은 조건 모양을 쓴다.
+  const seasonsAsCards = SEASON_CATALOG.map((season) => ({ cardId: season.seasonId, effects: season.effects, hooks: season.hooks }));
+  for (const card of [...RUN_UPGRADE_CATALOG, ...seasonsAsCards]) {
     for (const effect of card.effects ?? (card.effect ? [card.effect] : [])) {
       assert(EFFECT_TYPES.has(effect.type) && Number.isSafeInteger(effect.value) && effect.value !== 0, `${card.cardId} 효과가 올바르지 않습니다.`);
     }
@@ -274,6 +283,36 @@ await check("every-card-changes-the-effects-it-feeds", () => {
 });
 
 const content = await loadContent();
+
+// r12: 판 시작 때 정해지는 '이번 철'. 두 언어 글, 제 그림(주인공 재료의 그림, 철끼리 겹치지 않음), 실제로 판을 바꾸는지.
+await check("seasons-have-both-languages-own-pictures-and-change-a-run", () => {
+  const ingredientNames = new Map(json("data/ingredients.json").ingredients.map((entry) => [entry.ingredientId, entry.displayName]));
+  const borrowed = new Set([...Object.values(CARD_ICON_PATH), ...Object.values(INCIDENT_ICON_PATH)]);
+  const pictures = new Set();
+  assert(SEASON_CATALOG.length >= 8, `이번 철이 ${SEASON_CATALOG.length}개뿐입니다.`);
+  for (const season of SEASON_CATALOG) {
+    const id = season.seasonId;
+    assert(hasEnglish(season.displayName) && hasEnglish(season.description), `${id} 이름·설명에 영어가 없습니다.`);
+    for (const hook of season.hooks ?? []) assert(hasEnglish(hook.label), `${id} 조건 "${hook.label}"에 영어가 없습니다.`);
+    assert(ingredientNames.get(season.ingredientId) === season.ingredientName, `${id} 재료 이름이 데이터와 다릅니다.`);
+    const path = seasonIconPath(season);
+    assert(typeof path === "string" && existsSync(new URL(path, ROOT)), `${id} 그림이 없습니다.`);
+    pngSize(path);
+    assert(!pictures.has(path), `${id}가 다른 철의 그림을 빌려 씁니다: ${path}`);
+    assert(!borrowed.has(path), `${id}가 카드·사건의 그림을 빌려 씁니다: ${path}`);
+    pictures.add(path);
+  }
+  const outcome = (seasonId, seed) => {
+    const run = simulateCampaign({ content, skill: SKILL_PROFILES.steady, menuStrategy: "topTwo", cardPriority: "reputation", seed,
+      overrides: { ...challengeSimOverrides(content.balance, 1), seasonId } });
+    return `${run.finalCashG}|${run.finalDebtG}|${run.finalReputation}|${run.soldTotal}`;
+  };
+  const inert = SEASON_CATALOG.filter((season) => [1, 2].every((seed) => outcome(season.seasonId, seed) === outcome(null, seed)))
+    .map((season) => season.seasonId);
+  assert(inert.length === 0, `판 결과를 바꾸지 못한 철: ${inert.join(", ")}`);
+  return `${SEASON_CATALOG.length} seasons, ${pictures.size} own pictures`;
+});
+
 await check("every-relic-changes-a-simulated-run", () => {
   // 유물을 들고 시작한 판이 그렇지 않은 판과 하나라도 다르게 끝나는지(시드·실력·메뉴 몇 가지).
   const outcome = (startRelicIds, seed, skill, menuStrategy) => {

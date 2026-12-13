@@ -6,7 +6,7 @@ import { CRAVING_RULES } from "../domain/guest-kinds.js";
 import { projectEconomy } from "../domain/economy.js";
 import { ACTIVE_ORDER_STATE, ORDER_GUEST_STATE } from "../domain/orders.js";
 import { aggregateRunUpgradeEffects, projectRunUpgrades } from "../domain/run-upgrades.js";
-import { projectIncident } from "../domain/roguelite.js";
+import { MARKET_DEAL_RULES, marketDealIngredientId, projectIncident, readRunSeason } from "../domain/roguelite.js";
 import { tavernGrowthIds } from "../domain/tavern-decor.js";
 import { getRouteNodeType } from "../domain/route-map.js";
 import { effectiveMarketUnitPriceG, marketPriceBonusBpFor } from "../domain/market.js";
@@ -51,6 +51,8 @@ import {
   chip,
   effectChipSpecs,
   iconImage,
+  INGREDIENT_ICON_PATH,
+  seasonIconPath,
   setMoneyText,
   successTone,
 } from "./ui-icons.js";
@@ -61,18 +63,8 @@ export const CONTRACT_RISK_LABEL = Object.freeze({
   HIGH: t("위험한 층"),
 });
 
-export const INGREDIENT_ICON_PATH = Object.freeze({
-  "ingredient.slime_gel": "assets/generated/ingredients/slime-gel.png",
-  "ingredient.cave_mushroom": "assets/generated/ingredients/cave-mushroom.png",
-  "ingredient.glow_herb": "assets/generated/ingredients/glow-herb.png",
-  "ingredient.ember_pepper": "assets/generated/ingredients/ember-pepper.png",
-  "ingredient.moonroot": "assets/generated/ingredients/moonroot.png",
-  "ingredient.crystal_salt": "assets/generated/ingredients/crystal-salt.png",
-  "ingredient.stonegrain": "assets/generated/ingredients/stonegrain.png",
-  "ingredient.griffin_egg": "assets/generated/ingredients/fire-lizard-meat.png",
-  "ingredient.mimic_bean": "assets/generated/ingredients/acid-berry.png",
-  "ingredient.moss_cheese": "assets/generated/ingredients/frost-boar-meat.png",
-});
+// 재료 그림은 ui-icons.js로 옮겼다(r12: 이번 철 표시도 같은 그림을 쓴다). 예전 import 경로는 그대로 둔다.
+export { INGREDIENT_ICON_PATH };
 
 // PlayerController.step()는 호출 1회당 고정 PLAYER_MOVEMENT_STEP_MILLI_PX만큼만 이동하는 결정론적
 // 단위라 QA collision 테스트가 이를 그대로 사용한다. 실사용 RAF는 화면 주사율(60Hz/120Hz/144Hz)이나
@@ -537,6 +529,19 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       textContent: t("오늘의 갈림길: {0} — {1}", t(incidentView.incident.displayName), t(incidentView.pickedOption.label)),
     }));
   }
+  // r12: 이번 철과 오늘 장날 특가를 장 보기 전에 보여 준다(재료값은 아래 줄 값에 이미 들어가 있다).
+  const runSeason = readRunSeason(snapshot.extensions);
+  appendSeasonGuide(root, el, bodyEl, runSeason);
+  const todayDealId = todayRouteDealId(snapshot);
+  if (todayDealId) {
+    const dealLine = el("p", { className: "panel-service-guide season-guide market-deal-guide" });
+    dealLine.dataset.dealIngredient = todayDealId;
+    if (INGREDIENT_ICON_PATH[todayDealId]) dealLine.append(iconImage(root, INGREDIENT_ICON_PATH[todayDealId], { className: "season-guide-icon" }));
+    dealLine.append(el("strong", { textContent: t("장날 특가") }));
+    dealLine.append(chip(root, { icon: EFFECT_ICON_PATH.market, tone: "good",
+      text: t("{0} {1}%", ingredientName(todayDealId), MARKET_DEAL_RULES.discountBp / 100) }));
+    bodyEl.append(dealLine);
+  }
   bodyEl.append(stockStrip({ root, el, snapshot, ingredientName }));
   const offerList = el("ul", { className: "panel-list" });
   for (const offer of snapshot.market?.offers ?? []) {
@@ -580,6 +585,15 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     ]);
     const controls = el("div", { className: "market-offer-controls" }, [qtyInput, buyButton]);
     const row = el("li", { className: "market-offer-card" }, [icon, details, controls]);
+    // r12: 이번 철 재료·오늘 특가 재료 줄에 작은 표를 붙인다.
+    if (runSeason?.ingredientId === offer.ingredientId) {
+      row.classList.add("is-season");
+      details.append(el("em", { className: "season-tag", textContent: t("이번 철 재료") }));
+    }
+    if (todayDealId === offer.ingredientId) {
+      row.classList.add("is-deal");
+      details.append(el("em", { className: "season-tag season-tag--deal", textContent: t("장날 특가") }));
+    }
     offerList.append(row);
   }
   if ((snapshot.market?.offers ?? []).length === 0) offerList.append(el("li", { textContent: t("오늘은 더 구매할 재료가 없습니다.") }));
@@ -770,6 +784,8 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
     bodyEl.append(cravingLine);
   }
   // ── r11 오늘의 입맛 끝 ──
+  const menuSeason = readRunSeason(snapshot.extensions);
+  appendSeasonGuide(root, el, bodyEl, menuSeason); // r12 이번 철
   const draftByRecipeId = new Map((snapshot.menu?.draftEntries ?? []).map((entry) => [entry.recipeId, entry]));
   const recipeList = el("ul", { className: "panel-list" });
   const menuLocked = snapshot.menu?.locked === true;
@@ -814,6 +830,12 @@ function renderBoardPanel(app, bodyEl, root, initialMessage = "") {
       qtyInput,
     ]);
     if (recipeId === cravingId) row.classList.add("is-craving"); // r11 오늘의 입맛 줄 표시
+    // r12: 이번 철 재료가 든 요리 줄에는 그 재료 그림을 붙인다.
+    if (menuSeason && (recipe?.ingredientRequirements ?? []).some((requirement) => requirement.ingredientId === menuSeason.ingredientId)) {
+      row.classList.add("is-season");
+      const seasonIcon = seasonIconPath(menuSeason);
+      if (seasonIcon) checkbox.after(iconImage(root, seasonIcon, { className: "season-row-icon", alt: t("이번 철 재료") }));
+    }
     if (confirmedByRecipeId.has(recipeId)) {
       row.classList.add("is-menu-confirmed");
       const seal = el("i", { className: "menu-seal" });
@@ -2449,6 +2471,27 @@ export class PrototypeHubAdapter {
     }
   }
 }
+
+// ── r12 이번 철 (begin) ──────────────────────────────────────────────
+/** 이번 철 한 줄: 주인공 재료 그림, 철 이름, 짧은 설명. 철이 없는 판(첫 판, 예전 저장)은 아무것도 붙이지 않는다. */
+function appendSeasonGuide(root, el, bodyEl, season) {
+  if (!season) return;
+  const line = el("p", { className: "panel-service-guide season-guide" });
+  line.dataset.season = season.seasonId;
+  const icon = seasonIconPath(season);
+  if (icon) line.append(iconImage(root, icon, { className: "season-guide-icon" }));
+  line.append(el("strong", { textContent: t("이번 철: {0}", t(season.displayName)) }));
+  line.append(el("span", { className: "season-guide-text", textContent: t(season.description) }));
+  bodyEl.append(line);
+}
+
+/** 오늘 고른 칸이 장날이면 오늘 특가 재료(없으면 null). */
+function todayRouteDealId(snapshot) {
+  const day = snapshot.campaign?.day;
+  const pick = (snapshot.extensions?.roguelite?.routePicks ?? []).find((entry) => entry?.day === day);
+  return pick?.type === "market" ? marketDealIngredientId(snapshot.extensions, day) : null;
+}
+// ── r12 이번 철 (end) ────────────────────────────────────────────────
 
 // 장날 같은 칸의 시장 할인은 구매 command와 같은 계산으로 보여 준다.
 function marketPriceLabel(offer, priceBonusBp) {

@@ -4,7 +4,8 @@ import { t } from "./i18n.js";
 import { catchUpForWalkouts, isCalmRouteType } from "../domain/catch-up.js";
 import { planRoutePath, routeAheadMax, routeTypeCardHooks, summarizeRoutePath } from "../domain/run-synergy.js";
 import { getRunUpgradeCard } from "../domain/run-upgrades.js";
-import { CARD_ICON_PATH, EFFECT_ICON_PATH, chip, effectChipSpecs, iconImage } from "./ui-icons.js";
+import { CARD_ICON_PATH, EFFECT_ICON_PATH, INGREDIENT_ICON_PATH, chip, effectChipSpecs, iconImage } from "./ui-icons.js";
+import { MARKET_DEAL_RULES, seasonIngredientName } from "../domain/roguelite.js";
 
 /**
  * 판의 길(경로 지도) 창. Slay the Spire 지도처럼 14일을 왼쪽→오른쪽으로 펼치고,
@@ -291,6 +292,17 @@ export class RouteMapOverlay {
       chips.className = "route-detail-chips";
       for (const spec of specs) chips.append(chip(doc, spec));
       this.detail.append(chips);
+    }
+    // r12: 장날 칸이면 그날 특가 재료(철이 있는 판만).
+    const dealId = node.type === "market" ? this.projection?.marketDeals?.[node.day] ?? null : null;
+    if (dealId) {
+      const row = doc.createElement("div");
+      row.className = "route-detail-chips route-detail-deal";
+      if (INGREDIENT_ICON_PATH[dealId]) row.append(iconImage(doc, INGREDIENT_ICON_PATH[dealId], { className: "route-detail-deal-icon" }));
+      row.append(Object.assign(doc.createElement("span"), { className: "route-detail-subhead", textContent: t("장날 특가") }));
+      row.append(chip(doc, { icon: EFFECT_ICON_PATH.market, tone: "good",
+        text: t("{0} {1}%", t(seasonIngredientName(dealId) ?? dealId), MARKET_DEAL_RULES.discountBp / 100) }));
+      this.detail.append(row);
     }
     this.#renderOwnedHooks(node);
     this.#renderPlanSummary(node);
