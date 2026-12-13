@@ -115,7 +115,8 @@ export const RUGS = Object.freeze([
   // 빈 바닥을 채우고, 주인장이 음식을 나르는 길을 눈으로 보여 준다(밟고 지나가는 바닥 그림).
   // 오래 밟혀 바랜 색(tint)이라 테이블 러그보다 한 톤 가라앉는다.
   // 높이 1.5칸(16px 세 줄)이라 가운데 줄에 마름모 무늬가 이어진다(1.1칸이면 테두리 두 줄만 남아 빈 띠로 보였다).
-  Object.freeze({ art: "rug", x: 11.5, y: 8, width: 15.5, height: 1.5, tint: 0x9a8474 }),
+  // id: 평판 2단계(renown.2)가 바랜 깔개를 걷고 새 깔개를 깐다(GROWTH_DECOR hides).
+  Object.freeze({ art: "rug", x: 11.5, y: 8, width: 15.5, height: 1.5, tint: 0x9a8474, id: "serving-runner" }),
 ]);
 
 /**
@@ -342,10 +343,16 @@ export const DECOR = Object.freeze({
  * - lights: DECOR.lights와 같은 모양. focus: 반짝임이 터지는 타일 좌표(여러 곳이면 배열).
  */
 export const GROWTH_DECOR = Object.freeze({
-  // 화로 온도계: 화로(5,2) 오른쪽 위에 놋쇠 눈금판, 화로 불빛이 조금 더 커진다.
+  // 화로 온도계: 화로(5,2) 오른쪽 위에 놋쇠 눈금판, 화로 불빛이 한층 커지고(r12) 화로 뒤 벽에
+  // 냄비 걸이가 하나 더 걸린다. 장작도 한 짐 더 쌓인다. 화로가 "큰 부엌"으로 바뀐 것이 멀리서도 보인다.
   "facility.kitchen_stage_1": Object.freeze({
     overlays: [{ art: "stoveGauge", x: 5 * 32 + 27, y: 2 * 32 + 14 }],
-    lights: [{ x: 5.5, y: 2.3, color: FIRE, radius: 2.6, strength: 0.4, pulse: true }],
+    wall: [{ art: "hangingPots", x: 3.1, dy: 0 }],
+    floor: [{ art: "firewood", x: 4.45, y: 1 }],
+    lights: [
+      { x: 5.5, y: 2.3, color: FIRE, radius: 3.6, strength: 0.55, pulse: true },
+      { x: 5.5, y: 1.2, color: WARM, radius: 2.2, strength: 0.3, pulse: true },
+    ],
     focus: { x: 5.85, y: 1.7 },
   }),
   // 푹신한 긴의자: 손님 의자·걸상에 쿠션, 홀 위쪽 벽에 쿠션 긴의자.
@@ -354,10 +361,11 @@ export const GROWTH_DECOR = Object.freeze({
     solid: [{ art: "benchCushion", x: 16.5, footY: 2.05 }],
     focus: { x: 16.5, y: 1.4 },
   }),
-  // 구리 선반: 배식대(8,2) 위 벽에 구리 냄비 선반.
+  // 구리 선반: 배식대(8,2) 위 벽에 구리 냄비 선반. 창고(11,2) 뒤 벽에 선반이 하나 더 걸리고 식재료 상자가 쌓인다(r12).
   "facility.storage_stage_1": Object.freeze({
-    wall: [{ art: "copperShelf", x: 8.5, dy: 0 }],
-    focus: { x: 9, y: 0.6 },
+    wall: [{ art: "copperShelf", x: 8.5, dy: 0 }, { art: "shelf", x: 11.1, dy: 0 }],
+    floor: [{ art: "crate", x: 11.85, y: 1 }, { art: "sack", x: 12.45, y: 1.2 }],
+    focus: [{ x: 9, y: 0.6 }, { x: 11.9, y: 1.2 }],
   }),
   "decor.window_flowers": Object.freeze({
     wall: [{ art: "flowerBox", x: 14.06, dy: 23 }, { art: "flowerBox", x: 25.81, dy: 23 }],
@@ -380,6 +388,75 @@ export const GROWTH_DECOR = Object.freeze({
     solid: [{ art: "armchair", x: 19.55, footY: 4.1 }, { art: "armchair", x: 22.45, footY: 4.1, flipX: true }],
     focus: [{ x: 19.55, y: 3.5 }, { x: 22.45, y: 3.5 }],
   }),
+  // ---- r12-growth: 평판 단계(renown.N). 판 안에서 가장 높았던 평판이 단계를 넘으면 식당이 스스로 바뀐다.
+  // 산 것이 아니라 손님이 늘며 생기는 변화다(js/domain/tavern-decor.js RENOWN_TIERS). 모두 표시 전용.
+  // 1단계 "단골이 생긴 집": 구석 거미줄·먼지가 걷히고(hides: shabby), 탁자마다 꽃병, 벽난로 왼쪽에 깃발.
+  "renown.1": Object.freeze({
+    hides: ["shabby"],
+    items: [
+      { table: "table.01", item: TABLE_ITEM.VASE, dx: 17, dy: -7 },
+      { table: "table.03", item: TABLE_ITEM.VASE, dx: 9, dy: -4 },
+      { table: "table.05", item: TABLE_ITEM.VASE, dx: 17, dy: -7 },
+    ],
+    wall: [{ art: "banner", x: 18.62, dy: 0 }],
+    focus: [{ x: 19.1, y: 0.7 }, { x: 15.5, y: 5.8 }, { x: 25.75, y: 6.1 }, { x: 20.5, y: 10.8 }],
+  }),
+  // 2단계 "이름난 주점": 홀 윗벽을 가로지르는 삼각 깃발 줄, 바랜 서빙 길 깔개를 걷고 새 붉은 깔개를 깐다,
+  // 술 카운터 위 촛불.
+  "renown.2": Object.freeze({
+    hides: ["serving-runner"],
+    rugs: [{ art: "rug", x: 11.5, y: 8, width: 15.5, height: 1.5 }],
+    garlands: [
+      { x0: 13.1, x1: 17.55, y: 0.2, sag: 0.32, colors: [0xb8432f, 0xe2b448, 0x4f8a4a, 0xeedcb0] },
+      { x0: 22.05, x1: 24.6, y: 0.2, sag: 0.26, colors: [0xe2b448, 0xb8432f, 0x3f6a9a, 0xeedcb0] },
+      { x0: 25.4, x1: 28.0, y: 0.2, sag: 0.26, colors: [0x4f8a4a, 0xe2b448, 0xb8432f, 0xeedcb0] },
+    ],
+    overlays: [
+      { art: "candle", x: 6.55 * 32, y: 7.55 * 32 },
+      { art: "candle", x: 8.45 * 32, y: 7.55 * 32 },
+    ],
+    lights: [
+      { x: 6.55, y: 7.2, color: CANDLE, radius: 2, strength: 0.42, pulse: true },
+      { x: 8.45, y: 7.2, color: CANDLE, radius: 2, strength: 0.42, pulse: true },
+    ],
+    focus: [{ x: 15.3, y: 0.6 }, { x: 19.25, y: 8.7 }, { x: 26.7, y: 0.6 }],
+  }),
+  // 3단계 "명성 높은 주점": 깃발 줄 아래 따뜻한 전구 줄(빛이 하나씩 켜진다), 주방 벽에도 깃발 줄,
+  // 벽난로 굴뚝에 금별 현판. 밤이 되면 홀 윗벽이 전구 빛으로 반짝인다.
+  "renown.3": Object.freeze({
+    garlands: [
+      { x0: 13.1, x1: 17.55, y: 0.62, sag: 0.22, bulbs: true },
+      { x0: 22.05, x1: 28.0, y: 0.62, sag: 0.3, bulbs: true },
+      { x0: 1.1, x1: 4.95, y: 0.2, sag: 0.28, colors: [0xe2b448, 0xb8432f, 0xeedcb0, 0x4f8a4a] },
+      { x0: 6.15, x1: 8.4, y: 0.2, sag: 0.22, colors: [0xb8432f, 0xe2b448, 0x4f8a4a, 0xeedcb0] },
+    ],
+    plaques: [{ x: 21, y: 0.1 }],
+    lights: [
+      ...[13.9, 15.4, 16.9, 22.8, 24.4, 26.0, 27.4].map((x) => ({ x, y: 0.95, color: CANDLE, radius: 1.5, strength: 0.5, pulse: true })),
+    ],
+    focus: [{ x: 21, y: 0.4 }, { x: 15.3, y: 1 }, { x: 25, y: 1 }],
+  }),
+});
+
+/**
+ * r12-growth: 평판 0단계(처음 며칠)의 허름함. 구석 거미줄과 벽 밑 먼지 뭉치를 PIXI Graphics로 그린다.
+ * renown.1이 hides: ["shabby"]로 걷어 낸다. 좌표는 월드 픽셀(cobwebs: 모서리 점, flip: 오른쪽 모서리),
+ * dust: 타일 좌표. 길 위가 아닌 벽 밑에만 둔다.
+ */
+export const SHABBY = Object.freeze({
+  cobwebs: Object.freeze([
+    { x: 32, y: 0, flip: false },
+    { x: 13 * 32, y: 0, flip: true },
+    { x: 13 * 32, y: 0, flip: false },
+    { x: 29 * 32, y: 0, flip: true },
+    { x: 19.45 * 32, y: 0, flip: true },
+    { x: 22 * 32, y: 0, flip: false },
+  ]),
+  dust: Object.freeze([
+    { x: 13.7, y: 1.55 }, { x: 18.2, y: 1.6 }, { x: 23.7, y: 1.65 }, { x: 28.6, y: 10.7 },
+    { x: 2.2, y: 6.5 }, { x: 12.7, y: 18.55 }, { x: 24.9, y: 18.5 }, { x: 1.4, y: 16.4 },
+    { x: 15.2, y: 1.45 }, { x: 26.3, y: 1.5 }, { x: 28.55, y: 6.6 }, { x: 16.4, y: 18.6 },
+  ]),
 });
 
 /** 게시판 행 아이콘: 방에 나타나는 그림을 그대로 작게 보여 준다(ART_PATH 키). */
@@ -392,3 +469,6 @@ export const GROWTH_ICON_ART = Object.freeze({
   "decor.standing_lanterns": "standingLantern",
   "decor.hearth_armchairs": "armchair",
 });
+
+/** r12-growth: 결과 화면 등에서 평판 단계를 보여 줄 그림(ART_PATH 키). */
+export const RENOWN_ICON_ART = Object.freeze({ "renown.1": "plant", "renown.2": "banner", "renown.3": "standingLantern" });

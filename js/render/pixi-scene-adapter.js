@@ -31,6 +31,16 @@ export class PixiSceneAdapter {
     return this._renderer.render(snapshot);
   }
 
+  /** r12-growth: 새로 들인 것을 바라보는 카메라 초점(없으면 null). */
+  revealCameraFocus() {
+    return this._renderer.revealCameraFocus?.() ?? null;
+  }
+
+  /** r12-growth: 방 전체 그림(PNG data URL) 또는 null. */
+  captureRoomImage() {
+    return this._renderer.captureRoomImage?.() ?? null;
+  }
+
   resize() {
     return this._renderer.resize();
   }

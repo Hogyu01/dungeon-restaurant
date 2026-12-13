@@ -22,11 +22,13 @@ import {
   MAX_COMFORT,
   projectTavernDecor,
   registerTavernDecorSystem,
+  RENOWN_TIERS,
+  renownTierIds,
   TAVERN_NAMESPACE,
   tavernGrowthIds,
   validateDecorLedgerLinks,
 } from "../js/domain/tavern-decor.js";
-import { GROWTH_DECOR } from "../js/render/world-decor.js";
+import { GROWTH_DECOR, SHABBY } from "../js/render/world-decor.js";
 
 const results = [];
 async function check(name, fn) {
@@ -185,6 +187,31 @@ await check("growth-ids-cover-facilities-and-decor", () => {
   return `${facilityIds.length}개 시설 + ${DECOR_CATALOG.length}개 장식이 모두 방에 보입니다`;
 });
 
+await check("renown-tiers-follow-peak-reputation", () => {
+  // r12-growth: 평판 단계는 판 안에서 가장 높았던 평판으로 정해지고(잠시 떨어져도 내려가지 않음),
+  // 단계마다 방에 그릴 것이 있으며 1단계가 처음 며칠의 허름함(거미줄·먼지)을 걷어 낸다.
+  const thresholds = RENOWN_TIERS.map((tier) => tier.reputation);
+  assert(thresholds.every((value, index) => index === 0 || value > thresholds[index - 1]), "평판 단계 기준이 오름차순이 아닙니다.");
+  assert(thresholds[0] > 30, "시작 평판(30)에서 이미 첫 단계입니다.");
+  assert(renownTierIds({ reputation: 30, reputationHistory: [] }).length === 0, "시작 평판에 평판 단계가 붙었습니다.");
+  const dipped = { reputation: 50, reputationHistory: [{ reputation: 70 }, { reputation: 50 }] };
+  assert(renownTierIds(dipped).join(",") === "renown.1,renown.2", `평판이 떨어진 뒤 단계가 ${renownTierIds(dipped).join(",")}입니다.`);
+  const ids = tavernGrowthIds({ campaign: { reputation: 90, reputationHistory: [] } });
+  assert(ids.join(",") === "renown.1,renown.2,renown.3", `평판 90의 렌더 목록이 ${ids.join(",")}입니다.`);
+  for (const tier of RENOWN_TIERS) {
+    const spec = GROWTH_DECOR[tier.tierId];
+    assert(spec, `${tier.tierId}를 식당에 그리는 배치가 없습니다.`);
+    const pieces = (spec.wall?.length ?? 0) + (spec.floor?.length ?? 0) + (spec.solid?.length ?? 0) + (spec.items?.length ?? 0) +
+      (spec.garlands?.length ?? 0) + (spec.plaques?.length ?? 0) + (spec.overlays?.length ?? 0);
+    assert(pieces >= 2, `${tier.tierId} 배치에 그릴 것이 ${pieces}개뿐입니다.`);
+    const foci = Array.isArray(spec.focus) ? spec.focus : [spec.focus];
+    assert(foci.every((focus) => focus && Number.isFinite(focus.x) && Number.isFinite(focus.y)), `${tier.tierId}에 반짝임 위치가 없습니다.`);
+  }
+  assert(GROWTH_DECOR["renown.1"].hides?.includes("shabby"), "평판 1단계가 허름함을 걷어 내지 않습니다.");
+  assert(SHABBY.cobwebs.length >= 2 && SHABBY.dust.length >= 4, "처음 며칠의 허름함(거미줄·먼지)이 너무 적습니다.");
+  return `기준 ${thresholds.join("/")}, 가장 높았던 평판 기준`;
+});
+
 await check("growth-props-stay-off-paths", () => {
   // 새로 놓는 소품은 길을 막지 않는다(표시 전용). 대신 손님·주인장이 다니는 칸에 겹치지 않게
   // 맵의 자리·접근·서빙 칸과 그 바로 옆을 피한다.
@@ -203,6 +230,9 @@ await check("growth-props-stay-off-paths", () => {
       const tileY = item.footY !== undefined ? Math.ceil(item.footY) - 1 : Math.floor(item.y);
       if (busy.has(`${tileX},${tileY}`)) problems.push(`${id} ${item.art}@${tileX},${tileY}`);
     }
+  }
+  for (const spot of SHABBY.dust) {
+    if (busy.has(`${Math.floor(spot.x)},${Math.floor(spot.y)}`)) problems.push(`shabby dust@${Math.floor(spot.x)},${Math.floor(spot.y)}`);
   }
   assert(problems.length === 0, `길 위에 놓인 소품: ${problems.join(", ")}`);
 });

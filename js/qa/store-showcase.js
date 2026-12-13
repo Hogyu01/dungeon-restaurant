@@ -34,7 +34,7 @@ import { isCalmRouteType } from "../domain/catch-up.js";
 import { navigationPointToWorld } from "../world/map-schema.js";
 import { INGREDIENT_ICON_PATH, servingsFromStock, unreservedIngredientCounts } from "../ui/prototype-hub-adapter.js";
 import { getRunUpgradeCard, projectRunUpgrades, RUN_UPGRADE_NAMESPACE } from "../domain/run-upgrades.js";
-import { runBuildFromSnapshot } from "../ui/management-ui.js";
+import { runBuildFromSnapshot, tavernGrowthSummary } from "../ui/management-ui.js";
 import {
   computeRunScore,
   emptyLegacyProgress,
@@ -331,16 +331,40 @@ async function setUpScene({ root, app, scene }) {
   if (scene === "buy") return showBuyScene({ root, app });
 
   // Growth scenes: buy the decor the starting cash allows with the board's own buttons.
+  // r12-growth: &growth=early|mid|late (scene=upgraded) shows the same lively room at three points of a run:
+  // early is the day-1 room (nothing bought, renown 0: cobwebs and dust), mid has a few things and renown 1,
+  // late (the default) has every facility, decor and renown tier. Early and mid buy nothing; the rest is a
+  // render-only preview placed quietly (no reveal sparkles in the shot).
+  const growthStage = scene === "upgraded" ? (searchParam(root, "growth") ?? "late") : null;
   let boughtDecor = [];
-  if (scene === "upgraded" || scene === "upgrade-board" || scene === "upgrade-reveal") {
+  if ((scene === "upgraded" && growthStage === "late") || scene === "upgrade-board" || scene === "upgrade-reveal") {
     boughtDecor = await buyAffordableDecor(root, app);
   }
   if (scene === "upgrade-reveal") {
-    // The moment after closing the board: what was just bought pops in with sparkles.
+    // The moment after closing the board: what was just bought pops in with sparkles, one after another, each
+    // with its name tag, and the camera looks over. &renown=N adds the first N renown tiers to the same moment
+    // (render-only preview); &revealAt=<ms> waits that long after closing before the page reports ready, and
+    // &revealTicks=<n> instead stops drawing n frames after closing, so a slow capture renderer holds the moment.
+    const renown = Math.max(0, Math.min(3, Number(searchParam(root, "renown") ?? 0) || 0));
+    if (renown > 0) app.hub.growthPreview = ["renown.1", "renown.2", "renown.3"].slice(0, renown);
+    await wait(root, 120);
     app.hub.setPlayerPosition(...hallTopViewPoint(app));
     app.hub.closePanel({ returnFocus: false });
-    await wait(root, 320);
-    return { scene, phase: app.store.runtimePhase, boughtDecor };
+    const revealTicks = searchParam(root, "revealTicks");
+    if (revealTicks !== null) {
+      const renderer = app.hub.scene?._renderer ?? app.hub.scene;
+      const count = Math.max(1, Number(revealTicks) || 1);
+      // Count from the first reveal, not from the close: the board's closing slide takes a few frames.
+      // The capture renderer can draw only a few frames a second, so wait by time, not by tries.
+      const deadline = Date.now() + 110000;
+      while (Date.now() < deadline && !(renderer?._revealLabels?.length > 0)) await wait(root, 50);
+      const start = renderer?._renderTick ?? 0;
+      while (Date.now() < deadline && (renderer?._renderTick ?? count) - start < count) await wait(root, 50);
+      app.hub.stop();
+      return { scene, phase: app.store.runtimePhase, boughtDecor, renown, revealTicks: count };
+    }
+    await wait(root, Math.max(0, Number(searchParam(root, "revealAt") ?? 320) || 0));
+    return { scene, phase: app.store.runtimePhase, boughtDecor, renown };
   }
   if (scene === "upgrade-board") {
     // Scroll the board to the facility and decor rows.
@@ -352,7 +376,8 @@ async function setUpScene({ root, app, scene }) {
   if (scene === "upgraded") {
     // Rest of a late-run tavern: draw the facilities and decor not bought yet as a render-only
     // preview (hub.growthPreview). Game state keeps only what the buttons bought.
-    app.hub.growthPreview = Object.keys(GROWTH_DECOR);
+    app.hub.growthPreview = SHOWCASE_GROWTH_STAGES[growthStage] ?? SHOWCASE_GROWTH_STAGES.late;
+    app.hub.growthPreviewQuiet = true;
   }
 
   // Buy what the unlocked dishes need for a few servings each, cheapest dishes first,
@@ -907,6 +932,13 @@ async function showDeliveryScene({ root, app }) {
  * Where the growth shots stand: the gap between the two right tables of the top row, so the
  * camera shows the top wall (flower boxes, bench), the hearth chairs, lanterns and the rug.
  */
+// r12-growth: what the room holds at three points of a run (scene=upgraded&growth=...).
+const SHOWCASE_GROWTH_STAGES = Object.freeze({
+  early: Object.freeze([]),
+  mid: Object.freeze(["decor.gold_rug", "decor.window_flowers", "facility.hall_stage_1", "renown.1"]),
+  late: Object.freeze(Object.keys(GROWTH_DECOR)),
+});
+
 function hallTopViewPoint(app) {
   const seats = (app.hub.mapDefinition?.navigation?.seatPoints ?? []).map(navigationPointToWorld);
   const topY = Math.min(...seats.map((seat) => seat.y));
@@ -1181,6 +1213,12 @@ async function showRogueliteScene({ root, app, scene }) {
     }
     return { scene, opened };
   }
+  // r12-growth: the room behind the result is the late-run tavern (render-only preview, placed quietly);
+  // the result shows it as "your tavern this run". Wait a few frames so the picture has everything in it.
+  app.hub.growthPreview = SHOWCASE_GROWTH_STAGES.late;
+  app.hub.growthPreviewQuiet = true;
+  await wait(root, 500);
+  const tavern = tavernGrowthSummary(snapshot, app.hub.growthIdsFor(app.store.getSnapshot()), app.hub.captureRoomImage());
   const terminalResult = { type: "VICTORY", days: 14, debtG: 0, reputation: 74, cashG: 412, arrearsG: 0, revenueG: 6120, terminalOperatingProfitG: 3212 };
   const scoreResult = computeRunScore({ terminalResult, startDebtG: 2800, soldTotal: 286, challengeLevel: 1 });
   const renownTotal = 26;
@@ -1191,6 +1229,7 @@ async function showRogueliteScene({ root, app, scene }) {
     newlyReached: newlyReachedSteps(renownTotal - scoreResult.renown, renownTotal),
     nextStep: next ? { title: next.title, remaining: next.renown - renownTotal } : null,
     seedText: formatSeed(snapshot.campaign.masterSeed),
+    tavern,
     build: runBuildFromSnapshot({ ...snapshot, extensions: {
       ...snapshot.extensions,
       [ROGUELITE_NAMESPACE]: { ...rogueliteRecordForNewRun({ seed: snapshot.campaign.masterSeed }), startRelicIds: [...SHOWCASE_MID_RUN_START_RELICS] },

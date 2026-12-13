@@ -11,6 +11,9 @@ import { ownedSynergyGroups, routeCategoriesWanted, synergiesForPick } from "../
 import { catchUpForCampaign } from "../domain/catch-up.js";
 import { FAST_FORWARD_TIME_SCALE } from "../domain/service-flow.js";
 import { getPerk, lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
+// r12-growth: 결과 화면의 "이번 판의 식당"
+import { DECOR_CATALOG, growthDisplayName, RENOWN_TIERS } from "../domain/tavern-decor.js";
+import { ART_PATH, GROWTH_ICON_ART, RENOWN_ICON_ART } from "../render/world-decor.js";
 import { t } from "./i18n.js";
 import { guestTicketName } from "./guest-chatter.js";
 import { flyToHud, prefersReducedMotion, restartClass, setStatCounter, tallyRows } from "./juice.js";
@@ -1771,6 +1774,72 @@ export function runSummaryNotes(summary) {
   return notes;
 }
 
+// ------------------------------------------------------------------ r12-growth: 이번 판의 식당
+/**
+ * 판 결과 화면에 보여 줄 식당의 성장: 다다른 평판 단계, 들인 시설·장식(그림 칸), 방 전체 그림.
+ * ids는 hub.growthIdsFor(snapshot), roomImage는 hub.captureRoomImage()가 준다. 표시 전용.
+ */
+export function tavernGrowthSummary(snapshot, ids, roomImage = null) {
+  const owned = Array.isArray(ids) ? ids : [];
+  const facilities = Array.isArray(snapshot?.facilities?.definitions) ? snapshot.facilities.definitions : [];
+  const items = owned
+    .filter((id) => !String(id).startsWith("renown."))
+    .map((id) => ({ id, name: t(growthDisplayName(id, snapshot?.facilities) ?? id), src: ART_PATH[GROWTH_ICON_ART[id]] ?? null }));
+  const tiers = RENOWN_TIERS.filter((tier) => owned.includes(tier.tierId));
+  const top = tiers.at(-1) ?? null;
+  return {
+    roomImage,
+    tierName: top ? t(top.displayName) : t("막 문을 연 가게"),
+    tierStep: tiers.length,
+    tierSrc: top ? ART_PATH[RENOWN_ICON_ART[top.tierId]] ?? null : null,
+    items,
+    total: facilities.length + DECOR_CATALOG.length,
+  };
+}
+
+function buildTavernGrowthBlock(doc, tavern) {
+  if (!tavern) return null;
+  const block = doc.createElement("section");
+  block.id = "campaign-result-tavern";
+  block.className = "result-tavern";
+  const head = span(doc, "result-build-head");
+  head.append(span(doc, "result-build-title", t("이번 판의 식당")));
+  const tier = span(doc, "result-tavern-tier");
+  tier.dataset.step = String(tavern.tierStep ?? 0);
+  tier.append(span(doc, "result-tavern-stars", "★".repeat(tavern.tierStep ?? 0) + "☆".repeat(Math.max(0, RENOWN_TIERS.length - (tavern.tierStep ?? 0)))));
+  tier.append(span(doc, "result-tavern-tier-name", tavern.tierName));
+  head.append(tier);
+  block.append(head);
+  const body = span(doc, "result-tavern-body");
+  if (tavern.roomImage) {
+    const frame = span(doc, "result-tavern-room");
+    const image = doc.createElement("img");
+    image.className = "result-tavern-room-img";
+    image.src = tavern.roomImage;
+    image.alt = t("이번 판에 꾸민 식당");
+    frame.append(image);
+    body.append(frame);
+  }
+  const row = span(doc, "result-tavern-items");
+  row.append(span(doc, "result-tavern-count", t("들인 것 {0}/{1}", tavern.items.length, tavern.total)));
+  const icons = span(doc, "result-build-icons");
+  icons.setAttribute("role", "list");
+  for (const item of tavern.items) {
+    const tile = span(doc, "result-build-card result-tavern-item");
+    tile.setAttribute("role", "listitem");
+    tile.title = item.name;
+    tile.setAttribute("aria-label", item.name);
+    if (item.src) tile.append(iconImage(doc, item.src, { className: "result-build-icon", alt: "" }));
+    icons.append(tile);
+  }
+  if (tavern.items.length === 0) icons.append(span(doc, "result-tavern-empty", t("이번 판에는 아무것도 들이지 않았어요")));
+  row.append(icons);
+  body.append(row);
+  block.append(body);
+  return block;
+}
+// ------------------------------------------------------------------ r12-growth end
+
 export class CampaignResultOverlay {
   constructor({ root, overlay, title, summary, body, closeButton, newGameButton, onNewGame, nextLevelButton = null,
     challengeNote = null, runSummary = null, onClose = () => undefined }) {
@@ -1833,6 +1902,11 @@ export class CampaignResultOverlay {
       }
       this.body.append(dt, dd);
     }
+    // r12-growth: 장부 아래 "이번 판의 식당"(방 그림, 평판 단계, 들인 것).
+    this.overlay.querySelector("#campaign-result-tavern")?.remove();
+    const tavernBlock = buildTavernGrowthBlock(this.root, runSummary?.tavern ?? null);
+    if (tavernBlock) this.body.after(tavernBlock);
+    this.overlay.classList.toggle("has-tavern", Boolean(tavernBlock));
     let unlocks = null;
     if (this.runSummary) {
       this.runSummary.textContent = "";
