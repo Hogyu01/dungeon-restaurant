@@ -2,7 +2,7 @@ import { freezeDeep } from "../core/result.js";
 import { computeEffectiveGain } from "../infrastructure/audio-settings.js";
 import {
   AUDIO_ASSET_PATHS, AUDIO_CUE, CueDedupeRing, EXTENDED_CUE_EVENT_BINDINGS, MUSIC_TRACK, MUST_CUE_EVENT_BINDINGS, STINGER,
-  TAVERN_BGM_TRACK_ID,
+  PRESENTATION_CUE, TAVERN_BGM_TRACK_ID,
 } from "../infrastructure/audio-cues.js";
 import { AudioDirector, selectMusicTrack } from "../app/audio-director.js";
 import { AudioSystem, CUE_STATUS } from "../infrastructure/audio-system.js";
@@ -335,6 +335,10 @@ export async function runAudioSystemProbe() {
         for (const { cueId } of EXTENDED_CUE_EVENT_BINDINGS[type]({ type, payload: { cookJudgment: "SUCCESS", reputationDelta: 1 } })) {
           assert(typeof AUDIO_ASSET_PATHS[cueId] === "string", `${cueId}에 파일 경로가 없습니다.`);
         }
+      }
+      // r13-craft: 연출 소리(마감 간판·동전, 새로 들인 것)는 있던 효과음만 다시 쓴다.
+      for (const [name, cueId] of Object.entries(PRESENTATION_CUE)) {
+        assert(Object.values(AUDIO_CUE).includes(cueId) && typeof AUDIO_ASSET_PATHS[cueId] === "string", `${name}은 기존 효과음이어야 합니다.`);
       }
       return { played };
     },

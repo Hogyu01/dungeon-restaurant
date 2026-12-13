@@ -2165,9 +2165,14 @@ export class PrototypeHubAdapter {
       // r12-growth: 새로 들인 것이 나타날 때 그 자리에 뜨는 이름표(번역된 이름).
       growthNames: runtimeSnapshot ? this.#growthNames(runtimeSnapshot) : null,
       growthQuiet: Boolean(this.growthPreviewQuiet),
+      // r13-craft: 방 연출에 맞춘 효과음(새로 들인 것이 나타날 때). app이 음량·음소거 설정대로 낸다.
+      soundCue: this.#soundCue,
       panelOpen: this.panelManager.isOpen,
     });
   }
+
+  /** r13-craft: renderer가 연출 소리를 낼 때 부르는 콜백(한 번만 만든다). */
+  #soundCue = (name) => this.getApp()?.playPresentationCue?.(name);
 
   /** 설비 연출 신호(표시 전용): 보관고 아이콘이 날아와 닿을 때 renderer가 재고 표시를 튀게 한다. */
   #stationPulses = { storage: 0 };

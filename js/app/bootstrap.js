@@ -93,6 +93,7 @@ import { VfxSystem } from "../render/vfx-system.js";
 import { AudioSystem } from "../infrastructure/audio-system.js";
 import {
   AUDIO_ASSET_PATHS, EXTENDED_CUE_EVENT_BINDINGS, MUSIC_LOOP_END_SEC, MUSIC_TRACK, MUST_CUE_EVENT_BINDINGS,
+  PRESENTATION_CUE,
 } from "../infrastructure/audio-cues.js";
 import { AudioDirector } from "./audio-director.js";
 import { installUiSounds } from "../ui/ui-sounds.js";
@@ -1681,6 +1682,7 @@ export class AppBootstrap {
       overlay: requireElement(this.root, "#settlement-overlay"),
       body: requireElement(this.root, "#settlement-body"),
       closeButton: requireElement(this.root, "#btn-settlement-close"),
+      playSound: (name) => this.playPresentationCue(name),
       onClose: () => {
         canvas.focus({ preventScroll: true });
         // 마지막 결산 창을 닫으면 최종 결과를 보여 준다.
@@ -2425,6 +2427,13 @@ export class AppBootstrap {
   }
 
   /** 지금 영업 흐름(빨리 감기·문 닫기 가능 여부). 영업 중이 아니면 null. */
+  /** r13-craft: 화면 연출에 맞춘 효과음(PRESENTATION_CUE 이름). 효과음 버스를 타므로 음량·음소거 설정을 따른다. */
+  playPresentationCue(name) {
+    const cueId = PRESENTATION_CUE[name];
+    if (!cueId || !this.audioSystem) return { ok: false, code: "NO_PRESENTATION_CUE" };
+    return this.audioSystem.playCue(cueId);
+  }
+
   currentServiceFlow() {
     const snapshot = this.store?.getSnapshot?.();
     if (!snapshot || snapshot.runtimePhase !== RUNTIME_PHASE.SERVICE) return null;

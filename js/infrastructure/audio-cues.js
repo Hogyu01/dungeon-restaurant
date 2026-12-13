@@ -125,6 +125,17 @@ export const EXTENDED_CUE_EVENT_BINDINGS = Object.freeze({
 });
 
 /**
+ * r13-craft: 게임 사건이 아니라 화면 연출에 맞춰 내는 소리(이름 → 기존 cue). 새 소리 파일 없이 있던 효과음을 쓴다.
+ * 하루 마감 장면의 간판 뒤집힘·동전, 새로 들인 시설·장식이 방에 나타날 때(명성 단계는 명성 오름 소리).
+ */
+export const PRESENTATION_CUE = Object.freeze({
+  "day-close.sign": AUDIO_CUE.PANEL_CLOSE,
+  "day-close.coin": AUDIO_CUE.COIN,
+  "growth.reveal": AUDIO_CUE.UPGRADE,
+  "growth.renown": AUDIO_CUE.REPUTATION_UP,
+});
+
+/**
  * 완벽한 타이밍으로 끝낸 요리는 보통 성공음 대신 더 반짝이는 소리를 낸다. Must 바인딩의
  * cue ID는 그대로 두고, 재생할 때만 바꿔 끼운다(파일이 없으면 원래 cue로 돌아간다).
  */

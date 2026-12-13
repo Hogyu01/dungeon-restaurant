@@ -86,6 +86,7 @@ const shots = [
   { name: "qa-flow-closing", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=close&flowPress=1&closeBeat=1250", waitMs: 200000, qaOnly: true },
   { name: "qa-flow-closing-flip", query: "newGame=1&qa=store-showcase&scene=service&daylight=evening&flow=close&flowPress=1&closeBeat=640", waitMs: 200000, qaOnly: true },
   { name: "qa-hearth-hop", query: "newGame=1&qa=store-showcase&scene=hearth&world=1&hop=420", waitMs: 200000, qaOnly: true },
+  { name: "qa-hearth-carry", query: "newGame=1&qa=store-showcase&scene=hearth&world=1&carry=0.62", waitMs: 200000, qaOnly: true },
   { name: "qa-storage", query: "newGame=1&qa=store-showcase&scene=storage", waitMs: 30000, qaOnly: true },
   { name: "qa-pass", query: "newGame=1&qa=store-showcase&scene=storage&station=counter", waitMs: 30000, qaOnly: true },
   { name: "qa-menu-confirm", query: "newGame=1&qa=store-showcase&scene=menu&freezeFx=300", waitMs: 30000, qaOnly: true },

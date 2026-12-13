@@ -749,6 +749,10 @@ async function showHearthCook({ root, app }) {
   const hop = searchParam(root, "hop");
   const stationFx = (app.hub.scene?._renderer ?? app.hub.scene)?._stationFx ?? null;
   if (hop !== null && stationFx) stationFx.holdHopAt = Number(hop) || 0;
+  // r13-craft: &carry=<0..1> (with world=1) holds the cook carrying the ingredients from the storage (0.6: on
+  // the way back with the bundle).
+  const carry = searchParam(root, "carry");
+  if (carry !== null && stationFx) stationFx.holdCarryAt = Number(carry) || 0;
   const started = click(root, '[data-service-action="cook-start"]');
   await wait(root, 120);
   const timingCook = app.store.getSnapshot().service.timingCook;

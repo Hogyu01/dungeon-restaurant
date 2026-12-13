@@ -676,6 +676,11 @@ export function updateRunPresentation(root, snapshot) {
 // 방 불빛이 어두워지는 동안 오늘 번 동전이 장부로 떨어져 매출이 적힌다. 그다음 결산표가 내려앉고 줄 집계가 돈다.
 // 아무 키나 클릭으로 바로 건너뛰고(그 입력은 결산표를 누르지 않는다), "동작 줄이기"면 장면 없이 바로 결산표다.
 const DAY_CLOSE_BEAT_MS = 1700;
+// r13-craft: 마감 장면 소리(기존 효과음을 다시 쓴다, 효과음 음량·음소거 설정을 따른다). craft.css의 시간에 맞춘다:
+// 간판이 뒤집히기 시작할 때 한 번, 동전마다 장부에 닿을 때(0.66s + i*0.09s에 떨어지기 시작해 0.34s 뒤 닿는다).
+const DAY_CLOSE_SIGN_SOUND_MS = 480;
+const DAY_CLOSE_COIN_LAND_MS = 1000;
+const DAY_CLOSE_COIN_STEP_MS = 90;
 
 function buildDayCloseBeat(doc, result) {
   const beat = span(doc, "day-close-beat");
@@ -709,10 +714,12 @@ function buildDayCloseBeat(doc, result) {
 // ---------------------------------------------------------------- r11-craft: 하루 마감 장면 (end)
 
 export class SettlementOverlay {
-  constructor({ root, overlay, body, closeButton, onClose = () => undefined }) {
+  constructor({ root, overlay, body, closeButton, onClose = () => undefined, playSound = null }) {
     for (const [field, value] of Object.entries({ root, overlay, body, closeButton })) {
       if (!value) throw new TypeError(`SettlementOverlay ${field} 요소가 필요합니다.`);
     }
+    // r13-craft: 마감 장면 소리. playSound("day-close.sign" | "day-close.coin")(없으면 조용하다).
+    this.playSound = typeof playSound === "function" ? playSound : null;
     this.root = root;
     this.overlay = overlay;
     this.body = body;
@@ -785,6 +792,7 @@ export class SettlementOverlay {
   holdDayCloseBeat(atMs) {
     if (!this._beat) return false;
     this.root.defaultView?.clearTimeout(this._beat.timer);
+    for (const timer of this._beat.sounds ?? []) this.root.defaultView?.clearTimeout(timer);
     for (const animation of this.overlay.getAnimations?.({ subtree: true }) ?? []) {
       animation.pause();
       animation.currentTime = Math.max(0, atMs);
@@ -822,6 +830,7 @@ export class SettlementOverlay {
       const end = () => {
         if (this._beat?.end !== end) return;
         win.clearTimeout(this._beat.timer);
+        for (const timer of this._beat.sounds ?? []) win.clearTimeout(timer);
         win.removeEventListener("keydown", skip, true);
         this.overlay.removeEventListener("pointerdown", skip, true);
         this._beat = null;
@@ -831,7 +840,17 @@ export class SettlementOverlay {
         onDone();
         resolve();
       };
-      this._beat = { end, timer: win.setTimeout(end, DAY_CLOSE_BEAT_MS) };
+      // r13-craft: 간판 뒤집힘과 동전 떨어짐에 소리를 맞춘다(건너뛰면 남은 소리도 멈춘다).
+      const sounds = [];
+      if (this.playSound) {
+        const play = (name, atMs) => sounds.push(win.setTimeout(() => this.playSound?.(name), atMs));
+        play("day-close.sign", DAY_CLOSE_SIGN_SOUND_MS);
+        const coinCount = beatNode.querySelectorAll(".day-close-coin").length;
+        for (let index = 0; index < coinCount; index += 1) {
+          play("day-close.coin", DAY_CLOSE_COIN_LAND_MS + index * DAY_CLOSE_COIN_STEP_MS);
+        }
+      }
+      this._beat = { end, timer: win.setTimeout(end, DAY_CLOSE_BEAT_MS), sounds };
       win.addEventListener("keydown", skip, true);
       this.overlay.addEventListener("pointerdown", skip, true);
     });

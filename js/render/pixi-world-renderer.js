@@ -154,6 +154,8 @@ const CARRIED_DISH_POP_TICKS = 18;
 const CARRIED_DISH_SQUASH_TICKS = 10;
 /** 서빙: 주인장 머리 위 요리가 탁자로 포물선을 그리며 날아가는 틱 수. 그 뒤 탁자에서 눌렸다 돌아온다. */
 const SERVE_ARC_TICKS = 12;
+// r13-craft: 내려앉은 요리에서 김 한 가닥이 오르는 시간(렌더 틱).
+const SERVE_STEAM_TICKS = 30;
 /** 이 거리(px) 안에서 막 들고 있던 요리(또는 주인장)가 있으면 그 자리에서 탁자로 날아간다. */
 const SERVE_ARC_REACH_PX = 150;
 
@@ -1527,6 +1529,8 @@ export class PixiWorldRenderer {
   render(snapshot) {
     if (!this._ready) return;
     this._calm = reducedMotion();
+    // r13-craft: 연출 소리 콜백(hub가 넘긴다, 없으면 조용하다). 렌더러는 소리를 직접 다루지 않는다.
+    this._soundCue = typeof snapshot.soundCue === "function" ? snapshot.soundCue : null;
     const cameraOrigin = snapshot.camera?.origin ?? { x: 0, y: 0 };
     // 머리 위에 판매·화남 글자가 떠 있는 손님. 그동안 그 손님의 말풍선·감정 말풍선을 잠시 접어
     // 글자와 겹치지 않게 하고, 글자가 끝나면 남은 시간만큼 다시 보여 준다.
@@ -1546,7 +1550,10 @@ export class PixiWorldRenderer {
     this._motionFx.begin(this._renderTick, this._calm);
     this._guestProps ??= new GuestPropsFx({ layer: this._containers.overlay });
     this._guestProps.begin(this._renderTick, this._calm);
+    // r13-craft: 설비 연출을 주인장보다 먼저 맞춘다(주인장이 재료를 나르는 중이면 그 모습으로 그린다).
+    this._stationFx?.sync(snapshot.stations ?? null, this._renderTick, this._calm, snapshot.player ?? null);
     const playerPose = snapshot.player ? this._syncPlayer(snapshot) : null;
+    this._stationFx?.syncCarryBundle(playerPose);
 
     const seenGuestKeys = new Set();
     // 같은 테이블에 앉은 손님끼리(일행의 몸짓에 쓴다).
@@ -1607,7 +1614,6 @@ export class PixiWorldRenderer {
     this._syncOrderMarkers(this._guestViews);
     this._updateCatVisit(snapshot.guests ?? []);
 
-    this._stationFx?.sync(snapshot.stations ?? null, this._renderTick, this._calm);
     this._syncCarriedDish(snapshot.carriedDish ?? null, snapshot.player ?? null, playerPose);
     this._motionFx.end();
     this._syncVfxSprites(snapshot.vfxEvents ?? []);
@@ -1654,7 +1660,9 @@ export class PixiWorldRenderer {
    * 돌려주는 값(머리 위치 변화)은 머리 위에 든 요리가 몸을 따라 움직이게 하는 데 쓴다.
    */
   _syncPlayer(snapshot) {
-    const player = snapshot.player;
+    // r13-craft: 재료를 나르는 중이면 게임 속 위치 대신 나르는 모습(위치·방향·걷기)으로 그린다(표시 전용).
+    const carry = this._stationFx?.carryPose?.() ?? null;
+    const player = carry ? { ...snapshot.player, x: carry.x, y: carry.y, dir: carry.dir, moving: carry.moving } : snapshot.player;
     const sprite = this._entitySprite("player", PLAYER_SHEET.texturePath);
     const tick = this._renderTick;
     const calm = this._calm;
@@ -1670,7 +1678,7 @@ export class PixiWorldRenderer {
     if (!player.moving && m.wasMoving) m.stopTick = tick;
     m.wasMoving = player.moving;
     // 순간이동(맵 이동 등)은 걸음으로 세지 않는다.
-    if (player.moving && travelled < 12) m.distance += travelled;
+    if (player.moving && travelled < (carry ? 32 : 12)) m.distance += travelled;
     if (dir !== m.lastDir) {
       m.turnTick = tick;
       m.lastDir = dir;
@@ -1716,6 +1724,8 @@ export class PixiWorldRenderer {
     if (storage && m.storagePulse !== null && storage.pulse !== m.storagePulse && atStorage) m.reachTick = tick;
     m.storagePulse = storage?.pulse ?? null;
     if (!player.moving && atStorage && snapshot.activePanel === "storage" && (tick % 70) === 0) m.reachTick = tick;
+    // r13-craft: 선반에서 재료 보따리를 집는 순간 몸을 한 번 늘인다.
+    if (carry && Number.isFinite(carry.grabTick) && carry.grabTick > m.reachTick) m.reachTick = carry.grabTick;
     const carrying = Boolean(snapshot.carriedDish);
     if (carrying && !m.carrying) m.reachTick = tick;
     m.carrying = carrying;
@@ -2725,7 +2735,9 @@ export class PixiWorldRenderer {
       dish.width = 20;
       dish.height = 20;
       dish._baseScale = dish.scale.y;
-      container.addChild(shadow, dish);
+      // r13-craft: 탁자에 내려앉은 뒤 갓 나온 요리에서 김이 몇 가닥 오른다.
+      const steam = new PIXI.Graphics();
+      container.addChild(shadow, dish, steam);
       // 주인장이 막 요리를 들고 있었거나(또는 바로 곁에 서 있으면) 그 머리 위에서 탁자로 날아간다.
       const origin = this._serveOrigin;
       const rest = { x: event.x, y: event.y - 10 };
@@ -2751,7 +2763,8 @@ export class PixiWorldRenderer {
     node.x = Math.round(event.x);
     if (event.shape === "plate") {
       // 탁자 위에서 톡 나타나 탁자로 떨어지며 납작하게 눌렸다가 돌아온다.
-      const [shadow, dish] = node.children;
+      const [shadow, dish, steam] = node.children;
+      steam?.clear();
       const rest = event.y - 10;
       node.y = Math.round(rest);
       const arcFrom = calm ? null : node._arcFrom;
@@ -2787,6 +2800,17 @@ export class PixiWorldRenderer {
       dish.scale.y = dish._baseScale * squashY;
       dish.scale.x = dish._baseScale / Math.sqrt(squashY);
       node.alpha = p < 0.75 ? 1 : Math.max(0, 1 - (p - 0.75) / 0.25);
+      if (steam && !calm && landAge >= dropTicks) {
+        // r13-craft: 김 세 가닥이 차례로 올라가며 커지고 옅어진다(접시 윗면에서).
+        const since = landAge - dropTicks;
+        for (let index = 0; index < 3; index += 1) {
+          const local = (since - index * 6) / SERVE_STEAM_TICKS;
+          if (local <= 0 || local >= 1) continue;
+          const x = (index - 1) * 5 + Math.sin((since + index * 11) * 0.25) * 1.5;
+          const y = -16 - local * 16;
+          steam.circle(Math.round(x), Math.round(y), 1.5 + local * 3).fill({ color: 0xf2ece4, alpha: 0.65 * (1 - local) * Math.min(1, local * 5) });
+        }
+      }
       return;
     }
     node.y = Math.round(event.y - GUEST_VISUAL_HEIGHT_PX * 0.55);
@@ -3115,7 +3139,7 @@ export class PixiWorldRenderer {
       entry.sprite.visible = true;
       entry.sprite.alpha = 0;
     }
-    this._growthReveals.push({ ...reveal, sprites: reveal.sprites.map((entry) => entry.sprite), entries: reveal.sprites });
+    this._growthReveals.push({ ...reveal, id, sounded: false, sprites: reveal.sprites.map((entry) => entry.sprite), entries: reveal.sprites });
     if (!focus) return;
     const foci = Array.isArray(focus) ? focus : [focus];
     // 앉은 손님들이 새 장식 쪽을 돌아본다(_applySeatedHabit).
@@ -3245,6 +3269,11 @@ export class PixiWorldRenderer {
       const alive = [];
       for (const reveal of this._growthReveals) {
         const age = this._renderTick - reveal.born;
+        // r13-craft: 튀어 오르기 시작할 때 소리 한 번(명성 단계는 명성 오름 소리). hub가 준 콜백으로만 낸다.
+        if (age >= 0 && !reveal.sounded) {
+          reveal.sounded = true;
+          this._soundCue?.(String(reveal.id ?? "").startsWith("renown.") ? "growth.renown" : "growth.reveal");
+        }
         const t = Math.min(1, Math.max(0, age / REVEAL_POP_TICKS));
         const pop = easeOutBack(t);
         for (const entry of reveal.entries) {
