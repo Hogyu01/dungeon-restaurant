@@ -14,7 +14,7 @@ import {
 } from "./character-motion.js";
 import {
   GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, GuestPropsFx, HABIT_SHOWCASE_AGE, HABIT_TIMING, TOAST_CLINK_AGE,
-  habitPhase, propSide, seatedHabitFor, sipRaise, toastRaise,
+  catWelcomes, habitPhase, propSide, seatedHabitFor, sideGlance, sipRaise, toastRaise,
 } from "./guest-habits.js";
 import { ART_PATH, CAT_FRAME, DECOR, EMOTE, FIRE_FRAME, FLOOR_WEAR, GROWTH_DECOR, KITCHEN_TILES, RUGS, seatArtFor, TABLE_DRESSING, WORLD_ART_ASSET_IDS } from "./world-decor.js";
 
@@ -81,8 +81,8 @@ export function fitViewportToHost({ hostWidthPx, hostHeightPx, devicePixelRatio 
 // 고정해야 Pixi가 원본 sheet 전체 크기를 기준으로 스케일을 되돌리지 않는다.
 // 64px(native)는 TILE_SIZE(32)의 2배라 화면에서 캐릭터가 타일을 2칸 덮어 과대해 보인다.
 // 플레이어 1.5타일, 손님 1.375타일 비율로 낮춰 원래 튜닝값(48/44)을 복원한다.
-const PLAYER_VISUAL_HEIGHT_PX = TILE_SIZE * 1.5;
-const GUEST_VISUAL_HEIGHT_PX = TILE_SIZE * 1.375;
+export const PLAYER_VISUAL_HEIGHT_PX = TILE_SIZE * 1.5;
+export const GUEST_VISUAL_HEIGHT_PX = TILE_SIZE * 1.375;
 
 // player_walk.png(구 L0_Placeholder, 머리 없는 프로토타입 도형)는 QA fixture 전용으로 남기고,
 // 실제 렌더링은 player_ai/*.png(팀원 제공 4방향×4프레임)을 합성한 player_walk_v2.png를 쓴다.
@@ -926,7 +926,7 @@ export class PixiWorldRenderer {
 
   /**
    * 고양이 마실(표시 전용): 벽난로 앞 러그에서 자던 고양이가 CAT_VISIT_PERIOD 틱마다 일어나 러그에서 6칸 안에
-   * 앉은 손님 중 한 명에게 걸어가(앉은 그림 두 칸을 빠르게 넘기며 1px씩 통통) 의자 바깥쪽에 앉는다. 손님은 고양이
+   * 앉은 느긋한 손님(평론가·급한 손님 빼고) 중 한 명에게 걸어가(앉은 그림 두 칸을 빠르게 넘기며 1px씩 통통) 의자 바깥쪽에 앉는다. 손님은 고양이
    * 쪽을 보고 손을 뻗어 쓰다듬고(_applySeatedHabit) 작은 하트가 오른다. 다 쓰다듬으면 러그로 돌아가 다시 잔다.
    * 손님이 일어나거나 화가 나면 바로 돌아간다. "동작 줄이기"면 마실을 가지 않는다.
    */
@@ -937,7 +937,9 @@ export class PixiWorldRenderer {
     const pinned = this.qaShowHabits === "all";
     const seatedById = new Map();
     for (const guest of guests) {
-      if (guest.seated && !guest.moving && !(guest.reactionKind && guest.reactionKind !== "SUCCESS")) seatedById.set(guest.guestId, guest);
+      if (guest.seated && !guest.moving && !(guest.reactionKind && guest.reactionKind !== "SUCCESS") && catWelcomes(guest.guestKind ?? "normal")) {
+        seatedById.set(guest.guestId, guest);
+      }
     }
     let visit = this._catVisit;
     if (!visit) visit = this._catVisit = { phase: "rest", born: tick, guestId: null, target: null };
@@ -1692,7 +1694,7 @@ export class PixiWorldRenderer {
         break;
       }
       case GUEST_HABIT.FIRE:
-        if (this._fireplacePoint) pose.direction = directionToward(guest, this._fireplacePoint);
+        if (this._fireplacePoint) pose.direction = sideGlance(guest, this._fireplacePoint, facing);
         if (!this._calm && age > 20 && age < 70) pose.lift = Math.max(pose.lift, (Math.floor(age / 18) % 2));
         if ((age === 24 || (pinned && !life.qaEmoted)) && life.emoteIndex < 0) {
           life.qaEmoted = pinned;
@@ -1700,7 +1702,7 @@ export class PixiWorldRenderer {
         }
         break;
       case GUEST_HABIT.DECOR:
-        if (decor) pose.direction = directionToward(guest, decor);
+        if (decor) pose.direction = sideGlance(guest, decor, facing);
         if ((age === 12 || (pinned && !life.qaEmoted)) && life.emoteIndex < 0) {
           life.qaEmoted = pinned;
           this._startEmote(life, EMOTE.SPARKLE, pinned ? 900 : 72);

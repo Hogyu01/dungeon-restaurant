@@ -100,6 +100,21 @@ export function sipRaise(age) {
   return 0.55 * (1 - (age - 46) / 14);
 }
 
+/**
+ * 구경(벽난로·새 장식) 때 돌아보는 방향. 뒤통수(UP)는 등짐만 보여 무엇을 하는지 읽히지 않으므로
+ * 옆으로만 돌아본다. 볼거리가 거의 바로 위아래(가로 차이 minDx 미만)면 앉은 방향 그대로 둔다.
+ */
+export function sideGlance(from, to, current, minDx = 24) {
+  const dx = (to?.x ?? 0) - (from?.x ?? 0);
+  if (!Number.isFinite(dx) || Math.abs(dx) < minDx) return current;
+  return dx > 0 ? "RIGHT" : "LEFT";
+}
+
+/** 고양이가 찾아가는 손님: 느긋한 손님만(수첩에 바쁜 평론가와 시계 보는 급한 손님은 빼고). */
+export function catWelcomes(kind) {
+  return kind !== "critic" && kind !== "hurried";
+}
+
 /** 앉은 방향(테이블 쪽)에서 소품을 드는 쪽: 오른쪽을 보면 +1, 왼쪽이면 -1, 위아래면 +1. */
 export function propSide(direction) {
   return String(direction ?? "").toUpperCase() === "LEFT" ? -1 : 1;

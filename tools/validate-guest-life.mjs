@@ -36,8 +36,11 @@ import {
 } from "../js/render/character-motion.js";
 import {
   GREET_COOLDOWN_TICKS, GREET_RADIUS_PX, GUEST_HABIT, HABIT_SHOWCASE_AGE, HABIT_TIMING, habitPhase, propSide,
-  seatedHabitFor, sipRaise, TOAST_CLINK_AGE, toastRaise,
+  catWelcomes, seatedHabitFor, sideGlance, sipRaise, TOAST_CLINK_AGE, toastRaise,
 } from "../js/render/guest-habits.js";
+import {
+  fitViewportToHost, GUEST_SHEET, GUEST_VISUAL_HEIGHT_PX, PLAYER_SHEET, PLAYER_VISUAL_HEIGHT_PX,
+} from "../js/render/pixi-world-renderer.js";
 import { EN_STRINGS } from "../js/ui/locale-en.js";
 import { setLocaleForTesting } from "../js/ui/i18n.js";
 
@@ -382,6 +385,36 @@ check("seated-habits-differ-by-kind-and-cycle", () => {
   assert(watches(1) > watches(0), "인내심이 줄어도 급한 손님이 시계를 더 자주 보지 않습니다.");
   assert(habitPhase(GUEST_HABIT.NOTES, Number.NaN) === null && habitPhase("dance", 5) === null, "모르는 버릇이나 시각에 버릇이 나왔습니다.");
   return `${Object.keys(HABIT_TIMING).length} habits`;
+});
+
+// 구경할 때는 옆으로만 돌아본다(뒤통수는 등짐만 보여 읽히지 않는다). 고양이는 느긋한 손님에게만 간다.
+check("glances-stay-sideways-and-cat-visits-relaxed-guests", () => {
+  const seat = { x: 300, y: 200 };
+  assert(sideGlance(seat, { x: 100, y: 40 }, "RIGHT") === "LEFT" && sideGlance(seat, { x: 520, y: 60 }, "LEFT") === "RIGHT",
+    "벽난로 쪽으로 옆으로 돌아보지 않습니다.");
+  assert(sideGlance(seat, { x: 310, y: 20 }, "LEFT") === "LEFT", "바로 위 볼거리에 뒤통수를 보입니다.");
+  assert(catWelcomes("normal") && catWelcomes("regular") && catWelcomes("party"), "고양이가 느긋한 손님에게 가지 않습니다.");
+  assert(!catWelcomes("critic") && !catWelcomes("hurried"), "고양이가 수첩·시계 버릇을 가립니다.");
+  return "side glances, cat skips critic and hurried";
+});
+
+// 캐릭터 크기(2번 기둥): 1920x1080 창(홀 영역 약 1380x865)에서 그림 속 몸(64칸 중 52칸)이 화면 높이의
+// 6~7.5%로 보이고, 홀은 정수 배율(2)로 그려 타일 픽셀이 또렷하다. 그림 파일은 그대로 nearest로 늘린다.
+const SPRITE_BODY_ROWS = 52;
+check("characters-read-at-6-to-7-percent-of-1080p", () => {
+  const map = JSON.parse(readFileSync(resolve(ROOT, "data/maps/base-restaurant.json"), "utf8"));
+  const tile = map.tileSize ?? 32;
+  const fit = fitViewportToHost({ hostWidthPx: 1380, hostHeightPx: 865, worldWidth: map.width * tile, worldHeight: map.height * tile });
+  assert(fit.integerZoom && fit.zoom === 2, `1080p 홀 배율이 정수 2가 아닙니다: ${fit.zoom}`);
+  const share = (visual, sheet) => (SPRITE_BODY_ROWS * (visual / sheet.frameHeight) * fit.zoom) / 1080;
+  const player = share(PLAYER_VISUAL_HEIGHT_PX, PLAYER_SHEET);
+  const guest = share(GUEST_VISUAL_HEIGHT_PX, GUEST_SHEET);
+  for (const [who, value] of [["주인장", player], ["손님", guest]]) {
+    assert(value >= 0.06 && value <= 0.075, `${who} 키가 1080p 화면 높이의 ${(value * 100).toFixed(1)}%입니다(6~7.5%).`);
+  }
+  const renderer = readFileSync(resolve(ROOT, "js/render/pixi-world-renderer.js"), "utf8");
+  assert(/defaultOptions\.scaleMode = "nearest"/.test(renderer) && /scaleMode: "nearest"/.test(renderer), "캐릭터 그림이 nearest로 늘어나지 않습니다.");
+  return `chef ${(player * 100).toFixed(1)}%, guests ${(guest * 100).toFixed(1)}% at zoom ${fit.zoom}`;
 });
 
 check("toast-raises-clinks-and-lowers", () => {
