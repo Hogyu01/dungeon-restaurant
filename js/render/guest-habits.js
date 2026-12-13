@@ -147,6 +147,8 @@ const GOLD = 0xf2c14e;
 const HAND = 0xd9955f;
 const HAND_LIGHT = 0xefb67e;
 const HAND_SHADE = 0x9c5f3a;
+const SLEEVE = 0x985634;
+const SLEEVE_LIGHT = 0xc27a4c;
 const PAGE_SHADE = 0xd9c69a;
 const INK = 0x3c3050;
 const ERASER = 0xe88a9a;
@@ -318,37 +320,46 @@ export class GuestPropsFx {
   }
 
   /**
-   * 고양이를 쓰다듬는 손: 손님 어깨에서 팔을 뻗어, 손가락이 고양이 등을 덮고 앞뒤로 천천히 쓸어내린다.
-   * (catX, catY)는 쓰다듬는 자리(고양이 등), from은 팔이 시작하는 손님 옆구리. 가끔 작은 하트가 오른다.
+   * 고양이를 쓰다듬는 손(r13-light에서 다시 그림): 손님 어깨에서 소매 낀 팔을 뻗어, 앉은 고양이 머리 위에 손을
+   * 얹고 앞뒤로 천천히 쓸어 준다. 옆에서 본 손 모양(손등·손가락 셋·엄지)으로 손가락 끝이 머리를 감싸 내려와
+   * 살색 덩어리가 아니라 손으로 읽힌다. (headX, headTop)은 고양이 머리 가운데와 정수리(px), from은 어깨.
    */
-  pet(catX, catY, age, from = null) {
+  pet(headX, headTop, age, from = null) {
     const g = this.graphics;
-    const stroke = this.calm ? 0 : Math.round(Math.sin(age * 0.12) * 3);
-    const dir = from && from.x > catX ? -1 : 1;
-    const hx = Math.round(catX + stroke);
-    const hy = Math.round(catY);
-    // 팔: 의자 옆에서 손목까지 3px 굵기 맨팔로 잇는다(윤곽 먼저, 그 위에 살색). 옷색은 손님마다 달라 칠하지 않는다.
+    const dir = from && from.x > headX ? -1 : 1;
+    const phase = this.calm ? 0 : Math.sin(age * 0.12);
+    const slide = Math.round(phase * 1.4);
+    const ox = Math.round(headX - dir * 3 + slide * dir);
+    const oy = Math.round(headTop - (phase < -0.35 ? 1 : 0));
+    const at = (dx) => ox + dir * dx;
+    // 손 칸(dx는 손가락 쪽으로, dy는 아래로, 7×5). 둥근 손등 → 손바닥 → 손가락 셋(사이 그늘) → 머리를 감싸는 손끝과 엄지.
+    const cells = [];
+    for (let dx = 1; dx <= 3; dx += 1) cells.push([dx, -3, HAND_LIGHT]);
+    for (let dx = 0; dx <= 4; dx += 1) cells.push([dx, -2, dx === 0 ? HAND : HAND_LIGHT]);
+    for (let dx = 0; dx <= 5; dx += 1) cells.push([dx, -1, HAND]);
+    for (let dx = 0; dx <= 6; dx += 1) cells.push([dx, 0, dx === 3 || dx === 5 ? HAND_SHADE : HAND]);
+    for (const dx of [0, 2, 4, 6]) cells.push([dx, 1, dx === 0 ? HAND_SHADE : HAND]);
+    // 소매: 어깨에서 손목까지 3px 굵기 천(윤곽 1px). 옷색은 손님마다 달라 어두운 천색 하나로 둔다.
+    const sleeve = [];
     if (from) {
-      const wrist = { x: hx - dir * 4, y: hy - 1 };
+      const wrist = { x: at(-2), y: oy - 2 };
       const steps = Math.max(1, Math.round(Math.hypot(wrist.x - from.x, wrist.y - from.y) / 2));
-      for (const [pad, color] of [[1, OUTLINE], [0, HAND]]) {
-        for (let index = 0; index <= steps; index += 1) {
-          const t = index / steps;
-          const ax = Math.round(from.x + (wrist.x - from.x) * t);
-          const ay = Math.round(from.y + (wrist.y - from.y) * t);
-          g.rect(ax - 1 - pad, ay - 1 - pad, 3 + pad * 2, 3 + pad * 2).fill({ color });
-        }
+      for (let index = 0; index <= steps; index += 1) {
+        const t = index / steps;
+        sleeve.push([Math.round(from.x + (wrist.x - from.x) * t), Math.round(from.y + (wrist.y - from.y) * t)]);
       }
     }
-    // 손등(위)과 고양이 등을 덮어 둥글게 내려온 손가락. 손가락 사이는 그늘색 점으로만 나눠 한 손으로 읽힌다.
-    g.rect(hx - 4, hy - 3, 9, 6).fill({ color: OUTLINE });
-    g.rect(hx - 3, hy - 2, 7, 4).fill({ color: HAND });
-    g.rect(hx - 3, hy - 2, 7, 1).fill({ color: HAND_LIGHT });
-    for (const fx of [hx - 2, hx, hx + 2]) g.rect(fx, hy + 1, 1, 1).fill({ color: HAND_SHADE });
-    // 엄지(손님 쪽으로 살짝 벌린다).
-    const thumbX = dir > 0 ? hx - 6 : hx + 5;
-    g.rect(thumbX, hy - 2, 2, 3).fill({ color: OUTLINE });
-    g.rect(dir > 0 ? thumbX + 1 : thumbX, hy - 1, 1, 1).fill({ color: HAND });
+    for (const [sx, sy] of sleeve) g.rect(sx - 2, sy - 2, 5, 5).fill({ color: OUTLINE });
+    for (const [dx, dy] of cells) g.rect(at(dx) - 1, oy + dy - 1, 3, 3).fill({ color: OUTLINE });
+    for (const [sx, sy] of sleeve) {
+      g.rect(sx - 1, sy - 1, 3, 3).fill({ color: SLEEVE });
+      g.rect(sx - 1, sy - 1, 3, 1).fill({ color: SLEEVE_LIGHT });
+    }
+    // 소맷부리(밝은 천 한 줄)가 팔과 손을 나눈다.
+    if (from) g.rect(at(-1), oy - 3, 1, 3).fill({ color: CREAM });
+    for (const [dx, dy, color] of cells) g.rect(at(dx), oy + dy, 1, 1).fill({ color });
+    const catX = headX;
+    const catY = headTop - 1;
     // 하트: 약 1.2초마다 하나가 고양이 위로 떠오르며 옅어진다.
     if (!this.calm) {
       const beat = age % 72;

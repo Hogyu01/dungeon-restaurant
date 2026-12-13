@@ -27,6 +27,18 @@ const HEARTH_RIM_RANGE = 170;
 // 빛줄기: 창 유리 가운데에서 시작해 바닥의 창 모양 빛까지 내려온다(월드 px, 창 왼쪽 위 기준).
 const SHAFT = Object.freeze({ topY: 9, left: 7, right: 25, patchTop: 46, patchBottom: 108, widen: 6 });
 
+/*
+ * r13-light 접지 그림자: 캐릭터·탁자·의자·통·화분 밑에 까는 부드러운 타원. 바깥은 옅고 가운데로 갈수록 진해지는
+ * 겹 타원 넷이라 그림 파일 없이 Travellers Rest처럼 물건이 바닥에 "앉아" 보인다. alpha는 가운데 진하기에 가깝다
+ * (겹친 결과 가운데 ≈ alpha × 0.78, 가장자리 ≈ alpha × 0.36). 고정 소품은 한 번만 그리고, 캐릭터는 매 프레임 다시 그린다.
+ */
+const CONTACT_RINGS = Object.freeze([[1, 0.36], [0.78, 0.4], [0.52, 0.44]]);
+export function drawContactShadow(graphics, x, y, rx, ry, alpha = 0.4, color = SHADOW_COLOR) {
+  for (const [scale, share] of CONTACT_RINGS) {
+    graphics.ellipse(x, y, rx * scale, ry * scale).fill({ color, alpha: alpha * share });
+  }
+}
+
 function rand(seed) {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
@@ -63,7 +75,7 @@ export class RoomAmbience {
 
     const staticShadows = new PIXI.Graphics();
     staticShadows.label = "ambience.furniture-shadows";
-    for (const item of furniture) this.#softEllipse(staticShadows, item.x, item.y, item.rx, item.ry, item.alpha ?? 0.16);
+    for (const item of furniture) drawContactShadow(staticShadows, item.x, item.y, item.rx, item.ry, item.alpha ?? 0.6);
     const characterShadows = new PIXI.Graphics();
     characterShadows.label = "ambience.character-shadows";
     containers.shadow.addChild(staticShadows, characterShadows);
@@ -118,7 +130,7 @@ export class RoomAmbience {
         sunPools.push({ pool, win });
       }
     }
-    this.parts = { rims: [], haze, below, panes, panesTop, shafts, staticShadows, characterShadows, fx, motes, embers, steam, sunPools, liftPools, lightmap, windows, hearth, lastSlant: null, lastWidthKey: "" };
+    this.parts = { rims: [], haze, below, panes, panesTop, shafts, staticShadows, characterShadows, fx, motes, embers, steam, sunPools, sunPatches: [], liftPools, lightmap, windows, hearth, lastSlant: null, lastWidthKey: "" };
   }
 
   #softEllipse(graphics, x, y, rx, ry, alpha) {
@@ -206,15 +218,27 @@ export class RoomAmbience {
       parts.lastSlant = slant;
       this.#drawShafts(slant);
     }
+    // r13-light: 구름이 지나가듯 창빛이 아주 천천히(약 25초 주기) 옅어졌다 돌아온다. 동작 줄이기면 멈춘다.
+    const cloud = calm ? 1 : 0.84 + 0.16 * Math.sin(tick * 0.0042) * Math.sin(tick * 0.0017 + 1.3);
     parts.shafts.tint = daylight.shaft;
-    parts.shafts.alpha = Math.min(1, daylight.shaftAlpha * 2.4);
+    parts.shafts.alpha = Math.min(1, daylight.shaftAlpha * 2.4 * cloud);
 
+    // 바닥에 떨어진 창빛 자리(월드 px). 렌더러가 그 속을 지나는 캐릭터를 하늘빛으로 밝히는 데 읽는다.
+    parts.sunPatches.length = 0;
+    for (const win of parts.windows) {
+      parts.sunPatches.push({
+        x: win.x + (SHAFT.left + SHAFT.right) / 2 + daylight.slant * 0.62,
+        y: win.y + (SHAFT.patchTop + SHAFT.patchBottom) / 2,
+        color: daylight.shaft,
+        strength: Math.min(0.6, daylight.shaftAlpha * 1.6 * cloud),
+      });
+    }
     for (const { pool, win } of parts.sunPools) {
       const k = 0.62;
       pool.x = (win.x + (SHAFT.left + SHAFT.right) / 2 + daylight.slant * k) / parts.lightmap.downscale;
       pool.y = (win.y + (SHAFT.patchTop + SHAFT.patchBottom) / 2) / parts.lightmap.downscale;
       pool.tint = daylight.shaft;
-      pool.alpha = Math.min(1, daylight.shaftAlpha * 2.6);
+      pool.alpha = Math.min(1, daylight.shaftAlpha * 2.6 * cloud);
     }
 
     this.#updateMotes(daylight, tick, calm);
@@ -223,6 +247,11 @@ export class RoomAmbience {
     this.#updateRims(entities, hearthGlow, daylight);
     this.#updateEmbers(tick, calm, hearthGlow);
     this.#updateSteam(tick, calm, stovePot);
+  }
+
+  /** 바닥의 창빛 자리 [{x, y, color, strength}](월드 px). 마지막 update 기준. */
+  sunPatches() {
+    return this.parts?.sunPatches ?? [];
   }
 
   #updateMotes(daylight, tick, calm) {

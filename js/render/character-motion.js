@@ -1,4 +1,5 @@
 import * as PIXI from "../libs/pixijs/pixi.min.js";
+import { drawContactShadow } from "./ambience.js";
 
 /**
  * 캐릭터 몸짓(표시 전용, 그림 파일 없이 코드로 그린다). 주인장과 손님 시트(64×64, 4방향 × 9칸:
@@ -222,8 +223,8 @@ export class CharacterMotionFx {
   }
 
   /** 발밑 타원 그림자. 몸이 뜨면 작고 옅어져 뛰는 높이가 읽힌다. */
-  shadow(x, y, { lift = 0, width = 9 } = {}) {
-    this.shadows.push({ x, y, lift, width });
+  shadow(x, y, { lift = 0, width = 9, alpha } = {}) {
+    this.shadows.push({ x, y, lift, width, alpha });
   }
 
   /** 발이 닿을 때 뒤쪽에 이는 작은 먼지. heavy면 더 크고 많다(쿵쿵 걸음). */
@@ -301,11 +302,12 @@ export class CharacterMotionFx {
   #drawShadows() {
     const g = this.shadowGraphics;
     g.clear();
+    // r13-light: 겹 타원 접지 그림자(ambience.js와 같은 모양). 몸이 뜨면 작고 옅어져 뛰는 높이가 읽힌다.
     for (const shadow of this.shadows) {
       const shrink = Math.min(4, shadow.lift) * 0.12;
-      const rx = Math.max(4, shadow.width * (1 - shrink));
-      const alpha = Math.max(0.12, 0.3 - shadow.lift * 0.03);
-      g.ellipse(Math.round(shadow.x), Math.round(shadow.y) + 1, rx, 3 * (1 - shrink * 0.5)).fill({ color: 0x120a08, alpha });
+      const rx = Math.max(4, (shadow.width + 2) * (1 - shrink));
+      const alpha = Math.max(0.24, (shadow.alpha ?? 0.7) - shadow.lift * 0.06);
+      drawContactShadow(g, Math.round(shadow.x), Math.round(shadow.y) + 1, rx, 3.6 * (1 - shrink * 0.5), alpha, 0x120a08);
     }
   }
 

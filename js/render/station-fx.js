@@ -151,7 +151,8 @@ export class StationFx {
     // 불 세기: 조리 중이면 1, 끝나면 천천히 0으로.
     fx.heat += ((cooking ? 1 : 0) - fx.heat) * (cooking ? 0.2 : 0.06);
     if (fx.heat < 0.01) fx.heat = 0;
-    if (this.stoveLight) this.stoveLight.boost = 1 + fx.heat * 0.9;
+    // r13-light: 조리 중 화로 빛을 더 세게(1.9 → 2.2배). 렌더러가 boost만큼 웅덩이를 넓히고 빠르게 일렁이게 한다.
+    if (this.stoveLight) this.stoveLight.boost = 1 + fx.heat * 1.2;
     if (this.stoveMarker) this.stoveMarker.visible = !cooking && !result;
 
     if (fx.glow) {
