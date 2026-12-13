@@ -636,3 +636,13 @@
   background: rgba(201, 154, 62, 0.12);
   color: #ecd9b0;
 }
+
+/* r12-content: 장날 칸의 특가 재료(재료 자기 그림 + 할인 칩). */
+.route-detail-deal { align-items: center; }
+.route-detail-deal .route-detail-subhead { color: #8a5a10; font-weight: 700; }
+.route-detail-deal-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}

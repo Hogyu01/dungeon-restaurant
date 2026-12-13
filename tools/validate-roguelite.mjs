@@ -8,6 +8,7 @@ import { calculateSalePriceG } from "../js/domain/direct-service.js";
 import { createReputationCampaignFields } from "../js/domain/reputation.js";
 import {
   aggregateRunUpgradeEffects,
+  marketPriceBonusBpForIngredient,
   offerRunUpgrades,
   RELIC_IDS,
   RUN_UPGRADE_CATALOG,
@@ -38,6 +39,11 @@ import {
   rememberSeedOverride,
   ROGUELITE_NAMESPACE,
   rogueliteRecordForNewRun,
+  MARKET_DEAL_RULES,
+  marketDealIngredientId,
+  readRunSeason,
+  SEASON_CATALOG,
+  seasonIdForSeed,
   seedOverrideFor,
   selectLegacyPerk,
   TREASURE_DAYS,
@@ -362,7 +368,7 @@ await check("route-map-shape", () => {
 function routeExtensions(routePicks, extra = {}) {
   return {
     [RUN_UPGRADE_NAMESPACE]: { picks: [] },
-    [ROGUELITE_NAMESPACE]: { ...rogueliteRecordForNewRun({ seed: 1, legacy: { ...emptyLegacyProgress(), renown: 99 } }), routePicks, ...extra },
+    [ROGUELITE_NAMESPACE]: { ...rogueliteRecordForNewRun({ seed: 1, legacy: { ...emptyLegacyProgress(), renown: 99 }, seasonId: null }), routePicks, ...extra },
   };
 }
 
@@ -560,6 +566,50 @@ await check("route-risk-versus-safety", () => {
   }
   return lines.join("; ");
 });
+
+// ── r12-content: 이번 철과 장날 특가 ──
+await check("season-is-seeded-saved-and-first-run-has-none", () => {
+  const legacy = { renown: 0, selectedPerkId: null };
+  assert(rogueliteRecordForNewRun({ seed: LEGACY_FIXED_SEED, legacy }).seasonId === undefined, "첫 판(고정 시드)에 철이 붙었습니다.");
+  const seen = new Set();
+  for (let seed = 1; seed <= 48; seed += 1) {
+    const record = rogueliteRecordForNewRun({ seed, legacy });
+    assert(record.seasonId === seasonIdForSeed(seed) && record.seasonId === rogueliteRecordForNewRun({ seed, legacy }).seasonId,
+      `시드 ${seed}의 철이 매번 다릅니다.`);
+    assert(validateRogueliteState(record).ok, `시드 ${seed} 기록이 규칙에 맞지 않습니다.`);
+    assert(readRunSeason({ [ROGUELITE_NAMESPACE]: record })?.seasonId === record.seasonId, `시드 ${seed}의 철을 읽지 못합니다.`);
+    seen.add(record.seasonId);
+  }
+  assert(seen.size >= 8, `48판에 철이 ${seen.size}가지뿐입니다.`);
+  const bad = { ...rogueliteRecordForNewRun({ seed: 5, legacy }), seasonId: "season.nope" };
+  assert(!validateRogueliteState(bad).ok, "모르는 철을 받아들였습니다.");
+  return `${seen.size}/${SEASON_CATALOG.length} seasons in 48 seeds`;
+});
+
+await check("market-day-deal-is-stable-and-applies-only-on-market-days", () => {
+  const legacy = { renown: 0, selectedPerkId: null };
+  const seed = Array.from({ length: 48 }, (_unused, index) => index + 1).find((value) => seasonIdForSeed(value));
+  const record = rogueliteRecordForNewRun({ seed, legacy });
+  const season = readRunSeason({ [ROGUELITE_NAMESPACE]: record });
+  const pool = new Set(SEASON_CATALOG.map((entry) => entry.ingredientId));
+  const deals = new Set();
+  for (let day = 1; day <= ROUTE_DAYS; day += 1) {
+    const deal = marketDealIngredientId({ [ROGUELITE_NAMESPACE]: record }, day);
+    assert(pool.has(deal) && deal === marketDealIngredientId({ [ROGUELITE_NAMESPACE]: record }, day), `${day}일차 특가가 흔들립니다.`);
+    deals.add(deal);
+    const withType = (type, seedValue = seed) => ({ [ROGUELITE_NAMESPACE]: { ...record, seed: seedValue, routePicks: [{ day, nodeId: "r12", type }] } });
+    const onMarket = marketPriceBonusBpForIngredient(withType("market"), day, deal);
+    const noDeal = marketPriceBonusBpForIngredient(withType("market", null), day, deal);
+    assert(onMarket - noDeal === MARKET_DEAL_RULES.discountBp, `${day}일차 장날 특가가 ${onMarket - noDeal}bp로 붙습니다.`);
+    const onRest = marketPriceBonusBpForIngredient(withType("rest"), day, deal);
+    assert(onRest === marketPriceBonusBpForIngredient(withType("rest", null), day, deal), `${day}일차 장날이 아닌데 특가가 붙습니다.`);
+  }
+  assert(marketDealIngredientId({ [ROGUELITE_NAMESPACE]: rogueliteRecordForNewRun({ seed: LEGACY_FIXED_SEED, legacy }) }, 3) === null,
+    "철이 없는 판에 특가가 붙었습니다.");
+  assert(deals.size >= 4, `14일 동안 특가 재료가 ${deals.size}가지뿐입니다.`);
+  return `season ${season.seasonId}, ${deals.size} different deals over ${ROUTE_DAYS} days`;
+});
+// ── r12-content end ──
 
 const passed = results.filter(Boolean).length;
 console.log(`Roguelite validation: ${passed === results.length ? "PASS" : "FAIL"} (${passed}/${results.length})`);

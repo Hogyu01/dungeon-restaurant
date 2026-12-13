@@ -10,7 +10,7 @@ import {
 import { ownedSynergyGroups, routeCategoriesWanted, synergiesForPick } from "../domain/run-synergy.js";
 import { catchUpForCampaign } from "../domain/catch-up.js";
 import { FAST_FORWARD_TIME_SCALE } from "../domain/service-flow.js";
-import { getPerk, lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
+import { followUpIncidentPicks, getPerk, lastingIncidentPicks, projectIncident, readRunSeason } from "../domain/roguelite.js";
 // r12-growth: 결과 화면의 "이번 판의 식당"
 import { DECOR_CATALOG, growthDisplayName, RENOWN_TIERS } from "../domain/tavern-decor.js";
 import { ART_PATH, GROWTH_ICON_ART, RENOWN_ICON_ART } from "../render/world-decor.js";
@@ -30,6 +30,7 @@ import {
   effectChipSpecs,
   iconImage,
   REWARD_CHEST_OPEN_PATH,
+  seasonIconPath,
   setMoneyText,
 } from "./ui-icons.js";
 /**
@@ -430,6 +431,23 @@ function safeRunProjection(snapshot) {
   }
 }
 
+// r12: 이번 철·어제 갈림길의 뒤끝(표시 전용). 깨진 기록이면 아무것도 보이지 않는다.
+function safeRunSeason(extensions) {
+  try {
+    return readRunSeason(extensions);
+  } catch {
+    return null;
+  }
+}
+
+function safeFollowUps(extensions, day) {
+  try {
+    return followUpIncidentPicks(extensions, day);
+  } catch {
+    return [];
+  }
+}
+
 function safeLastingPicks(extensions, day) {
   try {
     return lastingIncidentPicks(extensions, day);
@@ -615,6 +633,17 @@ export function updateRunPresentation(root, snapshot) {
   }
   // 판 끝까지 남는 갈림길 효과(오늘 고른 것은 위 줄에 이미 나온다).
   const today = snapshot.campaign?.day ?? null;
+  // ── r12: 이번 철(판 내내)과 어제 갈림길의 뒤끝(오늘 하루) ──
+  const season = safeRunSeason(snapshot.extensions);
+  if (season) notes.push({ icon: seasonIconPath(season), text: t("이번 철: {0} — {1}", t(season.displayName), t(season.description)) });
+  for (const followUp of safeFollowUps(snapshot.extensions, today)) {
+    if (!followUp.incident) continue;
+    notes.push({
+      icon: INCIDENT_ICON_PATH[followUp.incident.incidentId],
+      text: t("어제 갈림길의 뒤끝: {0} — {1}", t(followUp.incident.displayName), t(followUp.option.label)),
+    });
+  }
+  // ── r12 끝 ──
   for (const lasting of safeLastingPicks(snapshot.extensions, today)) {
     if (lasting.day === today || !lasting.incident) continue;
     notes.push({
@@ -1329,8 +1358,17 @@ export function buildIncidentOption(doc, option) {
   const chips = span(doc, "upgrade-card-chips");
   const specs = effectChipSpecs(option.effects ?? {}, { reputationDelta: option.reputationDelta ?? 0 });
   const lasting = effectChipSpecs(option.lastingEffects ?? {});
-  if (specs.length === 0 && lasting.length === 0) chips.append(chip(doc, { text: t("변화 없음"), tone: "neutral" }));
+  const nextDay = effectChipSpecs(option.nextDayEffects ?? {}); // r12 다음 날 뒤끝
+  if (specs.length === 0 && lasting.length === 0 && nextDay.length === 0) chips.append(chip(doc, { text: t("변화 없음"), tone: "neutral" }));
   for (const spec of specs) chips.append(chip(doc, spec));
+  // r12: 다음 날 하루만 붙는 뒤끝은 "내일" 이름표 아래에 모은다("판 내내"와 같은 모양).
+  if (nextDay.length > 0) {
+    const group = span(doc, "fx-chip-group fx-chip-group--next-day");
+    const row = span(doc, "fx-chip-group-row");
+    for (const spec of nextDay) row.append(chip(doc, { ...spec, className: "fx-chip--next-day", title: t("내일 {0}", spec.text) }));
+    group.append(span(doc, "fx-chip-group-label", t("내일")), row);
+    chips.append(group);
+  }
   // 판 끝까지 남는 효과는 "판 내내" 이름표 아래에 따로 모은다. 칩마다 앞에 붙이면 좁은 카드에서 두 줄로 꺾인다.
   if (lasting.length > 0) {
     const group = span(doc, "fx-chip-group fx-chip-group--lasting");
@@ -1389,9 +1427,15 @@ export class IncidentOverlay {
     // 판 끝까지 남는 선택지가 있으면 안내 문장도 바꾼다.
     const hint = this.overlay.querySelector(".incident-hint");
     if (hint) {
-      hint.textContent = incident.options.some((option) => option.lastingEffects)
-        ? t("'판 내내' 효과는 판이 끝날 때까지 남고, 나머지는 오늘 하루만 적용돼요.")
-        : t("고른 효과는 오늘 하루만 적용돼요.");
+      const lastingHint = incident.options.some((option) => option.lastingEffects);
+      const nextDayHint = incident.options.some((option) => option.nextDayEffects); // r12
+      hint.textContent = lastingHint && nextDayHint
+        ? t("'판 내내' 효과는 판이 끝날 때까지, '내일' 효과는 다음 날 하루만 남아요.")
+        : lastingHint
+          ? t("'판 내내' 효과는 판이 끝날 때까지 남고, 나머지는 오늘 하루만 적용돼요.")
+          : nextDayHint
+            ? t("'내일' 효과는 다음 날 하루만, 나머지는 오늘 하루만 적용돼요.")
+            : t("고른 효과는 오늘 하루만 적용돼요.");
     }
     this.overlay.classList.remove("hidden");
     this.overlay.setAttribute("aria-hidden", "false");

@@ -40,6 +40,10 @@ const shots = [
   { name: "qa-reward-elite", query: "newGame=1&qa=store-showcase&scene=treasure&source=elite&pick=relic.guild_charter,relic.trophy_wall,relic.neighbor_pot", waitMs: 20000, qaOnly: true },
   { name: "qa-reward-daily", query: "newGame=1&qa=store-showcase&scene=treasure&pick=card.signboard,card.warm_tea,card.seasoned_pan&revealAt=520", waitMs: 20000, qaOnly: true },
   { name: "qa-incident-r8", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.cursed_cauldron", waitMs: 20000, qaOnly: true },
+  // r12-content: a run with a season (the first run has none), its market-day deal, and an incident with a next-day follow-up.
+  { name: "qa-season-board", query: "newGame=1&qa=store-showcase&scene=board&season=season.mushroom_bloom&marketDay=1", waitMs: 20000, qaOnly: true },
+  { name: "qa-season-map", query: "newGame=1&qa=store-showcase&scene=map&season=season.onion_harvest", waitMs: 20000, qaOnly: true },
+  { name: "qa-incident-follow", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.monster_raid", waitMs: 20000, qaOnly: true },
   { name: "qa-incident-r8-long", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.dragon_sighting", waitMs: 20000, qaOnly: true },
   // Onboarding evidence, not store art: only captured when CAPTURE_SHOTS names them.
   { name: "qa-hint-board", query: "newGame=1&qa=store-showcase&scene=title&hints=1", waitMs: 20000, qaOnly: true },

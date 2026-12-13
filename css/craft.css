@@ -789,3 +789,60 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 /* ------------------------------------------------------------------ r11-craft: 하루 마감 장면 (end) */
+
+/* ------------------------------------------------------------------ r12-content: 이번 철·장날 특가·내일 효과 */
+/* 시장·메뉴 패널 위 '이번 철' 안내 줄: 주인공 재료 그림 + 이름 + 짧은 설명. */
+.panel-service-guide.season-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 8px;
+  border: 2px solid #6e8f3a;
+  border-radius: 6px;
+  background: rgba(60, 90, 30, 0.22);
+  color: #e6f2c8;
+}
+.panel-service-guide.season-guide strong { color: #d9f59a; }
+.panel-service-guide.market-deal-guide {
+  border-color: #e2b14f;
+  background: rgba(120, 80, 10, 0.22);
+}
+.panel-service-guide.market-deal-guide strong { color: #ffe39a; }
+.season-guide-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.season-guide-text { flex: 1 1 220px; }
+
+/* 시장 재료 줄·메뉴 요리 줄: 이번 철 재료는 초록 띠, 장날 특가는 금색 띠. */
+.market-offer-card.is-season,
+.panel-list li.is-season {
+  box-shadow: inset 4px 0 0 #8fc64a;
+}
+.market-offer-card.is-deal { box-shadow: inset 4px 0 0 #f0b44a, inset 0 0 0 1px rgba(240, 180, 74, 0.35); }
+.panel-list li.is-season.is-craving { box-shadow: inset 4px 0 0 #f0b44a, inset 8px 0 0 #8fc64a; }
+.season-tag {
+  justify-self: start;
+  padding: 0 6px;
+  border: 1px solid #8fc64a;
+  border-radius: 4px;
+  color: #d9f59a;
+  font-size: 0.74rem;
+  font-style: normal;
+}
+.season-tag--deal { border-color: #f0b44a; color: #ffe39a; }
+.season-row-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+
+/* 갈림길 선택지의 '내일' 칩 묶음: 점선 테두리로 오늘 효과와 구분. */
+.fx-chip-group--next-day .fx-chip-group-label { color: #2f5f8a; }
+.fx-chip--next-day { border-style: dashed; }
+/* ------------------------------------------------------------------ r12-content end */
