@@ -297,15 +297,17 @@ async function setUpScene({ root, app, scene }) {
   await wait(root, 60);
   if (scene === "board") {
     // ?walkouts=N&ruleLevel=L: 동네 인심과 도전 판매 규칙 줄을 보여 주는 게시판(표시 전용, 저장은 그대로).
+    // ?lastDay=1: 14일차 아침(빚이 남은 채)의 게시판. 마지막 상환 기회 안내 줄을 본다(표시 전용).
     const walkouts = showcaseWalkouts(root);
     const challenge = Number(new URLSearchParams(root.defaultView?.location?.search ?? "").get("ruleLevel") ?? 0);
-    if (walkouts > 0 || challenge > 0) {
-      showcaseBoardRules(app, { walkouts, challenge });
+    const lastDay = new URLSearchParams(root.defaultView?.location?.search ?? "").get("lastDay") === "1";
+    if (walkouts > 0 || challenge > 0 || lastDay) {
+      showcaseBoardRules(app, { walkouts, challenge, lastDay });
       app.hub.closePanel({ returnFocus: false });
       app.hub.openPanel(board);
       await wait(root, 60);
     }
-    return { scene, phase: app.store.runtimePhase, walkouts, challenge };
+    return { scene, phase: app.store.runtimePhase, walkouts, challenge, lastDay };
   }
   if (scene === "buy") return showBuyScene({ root, app });
 
@@ -863,8 +865,15 @@ function showcaseWalkouts(root) {
  * 게시판 화면만 바꾼다: 2일차 아침에 어제 손님 walkouts명을 놓쳤고 도전 challenge단계인 것처럼 그린다.
  * store의 저장 상태는 건드리지 않고, 화면이 읽는 스냅샷에만 기록을 덧붙인다(QA 캡처 전용).
  */
-function showcaseBoardRules(app, { walkouts, challenge }) {
+function showcaseBoardRules(app, { walkouts, challenge, lastDay = false }) {
   if (challenge > 0) app.challengeLevel = challenge;
+  if (lastDay) {
+    const getSnapshot = app.store.getSnapshot.bind(app.store);
+    app.store.getSnapshot = () => {
+      const snapshot = getSnapshot();
+      return { ...snapshot, campaign: { ...snapshot.campaign, day: 14 }, economy: { ...snapshot.economy, debtG: 640 } };
+    };
+  }
   if (walkouts <= 0) return;
   const getSnapshot = app.store.getSnapshot.bind(app.store);
   app.store.getSnapshot = () => {

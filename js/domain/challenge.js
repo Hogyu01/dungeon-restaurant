@@ -1,13 +1,16 @@
 /**
  * 도전 단계 — 14일을 이긴 뒤 다시 할 이유를 만든다. 단계를 깰 때마다 다음 단계가 열리고,
  * 단계마다 규칙이 하나씩 더 붙는다(앞 단계 규칙은 그대로 유지). 숫자는 tools/balance-ladder로
- * 맞췄다(시드 24개, docs/roguelite-plan.md 12절).
+ * 맞췄다(시드 48개와 96개, docs/roguelite-plan.md 14절).
  *
  * 처음 하는 사람(casual)·익숙한 사람(steady)·잘하는 사람(expert)을 같은 단계에서 다르게 조이려고
  * 규칙마다 누구를 더 깎는지가 다르다.
- *   - 길드 몫(하루 9번째 접시부터 값 -45%): 많이 파는 steady·expert를 깎고, 하루 8접시 안팎인 casual은 거의 안 깎는다.
+ *   - 길드 몫(하루 9~12번째 접시 값 -60%, 2단계부터 -65%): 많이 파는 steady·expert를 깎고, 하루 8접시 안팎인 casual은 거의 안 깎는다.
+ *     12번째 접시까지만 떼어 가서 손이 빠른 expert가 steady보다 많이 물지 않는다(끝이 없을 땐 13번째 접시부터도
+ *     떼어 가서 expert가 steady보다 더 잃었고, 1~3단계 expert 승률이 80%대로 내려갔다). 5단계에서 그 끝을 없애
+ *     (욕심 많은 길드) 마지막 단계만 expert를 steady보다 세게 누른다.
  *   - 까다로운 손님(완벽하지 않은 요리 값 -N%): 완벽 조리가 드문 casual·steady를 깎고 expert는 덜 깎는다.
- *   - 빚·현금: 모두 같은 금액.
+ *   - 빚: 모두 같은 금액.
  * 여기에 모든 단계에 붙는 동네 인심(catch-up.js, 어제 손님을 놓쳤으면 오늘 도움)이 casual을 받친다.
  * 재료값처럼 판 크기에 비례하는 규칙은 잘하는 사람을 가장 크게 깎아서 뺐다(예전 3단계 재료값 8%).
  * 인내심을 줄이는 규칙은 승률이 거의 안 바뀌어서(손이 익으면 대기열이 짧다) 쓰지 않는다.
@@ -19,13 +22,21 @@ export const CHALLENGE_LEVELS = Object.freeze([
   Object.freeze({ level: 0, rule: null, changes: Object.freeze({}) }),
   Object.freeze({
     level: 1,
-    rule: "시작 빚 +650G · 9번째 접시부터 길드 몫 45%",
-    changes: Object.freeze({ startDebtDeltaG: 650, guildLevyFromPlate: 9, guildLevyBp: 4_500 }),
+    rule: "9~12번째 접시는 길드 몫 60% · 완벽하지 않은 요리 값 -8%",
+    changes: Object.freeze({ guildLevyFromPlate: 9, guildLevyToPlate: 12, guildLevyBp: 6_000, nonPerfectPriceDeltaBp: -800 }),
   }),
-  Object.freeze({ level: 2, rule: "까다로운 손님: 완벽하지 않은 요리 값 -7%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -700 }) }),
-  Object.freeze({ level: 3, rule: "더 까다로운 손님: 완벽하지 않은 요리 값 -18%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -1_100 }) }),
-  Object.freeze({ level: 4, rule: "시작 현금 -150G", changes: Object.freeze({ startCashDeltaG: -150 }) }),
-  Object.freeze({ level: 5, rule: "깐깐한 손님: 완벽하지 않은 요리 값 -24%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -600 }) }),
+  Object.freeze({
+    level: 2,
+    rule: "까다로운 손님: 완벽하지 않은 요리 값 -18% · 길드 몫 65%",
+    changes: Object.freeze({ nonPerfectPriceDeltaBp: -1_000, guildLevyBp: 500 }),
+  }),
+  Object.freeze({ level: 3, rule: "더 까다로운 손님: 완벽하지 않은 요리 값 -23%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -500 }) }),
+  Object.freeze({ level: 4, rule: "깐깐한 손님: 완벽하지 않은 요리 값 -27%", changes: Object.freeze({ nonPerfectPriceDeltaBp: -400 }) }),
+  Object.freeze({
+    level: 5,
+    rule: "욕심 많은 길드: 13번째 접시부터도 길드 몫 · 시작 빚 +100G",
+    changes: Object.freeze({ guildLevyToPlate: null, startDebtDeltaG: 100 }),
+  }),
 ]);
 
 export const MAX_CHALLENGE_LEVEL = CHALLENGE_LEVELS.length - 1;
@@ -36,14 +47,14 @@ export function normalizeChallengeLevel(value) {
   return Math.min(level, MAX_CHALLENGE_LEVEL);
 }
 
-// 더하지 않고 마지막 값을 쓰는 항목(몇 번째 접시부터인가).
-const REPLACED_MODIFIERS = new Set(["guildLevyFromPlate"]);
+// 더하지 않고 마지막 값을 쓰는 항목(몇 번째 접시부터·까지인가).
+const REPLACED_MODIFIERS = new Set(["guildLevyFromPlate", "guildLevyToPlate"]);
 
 /** 0단계부터 level까지 붙은 규칙을 모두 더한다. */
 export function challengeModifiers(level) {
   const total = {
     startDebtDeltaG: 0, startCashDeltaG: 0, patienceDeltaMs: 0, fixedCostGrowthDeltaG: 0, ingredientPriceDeltaBp: 0,
-    guildLevyFromPlate: null, guildLevyBp: 0, nonPerfectPriceDeltaBp: 0,
+    guildLevyFromPlate: null, guildLevyToPlate: null, guildLevyBp: 0, nonPerfectPriceDeltaBp: 0,
   };
   for (const entry of CHALLENGE_LEVELS.slice(0, normalizeChallengeLevel(level) + 1)) {
     for (const [key, delta] of Object.entries(entry.changes)) {
@@ -58,6 +69,7 @@ export function challengeSaleRules(level) {
   const modifiers = challengeModifiers(level);
   return Object.freeze({
     guildLevyFromPlate: modifiers.guildLevyFromPlate,
+    guildLevyToPlate: modifiers.guildLevyToPlate,
     guildLevyBp: modifiers.guildLevyBp,
     nonPerfectPriceDeltaBp: modifiers.nonPerfectPriceDeltaBp,
   });
@@ -68,10 +80,12 @@ export const NO_CHALLENGE_SALE_RULES = challengeSaleRules(0);
 /**
  * 이번 접시에 붙는 도전 판매 규칙(만분율, 0 이하).
  * saleIndexToday는 오늘 이미 판 접시 수(0부터), perfect는 완벽 조리(SUCCESS)인지.
+ * 길드 몫은 guildLevyFromPlate번째부터 guildLevyToPlate번째 접시까지(끝이 null이면 그날 끝까지) 붙는다.
  */
 export function challengeSaleAdjustment(rules, { saleIndexToday, perfect }) {
-  const levyBp = rules?.guildLevyFromPlate && Number.isSafeInteger(saleIndexToday) &&
-    saleIndexToday + 1 >= rules.guildLevyFromPlate ? -(rules.guildLevyBp ?? 0) : 0;
+  const plate = Number.isSafeInteger(saleIndexToday) ? saleIndexToday + 1 : null;
+  const levyBp = rules?.guildLevyFromPlate && plate !== null && plate >= rules.guildLevyFromPlate &&
+    (rules.guildLevyToPlate == null || plate <= rules.guildLevyToPlate) ? -(rules.guildLevyBp ?? 0) : 0;
   const pickyBp = perfect ? 0 : (rules?.nonPerfectPriceDeltaBp ?? 0);
   return Object.freeze({ levyBp, pickyBp, totalBp: levyBp + pickyBp });
 }
@@ -79,6 +93,8 @@ export function challengeSaleAdjustment(rules, { saleIndexToday, perfect }) {
 export function isValidChallengeSaleRules(rules) {
   return rules !== null && typeof rules === "object" &&
     (rules.guildLevyFromPlate === null || (Number.isSafeInteger(rules.guildLevyFromPlate) && rules.guildLevyFromPlate >= 1)) &&
+    (rules.guildLevyToPlate == null || (Number.isSafeInteger(rules.guildLevyToPlate) &&
+      rules.guildLevyFromPlate !== null && rules.guildLevyToPlate >= rules.guildLevyFromPlate)) &&
     Number.isSafeInteger(rules.guildLevyBp) && rules.guildLevyBp >= 0 && rules.guildLevyBp <= 9_000 &&
     Number.isSafeInteger(rules.nonPerfectPriceDeltaBp) && rules.nonPerfectPriceDeltaBp <= 0 && rules.nonPerfectPriceDeltaBp >= -9_000;
 }
