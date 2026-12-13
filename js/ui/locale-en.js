@@ -1040,4 +1040,9 @@ export const EN_STRINGS = Object.freeze({
   "문 닫고 정산": "Close & settle",
   "빨리 감는 중": "Fast-forwarding",
   "빨리 감기": "Fast-forward",
+  // r11-craft: 재고 경고와 하루 마감 장면
+  "마지막 접시": "Last plate",
+  "이 요리는 이번이 마지막이에요. 재료가 더 잡혀 있지 않아요.": "This is the last one of this dish. No more ingredients are set aside for it.",
+  "영업 끝": "Closed",
+  "오늘 판 접시 {0}": "{0} plates sold today",
 });

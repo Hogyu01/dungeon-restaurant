@@ -1133,6 +1133,14 @@ const COOK_RESULT_COPY = Object.freeze({
 });
 // 보관고 재료가 이만큼(개) 이하이면 월드의 보관고 위에 부족 표시를 띄운다(표시 전용 기준).
 export const LOW_STOCK_UNITS = 3;
+
+/** r11-craft: 영업 중이면 아직 손님에게 팔 수 있는(주문이 안 붙은) 접시 수, 영업 중이 아니면 null. 표시 전용. */
+export function servicePlatesLeft(snapshot) {
+  if (snapshot?.runtimePhase !== "SERVICE" && snapshot?.runtimePhase !== "PAUSED") return null;
+  const slots = snapshot?.saleSlots?.slots ?? [];
+  if (slots.length === 0) return null;
+  return slots.filter((slot) => slot.state === SALE_SLOT_STATE.AVAILABLE).length;
+}
 const shownCookResults = new WeakMap();
 const shownCookPots = new WeakMap();
 const PLAY_ONCE_MS = 900;
@@ -1412,7 +1420,18 @@ function renderStovePanel(app, bodyEl, root) {
     for (const ingredient of potIngredients(app, order.recipeId)) {
       ingredients.append(iconImage(root, ingredient.src, { className: "cook-order-ingredient" }));
     }
-    line.append(label, ingredients, button);
+    line.append(label, ingredients);
+    // r11-craft: 이 요리를 더 팔 접시가 없으면(이 주문이 마지막) 재고 경고 딱지를 붙인다.
+    const moreOfDish = (snapshot.saleSlots?.slots ?? [])
+      .some((slot) => slot.recipeId === order.recipeId && slot.state === SALE_SLOT_STATE.AVAILABLE);
+    if (!moreOfDish) {
+      const last = root.createElement("span");
+      last.className = "cook-order-last";
+      last.textContent = t("마지막 접시");
+      last.title = t("이 요리는 이번이 마지막이에요. 재료가 더 잡혀 있지 않아요.");
+      line.append(last);
+    }
+    line.append(button);
     list.append(line);
   }
   if (activeOrders.length === 0) {
@@ -2077,6 +2096,9 @@ export class PrototypeHubAdapter {
         cooking = {
           cookId: timingCook.cookId,
           recipeId: timingCook.recipeId,
+          // r11-craft: 화로 위에 뜨는 요리 아이콘과, 보관고에서 냄비로 날아가는 재료 아이콘.
+          dishSrc: RECIPE_TEXTURE_PATH[timingCook.recipeId] ?? null,
+          ingredients: potIngredients(this.getApp(), timingCook.recipeId).map((ingredient) => ingredient.src),
           progress: Math.max(0, Math.min(1, (simulationTimeMs - timingCook.startedAtMs) / span)),
           zones: cookTimingZones(timingCook),
           phase: cookTimingPhase(timingCook, simulationTimeMs),
@@ -2090,7 +2112,18 @@ export class PrototypeHubAdapter {
     const storageRect = zoneRect("storage");
     if (storageRect) {
       const units = (snapshot.inventory?.lots ?? []).reduce((total, lot) => total + Math.max(0, lot.quantity ?? 0), 0);
-      stations.storage = { ...storageRect, units, low: units <= LOW_STOCK_UNITS, pulse: this.#stationPulses.storage };
+      // r11-craft: 많이 가진 재료 세 가지(아이콘), 영업 중이면 아직 팔 수 있는 접시 수.
+      const byIngredient = new Map();
+      for (const lot of snapshot.inventory?.lots ?? []) {
+        if (lot.quantity > 0) byIngredient.set(lot.ingredientId, (byIngredient.get(lot.ingredientId) ?? 0) + lot.quantity);
+      }
+      const stock = [...byIngredient].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
+        .slice(0, 3)
+        .map(([ingredientId, count]) => ({ src: INGREDIENT_ICON_PATH[ingredientId] ?? null, units: count }));
+      const platesLeft = servicePlatesLeft(snapshot);
+      // 영업 중에는 "곧 만들 수 없음"(남은 접시 1개 이하), 그 밖에는 재료 개수로 부족을 알린다.
+      const low = platesLeft !== null ? platesLeft <= 1 : units <= LOW_STOCK_UNITS;
+      stations.storage = { ...storageRect, units, stock, platesLeft, low, pulse: this.#stationPulses.storage };
     }
     return stations;
   }
