@@ -1085,6 +1085,78 @@ export function marketPriceBonusBpForIngredient(extensions, day, ingredientId) {
   return total.marketPriceBonusBp;
 }
 
+/** 효과 종류(RUN_UPGRADE_EFFECT) → 합계 필드 이름. */
+export function effectFieldOf(type) {
+  return EFFECT_FIELD[type] ?? null;
+}
+
+/** 효과 묶음이 좋은 쪽인가(+1)·나쁜 쪽인가(-1). 재료값은 음수가 할인이라 뒤집는다. */
+export function effectsTone(effects = []) {
+  let sum = 0;
+  for (const effect of effects) {
+    const field = EFFECT_FIELD[effect.type];
+    if (!field) continue;
+    sum += Math.sign(effect.value) * (field === "marketPriceBonusBp" ? -1 : 1);
+  }
+  return Math.sign(sum);
+}
+
+/** 판매 범위 조건 중 접시를 팔기 전에 이미 알 수 있는 키(빚·연체·동네 인심). 나머지는 접시마다 달라진다. */
+const KNOWN_BEFORE_SALE = Object.freeze({
+  debtAtLeast: "debtG", debtBelow: "debtG", debtCleared: "debtG", inArrears: "arrearsG", catchUpToday: "catchUpActive",
+});
+
+/**
+ * 오늘 보유 카드·유물마다 조건부 효과가 켜졌는지(HUD 유물 막대의 불빛과 툴팁). 표시 전용이고 규칙은 위
+ * 계산 함수들과 같은 조건 검사(dayConditionHolds·saleConditionHolds·hookMultiplier)를 쓴다.
+ * known = { debtG, arrearsG, catchUpActive }: 판매 전에 아는 값. 빠진 값에 걸린 조건은 "접시마다"(plate)로 본다.
+ * 돌려주는 값: [{ cardId, stacks, state, hooks: [{ label, scope, state, tone, times }] }]
+ *   state: always(조건 없음) · on(좋은 조건이 켜짐) · plate(접시·재료마다 다름) · warn(나쁜 조건만 켜짐) · off(꺼짐)
+ */
+export function ownedCardActivity(extensions, day, known = {}) {
+  const ctx = runContext(extensions, day);
+  return RUN_UPGRADE_CATALOG.filter((card) => ctx.stacks[card.cardId] > 0).map((card) => {
+    const hooks = (card.hooks ?? []).map((hook) => {
+      const scope = hookScope(hook);
+      const when = hook.when ?? {};
+      const multiplier = hookMultiplier(hook, ctx);
+      let state;
+      if (!dayConditionHolds(when, ctx) || multiplier === 0) state = "off";
+      else if (scope === "day") state = "on";
+      else if (scope === "market") state = "plate";
+      else {
+        const saleKeys = Object.keys(when).filter((key) => HOOK_SALE_KEYS.includes(key));
+        const knowable = saleKeys.every((key) => KNOWN_BEFORE_SALE[key] && known[KNOWN_BEFORE_SALE[key]] !== undefined);
+        state = !knowable ? "plate" : saleConditionHolds(when, known) ? "on" : "off";
+      }
+      return { label: hook.label, scope, state, tone: effectsTone(hook.effects), times: hook.per ? multiplier : 1 };
+    });
+    let state = "always";
+    if (hooks.length > 0) {
+      if (hooks.some((hook) => hook.state === "on" && hook.tone >= 0)) state = "on";
+      else if (hooks.some((hook) => hook.state === "plate")) state = "plate";
+      else if (hooks.some((hook) => hook.state === "on")) state = "warn";
+      else state = "off";
+    }
+    return { cardId: card.cardId, stacks: ctx.stacks[card.cardId], state, hooks };
+  });
+}
+
+/** 계열마다 지금 점수, 켜진 세트 단계, 다음 단계(없으면 null). HUD의 계열 진척 줄. */
+export function tagSetProgress(extensions) {
+  const points = countTagPoints(ownedStacks(extensions));
+  return Object.values(RUN_UPGRADE_TAG).map((tag) => {
+    const steps = RUN_UPGRADE_SET_BONUSES.filter((bonus) => bonus.tag === tag).sort((a, b) => a.points - b.points);
+    return {
+      tag,
+      points: points[tag],
+      reached: steps.filter((step) => points[tag] >= step.points).map((step) => ({ points: step.points, description: step.description })),
+      next: steps.find((step) => points[tag] < step.points) ?? null,
+      maxPoints: steps.at(-1)?.points ?? 0,
+    };
+  });
+}
+
 export function isTreasureDay(day) {
   return TREASURE_DAYS.includes(day);
 }

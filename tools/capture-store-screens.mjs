@@ -27,6 +27,10 @@ const shots = [
   { name: "07-result", query: "newGame=1&qa=store-showcase&scene=result", waitMs: 20000 },
   { name: "08-map", query: "newGame=1&qa=store-showcase&scene=map", waitMs: 20000 },
   // Content evidence (docs/roguelite-plan.md 13): new relics in a treasure pick and a new incident.
+  // Mid-run HUD: relic bar with today's active relics and a held tooltip (day 7, hall-leaning build).
+  // Map with the pointer held on a day-12 stop: the planned road and its summary.
+  { name: "qa-map-plan", query: "newGame=1&qa=store-showcase&scene=map&hover=12", waitMs: 20000, qaOnly: true },
+  { name: "qa-run-hud", query: "newGame=1&qa=store-showcase&scene=run", waitMs: 30000, qaOnly: true },
   { name: "qa-treasure-r8", query: "newGame=1&qa=store-showcase&scene=treasure&pick=relic.ember_hearth,relic.hall_crest,relic.guild_charter", waitMs: 20000, qaOnly: true },
   { name: "qa-incident-r8", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.cursed_cauldron", waitMs: 20000, qaOnly: true },
   { name: "qa-incident-r8-long", query: "newGame=1&qa=store-showcase&scene=incident&pick=incident.dragon_sighting", waitMs: 20000, qaOnly: true },

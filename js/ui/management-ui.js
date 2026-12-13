@@ -1,5 +1,14 @@
 import { isRushTime } from "../domain/demand.js";
-import { getRunUpgradeCard, projectRunUpgrades, RUN_UPGRADE_CATALOG, RUN_UPGRADE_SET_BONUSES } from "../domain/run-upgrades.js";
+import {
+  getRunUpgradeCard,
+  ownedCardActivity,
+  projectRunUpgrades,
+  RUN_UPGRADE_CATALOG,
+  RUN_UPGRADE_SET_BONUSES,
+  tagSetProgress,
+} from "../domain/run-upgrades.js";
+import { ownedSynergyGroups, routeCategoriesWanted, synergiesForPick } from "../domain/run-synergy.js";
+import { catchUpForCampaign } from "../domain/catch-up.js";
 import { lastingIncidentPicks, projectIncident } from "../domain/roguelite.js";
 import { t } from "./i18n.js";
 import { guestTicketName } from "./guest-chatter.js";
@@ -319,7 +328,18 @@ const runPresentationCache = new WeakMap();
 
 function safeRunProjection(snapshot) {
   try {
-    return { upgrades: projectRunUpgrades(snapshot), incident: projectIncident(snapshot) };
+    const economy = snapshot.economy ?? {};
+    const known = {
+      debtG: economy.debtG,
+      arrearsG: economy.arrearsG ?? 0,
+      catchUpActive: catchUpForCampaign(snapshot.campaign, snapshot.extensions).active,
+    };
+    return {
+      upgrades: projectRunUpgrades(snapshot),
+      incident: projectIncident(snapshot),
+      activity: ownedCardActivity(snapshot.extensions, snapshot.campaign?.day ?? null, known),
+      sets: tagSetProgress(snapshot.extensions),
+    };
   } catch {
     return null;
   }
@@ -338,13 +358,64 @@ function cardDescription(cardId) {
   return CARD_DESCRIPTION.get(cardId) ?? "";
 }
 
-/** 보유 유물·카드 아이콘 하나. 마우스를 올리면 이름과 효과가 보인다. */
-function relicBarItem(doc, card) {
+/** 유물 막대 불빛: 오늘 조건이 켜졌나. */
+export const RELIC_STATE_TEXT = Object.freeze({
+  always: t("늘 적용"),
+  on: t("오늘 켜짐"),
+  plate: t("접시마다"),
+  warn: t("오늘 벌점"),
+  off: t("오늘 꺼짐"),
+});
+const HOOK_STATE_MARK = Object.freeze({ on: "●", plate: "◐", off: "○" });
+
+/**
+ * 유물 막대 툴팁: 이름, 오늘 상태, 효과 문장, 조건마다 켜짐(●)·접시마다(◐)·꺼짐(○).
+ * 마우스를 올리거나 Tab으로 포커스하면 보인다(CSS :hover / :focus-visible).
+ */
+export function buildRelicTip(doc, card, activity) {
+  const tip = span(doc, "hud-relic-tip");
+  tip.setAttribute("aria-hidden", "true");
+  const head = span(doc, "hud-relic-tip-head");
+  head.append(span(doc, "hud-relic-tip-name", t(card.displayName)));
+  const state = activity?.state ?? "always";
+  head.append(span(doc, `hud-relic-tip-state is-${state}`, RELIC_STATE_TEXT[state]));
+  tip.append(head);
+  if (card.description) tip.append(span(doc, "hud-relic-tip-desc", t(card.description)));
+  // 가진 다른 카드 중 이것과 맞물리는 카드(주제 하나당 한 줄, 두 줄까지).
+  for (const combo of (card.combos ?? []).slice(0, 2)) {
+    const names = combo.cardIds.slice(0, 3).map((cardId) => t(getRunUpgradeCard(cardId)?.displayName ?? cardId)).join(", ");
+    const more = combo.cardIds.length > 3 ? ` +${combo.cardIds.length - 3}` : "";
+    tip.append(span(doc, "hud-relic-tip-combo", t("{0} · 함께: {1}", t(combo.label), names + more)));
+  }
+  const hooks = activity?.hooks ?? [];
+  if (hooks.length > 0) {
+    const list = span(doc, "hud-relic-tip-hooks");
+    for (const hook of hooks) {
+      const row = span(doc, `hud-relic-tip-hook is-${hook.state}${hook.tone < 0 ? " is-bad" : ""}`);
+      const times = hook.times > 1 ? ` ×${hook.times}` : "";
+      row.textContent = `${HOOK_STATE_MARK[hook.state] ?? "○"} ${t(hook.label)}${times}`;
+      list.append(row);
+    }
+    tip.append(list);
+  }
+  return tip;
+}
+
+function relicAriaLabel(card, activity) {
+  const name = t(card.displayName);
+  const state = RELIC_STATE_TEXT[activity?.state ?? "always"];
+  const hooks = (activity?.hooks ?? []).map((hook) => `${t(hook.label)} ${RELIC_STATE_TEXT[hook.state] ?? ""}`.trim()).join(", ");
+  return [name, state, card.description ? t(card.description) : "", hooks].filter(Boolean).join(" — ");
+}
+
+/** 보유 유물·카드 아이콘 하나. 오늘 조건이 켜졌으면 빛나고 꺼졌으면 흐려진다. 마우스·포커스로 툴팁이 열린다. */
+function relicBarItem(doc, card, activity = null) {
   const item = doc.createElement("span");
   item.className = "hud-relic";
   item.setAttribute("role", "listitem");
   item.dataset.rarity = card.rarity ?? "common";
   item.dataset.cardId = card.cardId;
+  item.dataset.state = activity?.state ?? "always";
   item.tabIndex = 0;
   const iconPath = CARD_ICON_PATH[card.cardId];
   if (iconPath) item.append(iconImage(doc, iconPath, { className: "hud-relic-icon" }));
@@ -354,43 +425,102 @@ function relicBarItem(doc, card) {
     count.textContent = `x${card.stacks}`;
     item.append(count);
   }
-  const name = t(card.displayName);
-  const tip = card.description ? `${name} — ${t(card.description)}` : name;
-  item.dataset.tip = tip;
-  item.setAttribute("aria-label", tip);
+  if (["on", "warn"].includes(activity?.state)) item.append(span(doc, "hud-relic-lamp"));
+  item.append(buildRelicTip(doc, card, activity));
+  item.setAttribute("aria-label", relicAriaLabel(card, activity));
   return item;
+}
+
+/** 계열 진척 줄: "홀 ◆◆◆◆◆◇◇ 5/7 다음: 손님 +1명". 세트 단계 눈금은 테두리가 굵다. */
+function setProgressRow(doc, entry) {
+  const li = doc.createElement("li");
+  li.className = `operations-run-set card-synergy--${entry.tag}`;
+  li.dataset.reached = String(entry.reached.length);
+  if (TAG_ICON_PATH[entry.tag]) li.append(iconImage(doc, TAG_ICON_PATH[entry.tag], { className: "operations-run-icon" }));
+  li.append(span(doc, "operations-run-set-label", TAG_LABEL[entry.tag] ?? entry.tag));
+  const pips = span(doc, "card-synergy-pips");
+  const steps = new Set((SET_STEPS[entry.tag] ?? []).map((step) => step.points));
+  for (let index = 0; index < entry.maxPoints; index += 1) {
+    const pip = span(doc, `card-synergy-pip is-${index < entry.points ? "owned" : "empty"}`);
+    if (steps.has(index + 1)) pip.classList.add("is-step");
+    pips.append(pip);
+  }
+  li.append(pips);
+  li.append(span(doc, "operations-run-set-count", entry.next ? `${entry.points}/${entry.next.points}` : String(entry.points)));
+  const note = entry.next ? t("다음: {0}", setBonusEffectText(entry.next.description)) : t("세트 완성");
+  li.append(span(doc, "operations-run-set-note", note));
+  const reached = entry.reached.map((step) => setBonusEffectText(step.description)).join(", ");
+  li.title = reached ? t("켜진 세트: {0}", reached) : note;
+  return li;
+}
+
+const HUD_COMBOS_SHOWN = 2;
+
+/** HUD 맞물림 줄: "조용한 날 [아이콘…] 구석자리 + 이웃의 냄비". */
+function comboRow(doc, group) {
+  const li = doc.createElement("li");
+  li.className = "operations-run-combo";
+  li.dataset.theme = group.themeId;
+  li.append(span(doc, "operations-run-combo-theme", t(group.label)));
+  const icons = span(doc, "operations-run-combo-icons");
+  for (const cardId of group.cardIds.slice(0, 4)) {
+    const path = CARD_ICON_PATH[cardId];
+    if (path) icons.append(iconImage(doc, path, { className: "operations-run-combo-icon", alt: "" }));
+  }
+  li.append(icons);
+  const names = group.cardIds.map((cardId) => t(getRunUpgradeCard(cardId)?.displayName ?? cardId));
+  li.append(span(doc, "operations-run-combo-names", names.join(" + ")));
+  li.title = t("{0} · 함께: {1}", t(group.label), names.join(", "));
+  return li;
 }
 
 export function updateRunPresentation(root, snapshot) {
   const bar = root.querySelector("#hud-relics");
   const section = root.querySelector("#hud-run-section");
   if (!bar && !section) return;
-  const key = `${snapshot.campaign?.day ?? ""}|${snapshot.runtimePhase}`;
+  const economy = snapshot.economy ?? {};
+  // 빚·연체가 바뀌면 빚 조건 유물의 불빛도 바뀐다. 평판 기록(놓친 손님)은 동네 인심을 바꾼다.
+  const key = [snapshot.campaign?.day ?? "", snapshot.runtimePhase, economy.debtG, economy.arrearsG,
+    snapshot.campaign?.reputationHistory?.length ?? 0].join("|");
   const cached = runPresentationCache.get(root);
   if (cached && cached.extensions === snapshot.extensions && cached.key === key) return;
   runPresentationCache.set(root, { extensions: snapshot.extensions, key });
   const projection = safeRunProjection(snapshot);
   const owned = projection?.upgrades.owned ?? [];
+  const activityById = new Map((projection?.activity ?? []).map((entry) => [entry.cardId, entry]));
   if (bar) {
+    // 툴팁을 보고 있던 아이콘은 다시 그린 뒤에도 포커스를 지킨다(키보드 사용자).
+    const focusedId = root.activeElement?.closest?.("#hud-relics .hud-relic")?.dataset.cardId ?? null;
     bar.textContent = "";
     // 유물을 앞에(전설 → 희귀), 일반 카드는 뒤에.
     const order = { legendary: 0, rare: 1, common: 2 };
     const sorted = [...owned].sort((a, b) => (order[a.rarity] ?? 3) - (order[b.rarity] ?? 3));
-    for (const card of sorted) bar.append(relicBarItem(root, { ...card, description: cardDescription(card.cardId) }));
+    const ownedIds = sorted.map((card) => card.cardId);
+    for (const card of sorted) {
+      const combos = synergiesForPick(card.cardId, ownedIds);
+      bar.append(relicBarItem(root, { ...card, description: cardDescription(card.cardId), combos }, activityById.get(card.cardId)));
+    }
     bar.classList.toggle("hidden", sorted.length === 0);
+    if (focusedId) bar.querySelector(`[data-card-id="${focusedId}"]`)?.focus({ preventScroll: true });
   }
   if (!section) return;
   const chipsEl = section.querySelector("#hud-run-chips");
   const notesEl = section.querySelector("#hud-run-notes");
+  const setsEl = section.querySelector("#hud-run-sets");
   const summaryEl = section.querySelector("#hud-run-summary");
   chipsEl.textContent = "";
   notesEl.textContent = "";
+  if (setsEl) setsEl.textContent = "";
   const specs = projection ? effectChipSpecs(projection.upgrades.effects ?? {}) : [];
   for (const spec of specs) chipsEl.append(chip(root, spec));
+  // 계열 진척(점수가 있는 계열만): 세트 단계까지 몇 점 남았는지 한 줄씩.
+  const sets = (projection?.sets ?? []).filter((entry) => entry.points > 0);
+  if (setsEl) for (const entry of sets) setsEl.append(setProgressRow(root, entry));
+  // 가진 카드끼리 맞물린 묶음(계열 점수 묶음은 위 계열 줄이 보여 주니 뺀다), 두 줄까지.
+  const combos = ownedSynergyGroups(owned.map((card) => card.cardId))
+    .filter((group) => !group.themeId.startsWith("family.")).slice(0, HUD_COMBOS_SHOWN);
+  if (setsEl) for (const group of combos) setsEl.append(comboRow(root, group));
   const notes = [];
-  for (const bonus of projection?.upgrades.setBonuses ?? []) {
-    notes.push({ icon: TAG_ICON_PATH[bonus.tag], text: t("세트 보너스: {0}", t(bonus.description)) });
-  }
   const incident = projection?.incident;
   if (incident?.incident && incident.pickedOption) {
     notes.push({
@@ -415,8 +545,16 @@ export function updateRunPresentation(root, snapshot) {
     li.append(text);
     notesEl.append(li);
   }
-  if (summaryEl) summaryEl.textContent = owned.length > 0 ? t("카드 {0}장", owned.reduce((sum, card) => sum + card.stacks, 0)) : "";
-  section.classList.toggle("hidden", specs.length === 0 && notes.length === 0);
+  if (summaryEl) {
+    const activity = projection?.activity ?? [];
+    const conditional = activity.filter((entry) => entry.state !== "always");
+    const lit = conditional.filter((entry) => entry.state === "on").length;
+    const cards = owned.reduce((sum, card) => sum + card.stacks, 0);
+    summaryEl.textContent = owned.length === 0 ? "" : conditional.length > 0
+      ? t("카드 {0}장 · 조건 {1}/{2} 켜짐", cards, lit, conditional.length)
+      : t("카드 {0}장", cards);
+  }
+  section.classList.toggle("hidden", specs.length === 0 && notes.length === 0 && sets.length === 0 && combos.length === 0);
 }
 
 export class SettlementOverlay {
@@ -632,7 +770,68 @@ export function buildSynergyBlock(doc, offer, context) {
     row.append(span(doc, "card-synergy-note", note));
     wrap.append(row);
   }
+  const combo = buildComboBlock(doc, offer, context);
+  if (combo) wrap.append(combo);
   return wrap;
+}
+
+/** 경로 묶음 → 지도 아이콘(map-icons.png 순서)과 이름. 카드 아래 "앞길"과 지도 길 요약이 같이 쓴다. */
+export const ROUTE_CATEGORY_VIEW = Object.freeze({
+  treasure: { icon: 9, label: t("보물") },
+  market: { icon: 2, label: t("장날") },
+  calm: { icon: 7, label: t("조용한 날") },
+  busy: { icon: 5, label: t("북적이는 날") },
+  rumour: { icon: 3, label: t("소문") },
+  elite: { icon: 8, label: t("연회") },
+});
+
+const COMBO_THEMES_SHOWN = 2;
+const COMBO_CARDS_SHOWN = 3;
+
+/**
+ * "함께 맞물림": 가진 카드 중 이 카드와 같은 날 켜지거나 서로 돕는 카드(주제별 한 줄, 이름까지),
+ * 그리고 길에 걸린 카드면 앞으로 그런 칸을 최대 몇 번 지날 수 있는지. 계산은 run-synergy.js.
+ */
+export function buildComboBlock(doc, offer, { owned = [], routeAhead = null } = {}) {
+  const ownedIds = owned.map((card) => card.cardId);
+  const synergies = synergiesForPick(offer.cardId, ownedIds).slice(0, COMBO_THEMES_SHOWN);
+  const categories = routeAhead ? routeCategoriesWanted(offer.cardId).filter((category) => ROUTE_CATEGORY_VIEW[category]) : [];
+  if (synergies.length === 0 && categories.length === 0) return null;
+  const block = span(doc, "card-combo");
+  for (const synergy of synergies) {
+    const row = span(doc, "card-combo-row");
+    row.dataset.theme = synergy.themeId;
+    row.append(span(doc, "card-combo-theme", t(synergy.label)));
+    const names = [];
+    for (const cardId of synergy.cardIds.slice(0, COMBO_CARDS_SHOWN)) {
+      const card = getRunUpgradeCard(cardId);
+      const path = CARD_ICON_PATH[cardId];
+      const holder = span(doc, "card-combo-card");
+      holder.dataset.rarity = card?.rarity ?? "common";
+      if (path) holder.append(iconImage(doc, path, { className: "card-combo-icon", alt: "" }));
+      row.append(holder);
+      names.push(t(card?.displayName ?? cardId));
+    }
+    const more = synergy.cardIds.length - COMBO_CARDS_SHOWN;
+    row.append(span(doc, "card-combo-names", more > 0 ? `${names.join(", ")} +${more}` : names.join(", ")));
+    row.title = t("함께: {0}", synergy.cardIds.map((cardId) => t(getRunUpgradeCard(cardId)?.displayName ?? cardId)).join(", "));
+    block.append(row);
+  }
+  if (categories.length > 0) {
+    const row = span(doc, "card-combo-row card-combo-route");
+    row.append(span(doc, "card-combo-theme", t("앞길")));
+    for (const category of categories) {
+      const view = ROUTE_CATEGORY_VIEW[category];
+      const item = span(doc, "card-combo-ahead");
+      const icon = span(doc, "route-detail-icon");
+      icon.style.setProperty("--icon", String(view.icon));
+      icon.setAttribute("aria-hidden", "true");
+      item.append(icon, span(doc, "card-combo-ahead-text", t("{0} 최대 {1}칸", view.label, routeAhead[category] ?? 0)));
+      row.append(item);
+    }
+    block.append(row);
+  }
+  return block;
 }
 
 /**
@@ -720,7 +919,7 @@ export class UpgradeCardOverlay {
         : t("한 장을 골라요. 고른 카드는 남은 날 동안 계속 쌓여요.");
     }
     this.overlay.dataset.treasure = projection.treasureDay ? "true" : "false";
-    const synergyContext = { tagPoints: projection.tagPoints ?? {}, owned: projection.owned ?? [] };
+    const synergyContext = { tagPoints: projection.tagPoints ?? {}, owned: projection.owned ?? [], routeAhead: projection.routeAhead ?? null };
     const buttons = projection.offers.map((offer, index) => {
       const button = buildUpgradeCard(this.root, offer, synergyContext);
       button.style.setProperty("--deal-index", String(index));
@@ -1144,6 +1343,92 @@ export function runSummaryRows(summary) {
   ];
 }
 
+/** 판이 끝날 때의 카드·유물 묶음: 가진 카드, 서로 맞물린 묶음, 켜진 계열 세트(결과 창의 "이번 판의 덱"). */
+export function runBuildFromSnapshot(snapshot) {
+  try {
+    const owned = projectRunUpgrades(snapshot).owned ?? [];
+    if (owned.length === 0) return null;
+    return {
+      owned: owned.map((card) => ({ cardId: card.cardId, rarity: card.rarity, stacks: card.stacks })),
+      groups: ownedSynergyGroups(owned.map((card) => card.cardId)),
+      sets: tagSetProgress(snapshot.extensions).filter((entry) => entry.reached.length > 0)
+        .map((entry) => ({ tag: entry.tag, points: entry.points, steps: entry.reached.length })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const RESULT_BUILD_ICONS_SHOWN = 16;
+const RESULT_BUILD_GROUPS_SHOWN = 3;
+const RESULT_BUILD_GROUP_CARDS_SHOWN = 4;
+const RESULT_BUILD_GROUP_NAMES_SHOWN = 3;
+
+/**
+ * 결과 창 "이번 판의 덱": 가진 유물·카드 아이콘 한 줄(유물 먼저), 켜진 계열 세트, 서로 맞물린 묶음 몇 줄.
+ * 묶음 줄은 주제 이름 + 아이콘 + 이름(Slay the Spire 결과 화면의 덱 요약처럼 한눈에).
+ */
+export function buildRunBuildBlock(doc, build) {
+  if (!build?.owned?.length) return null;
+  const block = doc.createElement("section");
+  block.className = "result-build";
+  const head = span(doc, "result-build-head");
+  const cards = build.owned.reduce((sum, card) => sum + (card.stacks ?? 1), 0);
+  head.append(span(doc, "result-build-title", t("이번 판의 덱")), span(doc, "result-build-count", t("카드 {0}장", cards)));
+  for (const set of build.sets ?? []) {
+    const badge = span(doc, `result-build-set card-tag card-tag--${set.tag}`);
+    if (TAG_ICON_PATH[set.tag]) badge.append(iconImage(doc, TAG_ICON_PATH[set.tag], { className: "card-tag-icon" }));
+    badge.append(span(doc, "card-tag-label", t("{0} 세트 {1}단계", TAG_LABEL[set.tag] ?? set.tag, set.steps)));
+    head.append(badge);
+  }
+  block.append(head);
+  const order = { legendary: 0, rare: 1, common: 2 };
+  const sorted = [...build.owned].sort((a, b) => (order[a.rarity] ?? 3) - (order[b.rarity] ?? 3));
+  const icons = span(doc, "result-build-icons");
+  icons.setAttribute("role", "list");
+  for (const card of sorted.slice(0, RESULT_BUILD_ICONS_SHOWN)) {
+    const item = span(doc, "result-build-card");
+    item.setAttribute("role", "listitem");
+    item.dataset.rarity = card.rarity ?? "common";
+    const name = t(getRunUpgradeCard(card.cardId)?.displayName ?? card.cardId);
+    item.title = name;
+    item.setAttribute("aria-label", card.stacks > 1 ? `${name} x${card.stacks}` : name);
+    const path = CARD_ICON_PATH[card.cardId];
+    if (path) item.append(iconImage(doc, path, { className: "result-build-icon", alt: "" }));
+    if (card.stacks > 1) item.append(span(doc, "result-build-stacks", `x${card.stacks}`));
+    icons.append(item);
+  }
+  const hidden = sorted.length - RESULT_BUILD_ICONS_SHOWN;
+  if (hidden > 0) icons.append(span(doc, "result-build-more", `+${hidden}`));
+  block.append(icons);
+  const groups = (build.groups ?? []).slice(0, RESULT_BUILD_GROUPS_SHOWN);
+  if (groups.length > 0) {
+    const list = doc.createElement("ul");
+    list.className = "result-build-combos";
+    for (const group of groups) {
+      const li = doc.createElement("li");
+      li.className = "result-build-combo";
+      li.dataset.theme = group.themeId;
+      li.append(span(doc, "result-build-theme", t(group.label)));
+      const shown = group.cardIds.slice(0, RESULT_BUILD_GROUP_CARDS_SHOWN);
+      for (const cardId of shown) {
+        const path = CARD_ICON_PATH[cardId];
+        if (path) li.append(iconImage(doc, path, { className: "result-build-combo-icon", alt: "" }));
+      }
+      const named = group.cardIds.slice(0, RESULT_BUILD_GROUP_NAMES_SHOWN);
+      const names = named.map((cardId) => t(getRunUpgradeCard(cardId)?.displayName ?? cardId)).join(" + ");
+      const more = group.cardIds.length - named.length;
+      li.title = group.cardIds.map((cardId) => t(getRunUpgradeCard(cardId)?.displayName ?? cardId)).join(", ");
+      li.append(span(doc, "result-build-names", more > 0 ? `${names} +${more}` : names));
+      list.append(li);
+    }
+    block.append(list);
+  } else {
+    block.append(span(doc, "result-build-empty", t("서로 맞물린 카드는 없었어요.")));
+  }
+  return block;
+}
+
 export function runSummaryNotes(summary) {
   if (!summary) return [];
   const notes = [];
@@ -1245,6 +1530,8 @@ export class CampaignResultOverlay {
         }
         this.runSummary.append(list);
       }
+      const build = buildRunBuildBlock(this.root, runSummary?.build);
+      if (build) this.runSummary.append(build);
       const unlockCount = runSummary?.newlyReached?.length ?? 0;
       runSummaryNotes(runSummary).forEach((text, index) => {
         const line = this.root.createElement("p");

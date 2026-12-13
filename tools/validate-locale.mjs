@@ -81,6 +81,7 @@ function collectKeys() {
     ["js/domain/quality-grade.js", /label: "([^"]+)"/g],
     ["js/domain/roguelite.js", /(?:displayName|description|label|title): "([^"]+)"/g],
     ["js/domain/route-map.js", /(?:displayName|description): "([^"]+)"/g],
+    ["js/domain/run-synergy.js", /label: "([^"]+)"/g],
     ["js/domain/tavern-decor.js", /(?:displayName|description): "([^"]+)"/g],
   ]) {
     for (const match of read(file).matchAll(pattern)) add(match[1], file);
@@ -92,7 +93,7 @@ const keys = collectKeys();
 
 await check("every-player-facing-korean-string-has-english", () => {
   const missing = [...keys].filter(([key]) => !(key in EN_STRINGS)).map(([key, source]) => `${source}: ${key}`);
-  assert(missing.length === 0, `영어가 없는 문장 ${missing.length}개: ${missing.slice(0, 5).join(" | ")}`);
+  assert(missing.length === 0, `영어가 없는 문장 ${missing.length}개: ${missing.slice(0, process.env.LOCALE_SHOW_ALL ? 999 : 5).join(" | ")}`);
   return `${keys.size} strings`;
 });
 
