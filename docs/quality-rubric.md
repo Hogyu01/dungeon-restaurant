@@ -225,3 +225,18 @@ Left for later: several relics, cards, incidents and perks still borrow other en
 Average stays 4.25.
 
 Left for later: the crests are shields although their names say flag, apron and seal; at 16px the mise en place bowls read as small dishes and the nest egg as a yellow pile.
+
+### Round 11 result (2026-12-13, feat/quality-r1 after merging r11-room, r11-craft and r11-strategy)
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 1 | 4 | 4.5 | Serving runner shows its pattern; a barrel table, a quiet crate table and a reading nook fill the bottom row and the bookshelf corner; 18 small floor details (crumbs, straw, stains, a coin) off the walking lanes. Every seat and lane still validates |
+| 3 | 4 | 4.5 | Kitchen stone and brick pulled into the warm palette; hall boards one step darker so furniture and characters separate; rug shadows; evening fill lowered so candle and lamp pools read |
+| 5 | 4 | 4.5 | Storage shows its top ingredients; when a cook starts the ingredients fly from the shelf into the pot; the hearth shows the dish it cooks; a "마지막 접시" tag before a dish runs out; a skippable day-close beat (sign flips to "영업 끝", the room dims, the day's coins drop into the ledger) |
+| 8 | 4.5 | 4.5 | Today's craving gives each day a visible choice: chase it or stay with the best dishes |
+| 11 | 4.5 | 4.5 | Two menu styles (best two, and best plus craving) are now competitive at every level, enforced by a validator; single-dish and rotating menus are still weak. Day 14 warns before buying and offers "빚 N G 갚고 영업 시작" |
+| 12 | 4.5 | 4.5 | The treasure overlay fits at 1366x768 without scrolling |
+
+Average recounted from the table: 4.22 before this round (the 4.25 above was a sum error), 4.31 after.
+
+Left for later: the storage-to-hearth link is an effect, not the cook carrying the ingredients; the HUD already shows the next day during the settlement; the full-price limit dropped from 3 to 2 plates per dish, which the craving balances; single and rotate menus stay weak; no sound for the sign flip or the coins.
